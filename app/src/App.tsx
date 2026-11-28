@@ -1,8 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
+import MapView from "./MapView.tsx";
 
 export default function App() {
+  const [map, setMap] = useState(false);
   const [platform, setPlatform] = useState("…");
   const [report, setReport] = useState("");
   const [running, setRunning] = useState(false);
@@ -35,6 +37,9 @@ export default function App() {
       .finally(() => setRunning(false));
   }
 
+  // Instead of the main screen, so the keyboard can't reach buttons hidden behind the map.
+  if (map) return <MapView onClose={() => setMap(false)} />;
+
   return (
     <main>
       <h1>BioVault</h1>
@@ -50,6 +55,9 @@ export default function App() {
         Find a device and send a message
       </button>
       <pre style={{ whiteSpace: "pre-wrap" }}>{lanLog.join("\n")}</pre>
+      <button type="button" onClick={() => setMap(true)}>
+        Open the map test
+      </button>
     </main>
   );
 }
