@@ -26,6 +26,13 @@ FIXTURE = ROOT / "app" / "src-tauri" / "fixtures" / "sample_abstract.json"
 
 BASE = "allenai/specter2_base"
 VARIANTS = {"proximity": "allenai/specter2", "adhoc_query": "allenai/specter2_adhoc_query"}
+# Hugging Face commits of the Spike 0 export (2026-11-28): a later upload on the Hub can't change
+# the model, so the export repeats models/SHA256SUMS (with ml/requirements.txt).
+REVISION = {
+    BASE: "3447645e1def9117997203454fa4495937bfbd83",
+    "allenai/specter2": "2081559630a80fc5851d8f798a05ba81e9468089",
+    "allenai/specter2_adhoc_query": "3f4448817028388648a74349ece07af4518ec5bd",
+}
 MIN_COSINE = 0.99
 # Plain int8 everywhere reached only cosine 0.988 (Spike 0). The feed-forward output projections of
 # layers 8-10 carry most of that error; keeping just those three in fp32 costs about 21 MB.
@@ -90,7 +97,7 @@ def unit(rows):
 def main():
     MODELS.mkdir(exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
-    tokenizer = AutoTokenizer.from_pretrained(BASE)
+    tokenizer = AutoTokenizer.from_pretrained(BASE, revision=REVISION[BASE])
     tokenizer.backend_tokenizer.save(str(MODELS / "tokenizer.json"))
 
     sample = SAMPLE_TITLE + tokenizer.sep_token + SAMPLE_ABSTRACT
@@ -99,8 +106,9 @@ def main():
     feeds = {k: enc[k].numpy() for k in ("input_ids", "attention_mask")}
 
     for variant, adapter in VARIANTS.items():
-        model = AutoAdapterModel.from_pretrained(BASE)
-        model.load_adapter(adapter, source="hf", load_as=variant, set_active=True)
+        model = AutoAdapterModel.from_pretrained(BASE, revision=REVISION[BASE])
+        # adapters passes `version` to the Hub as the revision.
+        model.load_adapter(adapter, source="hf", load_as=variant, set_active=True, version=REVISION[adapter])
         wrapped = ClsOnly(model).eval()
         with torch.no_grad():
             reference = wrapped(enc["input_ids"], enc["attention_mask"]).numpy()

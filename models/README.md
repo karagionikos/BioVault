@@ -1,6 +1,6 @@
 # models/: model files (never committed)
 
-On your machine this folder holds the model files the app runs. In the repository it holds only this README and, from Spike 0, a fetch script and a checksum list. Weights never go into git (D63, D75). The root `.gitignore` blocks everything here except `README.md`, `fetch.*` and `SHA256SUMS`, and blocks `*.onnx` and other weight formats anywhere in the repository.
+On your machine this folder holds the model files the app runs. In the repository it holds only this README and the checksum list (since Spike 0); a fetch script follows in P1 step 1.6. Weights never go into git (D63, D75). The root `.gitignore` blocks everything here except `README.md`, `fetch.*` and `SHA256SUMS`, and blocks `*.onnx` and other weight formats anywhere in the repository.
 
 ## What lands here
 
@@ -11,12 +11,13 @@ On your machine this folder holds the model files the app runs. In the repositor
 | `tokenizer.json` | The WordPiece tokenizer for the Rust `tokenizers` crate | `ml/` export |
 | Your link model (P3) | Ranks how likely you are to link two items | `ml/` training |
 
-[`ml/src/export_specter2.py`](../ml/src/export_specter2.py) writes all three and `SHA256SUMS` (Spike 0). Checksums only repeat with the same package versions ([`ml/requirements.txt`](../ml/requirements.txt)).
+[`ml/src/export_specter2.py`](../ml/src/export_specter2.py) writes all three and `SHA256SUMS` (Spike 0). It repeats the checksums byte for byte with the same package versions ([`ml/requirements.txt`](../ml/requirements.txt)) and the Hugging Face revisions pinned in the script (re-checked 2026-11-28).
 
 ## How files get here
 
-- `fetch.*` (Spike 0) places the files and verifies them against `SHA256SUMS`. The int8 files come from your own export, so where the script fetches them from is still open: rerun the export from `ml/`, or download a copy you store somewhere.
-- The app accepts a model only when its checksum matches.
+- `fetch.*` (planned: P1 step 1.6) places the files and verifies them against `SHA256SUMS`. The int8 files come from your own export, so where the script fetches them from is still open: rerun the export from `ml/`, or download a copy you store somewhere.
+- The app accepts a model only when its checksum matches (planned: P1 step 1.6). The Spike 0 app loads whatever is in the folder.
+- On the phone, Spike 0 copied the files in by hand (`adb push`, then `run-as` into the app's data folder). P2 step 2.4 needs a real path: the blob transfer or a download, checksum-verified.
 
 ## Rules
 

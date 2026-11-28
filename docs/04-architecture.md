@@ -93,7 +93,7 @@ flowchart TB
 
 ## Spike 0 — prove the risky parts first (D68)
 
-A throwaway branch, before any feature work. **Pass criteria:**
+Before any feature work. **Result (2026-11-28): all four passed** (D84–D86). The plan was a throwaway branch; the code was merged into `main` as P1's starting point instead (D87). **Pass criteria:**
 
 1. **Runs on both:** the same Tauri + React app builds and runs on your Windows PC and installs on your Android phone.
 2. **SPECTER2 on the phone:** the 8-bit ONNX model loads in the Rust core on Android and fingerprints one title+abstract in **≤ 2 seconds** (my threshold; adjust after measuring). Record which engine (ort / tract) worked and the model's size on disk.

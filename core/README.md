@@ -21,4 +21,4 @@ The app binary itself is [`app/src-tauri`](../app/src-tauri/README.md). It's als
 
 ## When code arrives
 
-Spike 0 (a throwaway branch) proves Rust + ONNX on Android and LAN discovery ([04](../docs/04-architecture.md#spike-0--prove-the-risky-parts-first-d68)). P1 step 1.1 then creates the real crates, the SQLite schema and migrations, and op-log recording ([10](../docs/10-roadmap.md)).
+Spike 0 proved Rust + ONNX on Android and LAN discovery ([04](../docs/04-architecture.md#spike-0--prove-the-risky-parts-first-d68)). Its Rust code still lives in the app crate: [`specter.rs`](../app/src-tauri/src/specter.rs) and [`lan.rs`](../app/src-tauri/src/lan.rs), neither of which uses Tauri. P1 step 1.1 creates the real crates, moves both files into `biovault-core` (D87), and adds the SQLite schema and migrations and op-log recording ([10](../docs/10-roadmap.md)).

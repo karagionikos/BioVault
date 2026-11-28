@@ -46,4 +46,4 @@ These are the rules that decide close calls. If a future feature breaks one, the
 | **Suggestion decision** | Your accept/dismiss on a suggestion; logged from day one to train your own link model (D66). |
 | **Device / peer** | One installation (desktop or phone). Both are equal full replicas (D45). |
 | **Operation (op)** | One recorded change in the sync log, stamped with a hybrid logical clock (D69). |
-| **Spike 0** | The throwaway feasibility experiment before any feature work (D68). |
+| **Spike 0** | The feasibility experiment before any feature work (D68), done in Phase 0. Its code became P1's starting point (D87). |
