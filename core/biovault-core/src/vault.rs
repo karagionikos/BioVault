@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, TransactionBehavior};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -18,9 +18,8 @@ use crate::{
 
 pub struct Vault {
     conn: Connection,
+    /// This device's id: in every stamp it makes and in `created_by_device`.
     device: Uuid,
-    /// The newest stamp in the log: the clock continues from it.
-    last: Option<Hlc>,
 }
 
 impl Vault {
@@ -28,32 +27,20 @@ impl Vault {
     /// migrations it hasn't had yet.
     pub fn open(path: &Path) -> Result<Self> {
         let conn = db::open(path)?;
-        let stored: Option<String> = conn
-            .query_row(
-                "SELECT value FROM local WHERE key = 'device_id'",
-                [],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let device = match stored {
-            Some(id) => id.parse()?,
-            None => {
-                let id = Uuid::now_v7();
-                conn.execute(
-                    "INSERT INTO local (key, value) VALUES ('device_id', ?1)",
-                    [id.to_string()],
-                )?;
-                id
-            }
-        };
-        // Resuming after the newest op keeps stamps increasing even if the wall clock went back.
-        let last = conn.query_row("SELECT max(id) FROM op_log", [], |row| row.get(0))?;
-        Ok(Self { conn, device, last })
-    }
-
-    /// This device's id: in every stamp it makes and in `created_by_device`.
-    pub fn device(&self) -> Uuid {
-        self.device
+        // OR IGNORE: if two copies of the app start the first run at once, both keep one id.
+        conn.execute(
+            "INSERT OR IGNORE INTO local (key, value) VALUES ('device_id', ?1)",
+            [Uuid::now_v7().to_string()],
+        )?;
+        let device: String = conn.query_row(
+            "SELECT value FROM local WHERE key = 'device_id'",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(Self {
+            conn,
+            device: device.parse()?,
+        })
     }
 
     /// Creates an entity with these fields (column names of its table) and returns its new id.
@@ -88,10 +75,14 @@ impl Vault {
         value: Value,
     ) -> Result<()> {
         let now_ms = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
-        let id = Hlc::next(self.last, now_ms, self.device);
-        self.last = Some(id);
+        // The clock lives in the log, not in memory: with the write lock taken first, every copy
+        // of the app open on this file, and every restart, continues from the newest stamp.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let last = tx.query_row("SELECT max(id) FROM op_log", [], |row| row.get(0))?;
         let op = Op {
-            id,
+            id: Hlc::next(last, now_ms, self.device),
             kind,
             entity,
             action,
@@ -99,7 +90,6 @@ impl Vault {
             value,
             base: None,
         };
-        let tx = self.conn.transaction()?;
         oplog::record(&tx, &op)?;
         tx.commit()?;
         Ok(())
@@ -359,19 +349,53 @@ mod tests {
         assert_eq!(rows(&copy.conn, "op_log"), rows(&vault.conn, "op_log"));
     }
 
+    /// Two copies of the app on one file (Windows lets you start it twice), a stamp from a fast
+    /// clock, then a restart: one device id, and stamps that rise in commit order.
     #[test]
-    fn the_device_id_and_the_clock_survive_a_restart() {
+    fn copies_and_restarts_share_the_clock_and_the_device_id() {
         let path = std::env::temp_dir().join(format!("biovault-test-{}.db", Uuid::now_v7()));
-        let (device, first) = {
-            let mut vault = Vault::open(&path).unwrap();
-            vault.create(Kind::Lead, Map::new()).unwrap();
-            (vault.device, vault.last.unwrap())
+        let open = || {
+            let path = path.clone();
+            std::thread::spawn(move || Vault::open(&path).unwrap())
         };
+        let (a, b) = (open(), open()); // both run the first-run migration at once
+        let (mut a, mut b) = (a.join().unwrap(), b.join().unwrap());
+        // As if copy b had just synced an op from a device whose clock runs a day ahead (P2).
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        let ahead = Hlc {
+            ms: now.as_millis() as u64 + 86_400_000,
+            counter: 0,
+            device: Uuid::max(),
+        };
+        b.conn
+            .execute(
+                "INSERT INTO op_log (id, kind, entity, action, value)
+                 VALUES (?1, 'lead', ?2, 'create', '{}')",
+                (&ahead, Uuid::now_v7().to_string()),
+            )
+            .unwrap();
+        for _ in 0..50 {
+            a.create(Kind::Lead, Map::new()).unwrap();
+            b.create(Kind::Lead, Map::new()).unwrap();
+        }
+        drop((a, b));
         let mut vault = Vault::open(&path).unwrap();
-        assert_eq!(vault.device, device);
-        assert_eq!(vault.last, Some(first));
         vault.create(Kind::Lead, Map::new()).unwrap();
-        assert!(vault.last.unwrap() > first);
+
+        let stamps: Vec<Hlc> = vault
+            .conn
+            .prepare("SELECT id FROM op_log ORDER BY rowid")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(|row| row.unwrap())
+            .collect();
+        assert_eq!(stamps.len(), 102);
+        assert!(
+            stamps.windows(2).all(|w| w[0] < w[1]),
+            "out of commit order"
+        );
+        assert!(stamps[1..].iter().all(|stamp| stamp.device == vault.device));
         drop(vault);
         std::fs::remove_file(path).unwrap();
     }

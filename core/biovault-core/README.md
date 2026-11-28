@@ -13,7 +13,7 @@ The library: BioVault's data, rules and logic, shared by the Windows and Android
 
 **Schema v1** ([`migrations/0001_op_log_and_core_entities.sql`](migrations/0001_op_log_and_core_entities.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: category memberships and topic mappings (1.4), fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too.
 
-**How a write works.** `Vault` stamps the change with the next HLC and, in one transaction, stores the op in `op_log` and applies it to its table. If applying fails (an unknown entity or field, a base or derived column, a broken constraint), the transaction rolls back and no op is recorded. Replaying the op log into an empty vault rebuilds it exactly; a test holds that.
+**How a write works.** In one transaction that takes the write lock first, `Vault` reads the newest stamp in `op_log`, stamps the change with the next HLC, stores the op and applies it to its table. The clock lives in the log, not in memory, so two copies of the app open on one file (Windows allows that) still stamp in commit order. If applying fails (an unknown entity or field, a base or derived column, a broken constraint), the transaction rolls back and no op is recorded. Replaying the op log into an empty vault rebuilds it exactly; a test holds that.
 
 **Rules for the steps that add to it**
 

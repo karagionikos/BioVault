@@ -47,7 +47,7 @@ impl Hlc {
     }
 }
 
-/// As stored in SQLite: `0001764331200000-0000000000-<device>`. Fixed widths, so sorting the text
+/// As stored in SQLite: `1764331200000-0000000000-<device>`. Fixed widths, so sorting the text
 /// sorts by clock (13 digits of milliseconds last until the year 2286).
 impl fmt::Display for Hlc {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {

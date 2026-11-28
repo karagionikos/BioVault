@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, TransactionBehavior};
 
 use crate::Result;
 
@@ -29,22 +29,26 @@ pub fn open(path: &Path) -> Result<Connection> {
 }
 
 fn migrate(conn: &mut Connection) -> Result<()> {
-    let version: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    // An older app would misread a newer schema, and could damage it.
-    if version > SCHEMA_VERSION {
-        return Err(format!(
-            "this vault has schema version {version}, newer than this app's {SCHEMA_VERSION}: \
-             update BioVault"
-        )
-        .into());
-    }
-    for (done, (_, sql)) in (version..).zip(&MIGRATIONS[version as usize..]) {
-        let tx = conn.transaction()?;
+    loop {
+        // Write lock first, then read the version: two copies of the app opening the file at
+        // once run each migration once between them.
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        // An older app would misread a newer schema, and could damage it.
+        if version > SCHEMA_VERSION {
+            return Err(format!(
+                "this vault has schema version {version}, newer than this app's \
+                 {SCHEMA_VERSION}: update BioVault"
+            )
+            .into());
+        }
+        let Some((_, sql)) = MIGRATIONS.get(version as usize) else {
+            return Ok(());
+        };
         tx.execute_batch(sql)?;
-        tx.pragma_update(None, "user_version", done + 1)?;
+        tx.pragma_update(None, "user_version", version + 1)?;
         tx.commit()?;
     }
-    Ok(())
 }
 
 #[cfg(test)]

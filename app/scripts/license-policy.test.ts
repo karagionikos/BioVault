@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { allowed } from "./licenses.ts";
+import { allowed } from "./license-policy.ts";
 
 it("passes the policy's licenses and refuses GPL, AGPL and anything unclear", () => {
   for (const ok of ["MIT", "Apache-2.0 OR MIT", "(MIT OR GPL-3.0)", "MIT AND BSD-3-Clause"]) {
