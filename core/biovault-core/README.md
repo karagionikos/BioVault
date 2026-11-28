@@ -11,16 +11,16 @@ The library: BioVault's data, rules and logic, shared by the Windows and Android
 | [`src/vault.rs`](src/vault.rs) | `Vault`: open, and the field-level writes `create`, `set_field`, `delete`, `restore` that the feature functions of later steps build on |
 | [`src/ml/specter.rs`](src/ml/specter.rs), [`src/sync/lan.rs`](src/sync/lan.rs) | Spike 0 code, moved here unchanged apart from the test helpers; their shortcuts are listed in [10](../../docs/10-roadmap.md#carried-over-from-spike-0) |
 
-**Schema v1** ([`migrations/0001_initial.sql`](migrations/0001_initial.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: category memberships and topic mappings (1.4), fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too.
+**Schema v1** ([`migrations/0001_op_log_and_core_entities.sql`](migrations/0001_op_log_and_core_entities.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: category memberships and topic mappings (1.4), fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too.
 
 **How a write works.** `Vault` stamps the change with the next HLC and, in one transaction, stores the op in `op_log` and applies it to its table. If applying fails (an unknown entity or field, a base or derived column, a broken constraint), the transaction rolls back and no op is recorded. Replaying the op log into an empty vault rebuilds it exactly; a test holds that.
 
 **Rules for the steps that add to it**
 
 - Every data change goes through `Vault`, so it becomes an op. Nothing else writes to an entity table.
-- A new table or column is a new migration. Once a vault you keep has run a migration, never edit it.
+- A new table or column is a new migration, named `NNNN_what_it_adds.sql` in snake_case, NNNN being the schema version it produces (e.g. `0002_category_memberships.sql`), and listed in `MIGRATIONS` in `src/db.rs`. A test checks both. Migrations are append-only: never edit one, add the next (D89).
 - Columns that are derived (like `paper.status`) or device-local must be refused by `oplog::check_field`; generated columns are refused already.
-- Text edits (block text, link notes) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#merge-rules-per-data-type)).
+- Text edits (block text, link notes) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#operation)). The interface sends it: the version it showed when the edit began. The core never looks it up at save time (D89).
 - New op actions (`add_member`, `remove_member`, `append`) come with the features that need them, named as in 05.
 
 ## Planned modules

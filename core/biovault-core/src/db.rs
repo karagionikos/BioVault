@@ -6,9 +6,17 @@ use rusqlite::Connection;
 
 use crate::Result;
 
+/// `migrations!["0001_x", …]`: each name with the SQL of `migrations/<name>.sql`.
+macro_rules! migrations {
+    ($($name:literal),* $(,)?) => {
+        &[$(($name, include_str!(concat!("../migrations/", $name, ".sql")))),*]
+    };
+}
+
 /// Each migration runs once, in order; `PRAGMA user_version` counts how many have run.
-/// Once a vault you keep has run one, never edit it: add the next.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
+/// Files are named `NNNN_what_it_adds.sql`: the schema version they produce, then what they add
+/// in snake_case (e.g. `0002_category_memberships`). Append-only (D89): never edit one, add the next.
+const MIGRATIONS: &[(&str, &str)] = migrations!["0001_op_log_and_core_entities"];
 
 /// The schema version this build writes. Devices sync only when theirs match (docs/05 § Versioning).
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -30,7 +38,7 @@ fn migrate(conn: &mut Connection) -> Result<()> {
         )
         .into());
     }
-    for (done, sql) in (version..).zip(&MIGRATIONS[version as usize..]) {
+    for (done, (_, sql)) in (version..).zip(&MIGRATIONS[version as usize..]) {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", done + 1)?;
@@ -53,13 +61,38 @@ mod tests {
     fn migrates_from_every_earlier_version() {
         for start in 0..=SCHEMA_VERSION {
             let mut conn = Connection::open_in_memory().unwrap();
-            for sql in &MIGRATIONS[..start as usize] {
+            for (_, sql) in &MIGRATIONS[..start as usize] {
                 conn.execute_batch(sql).unwrap();
             }
             conn.pragma_update(None, "user_version", start).unwrap();
             migrate(&mut conn).unwrap();
             assert_eq!(user_version(&conn), SCHEMA_VERSION, "from version {start}");
         }
+    }
+
+    /// The naming rule above, and no file in migrations/ left out of the list.
+    #[test]
+    fn migrations_are_named_by_the_version_they_produce() {
+        for (version, (name, _)) in (1..).zip(MIGRATIONS) {
+            let (number, what) = name.split_once('_').unwrap_or_default();
+            assert_eq!(number, format!("{version:04}"), "{name}");
+            let snake = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+            assert!(!what.is_empty() && what.chars().all(snake), "{name}");
+        }
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+        let mut files: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        files.sort();
+        let listed: Vec<String> = MIGRATIONS
+            .iter()
+            .map(|(name, _)| format!("{name}.sql"))
+            .collect();
+        assert_eq!(
+            files, listed,
+            "every file in migrations/ is listed in MIGRATIONS, in order"
+        );
     }
 
     #[test]
