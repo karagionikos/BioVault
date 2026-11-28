@@ -1,0 +1,20 @@
+[package]
+name = "biovault-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92" # ort 2.0.0-rc.15 needs it
+publish = false
+
+[dependencies]
+# SQLite compiled in (FTS5 included), so both devices run the same version.
+rusqlite = { version = "0.43", features = ["bundled"] }
+uuid = { version = "1.29", features = ["v7"] }
+serde_json = "1"
+# Exact pin: ort's release candidates break their API between versions (rc.13 → rc.15 did).
+ort = "=2.0.0-rc.15"
+# Pure-Rust regex instead of the default C libraries (onig, esaxx), so it cross-compiles for Android.
+tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-regex"] }
+# No logger is installed, so mdns-sd's logging (and its unused async API) stay off.
+mdns-sd = { version = "0.22", default-features = false }
+# Without the "std" feature, which would also compile ring (C code) that the default resolver never uses.
+snow = { version = "0.10", default-features = false, features = ["default-resolver-crypto"] }

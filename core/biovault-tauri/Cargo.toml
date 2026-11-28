@@ -1,0 +1,10 @@
+[package]
+name = "biovault-tauri"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+publish = false
+
+[dependencies]
+biovault-core = { path = "../biovault-core" }
+tauri = { version = "2.12.7", features = [] }

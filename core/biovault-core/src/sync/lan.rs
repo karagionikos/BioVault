@@ -1,6 +1,5 @@
 //! Spike 0: devices find each other with mDNS (`_biovault._tcp.local.`) and exchange one
 //! message over a Noise XX session on TCP (docs/05-sync-spec.md § Discovery & pairing).
-//! No Tauri in here: in P2 this moves into biovault-core's `sync` module.
 //! Interface-agnostic on purpose: the listener takes every IPv4 interface and mdns-sd
 //! advertises on each one, so Ethernet ↔ Wi-Fi and Wi-Fi ↔ Wi-Fi take the same path.
 

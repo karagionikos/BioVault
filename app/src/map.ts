@@ -1,4 +1,5 @@
-// Pure pieces of the Spike 0 map check (criterion 4): scene data, camera math, frame statistics.
+// Pure pieces kept from the Spike 0 map check (D86) for the renderer of step 1.7: camera math,
+// plus a synthetic scene and frame statistics for its measurements. The test screen itself is gone.
 
 export type Point = { x: number; y: number };
 export type Dot = Point & { cluster: number };

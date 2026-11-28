@@ -1,0 +1,415 @@
+//! The op log (docs/05-sync-spec.md § Operation): every change to the vault is one operation,
+//! stamped by a hybrid logical clock, stored in `op_log` and applied to its table in the same
+//! transaction. P1 only records; P2 exchanges ops and merges them (human-owned, D77).
+
+use std::{fmt, str::FromStr};
+
+use rusqlite::{
+    Transaction,
+    types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, Value as Sql, ValueRef},
+};
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::Result;
+
+/// A hybrid logical clock stamp (docs/05 § HLC). Ordered by wall-clock milliseconds, then the
+/// counter, then the device, so stamps from different devices never tie.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Hlc {
+    pub ms: u64,
+    pub counter: u32,
+    pub device: Uuid,
+}
+
+impl Hlc {
+    /// The stamp after `last` on `device`: later than `last`, and never behind the wall clock.
+    pub fn next(last: Option<Hlc>, now_ms: u64, device: Uuid) -> Hlc {
+        match last {
+            Some(last) if last.ms >= now_ms => match last.counter.checked_add(1) {
+                Some(counter) => Hlc {
+                    counter,
+                    device,
+                    ..last
+                },
+                None => Hlc {
+                    ms: last.ms + 1,
+                    counter: 0,
+                    device,
+                },
+            },
+            _ => Hlc {
+                ms: now_ms,
+                counter: 0,
+                device,
+            },
+        }
+    }
+}
+
+/// As stored in SQLite: `0001764331200000-0000000000-<device>`. Fixed widths, so sorting the text
+/// sorts by clock (13 digits of milliseconds last until the year 2286).
+impl fmt::Display for Hlc {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{:013}-{:010}-{}", self.ms, self.counter, self.device)
+    }
+}
+
+impl FromStr for Hlc {
+    type Err = String;
+
+    /// Accepts only the exact text `Display` writes, so text order and clock order always agree.
+    fn from_str(s: &str) -> std::result::Result<Self, String> {
+        let bad = || format!("not an HLC stamp: {s:?}");
+        let (ms, rest) = s.split_once('-').ok_or_else(bad)?;
+        let (counter, device) = rest.split_once('-').ok_or_else(bad)?;
+        let hlc = Hlc {
+            ms: ms.parse().map_err(|_| bad())?,
+            counter: counter.parse().map_err(|_| bad())?,
+            device: device.parse().map_err(|_| bad())?,
+        };
+        if hlc.to_string() != s {
+            return Err(bad());
+        }
+        Ok(hlc)
+    }
+}
+
+impl ToSql for Hlc {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(self.to_string().into())
+    }
+}
+
+impl FromSql for Hlc {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value
+            .as_str()?
+            .parse()
+            .map_err(|e: String| FromSqlError::Other(e.into()))
+    }
+}
+
+/// What an op changes. Each kind is the table of the same name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Paper,
+    Finding,
+    Block,
+    Link,
+    Lead,
+    Attachment,
+    Category,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 7] = [
+        Kind::Paper,
+        Kind::Finding,
+        Kind::Block,
+        Kind::Link,
+        Kind::Lead,
+        Kind::Attachment,
+        Kind::Category,
+    ];
+
+    pub fn table(self) -> &'static str {
+        match self {
+            Kind::Paper => "paper",
+            Kind::Finding => "finding",
+            Kind::Block => "block",
+            Kind::Link => "link",
+            Kind::Lead => "lead",
+            Kind::Attachment => "attachment",
+            Kind::Category => "category",
+        }
+    }
+}
+
+impl FromStr for Kind {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.table() == s)
+            .ok_or_else(|| format!("unknown entity kind {s:?}"))
+    }
+}
+
+/// The actions of docs/05 that P1 needs so far. `add_member`, `remove_member` and `append` arrive
+/// with the features that use them (category memberships 1.4, decision logging 1.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Create,
+    SetField,
+    Delete,
+    Restore,
+}
+
+impl Action {
+    const ALL: [Action; 4] = [
+        Action::Create,
+        Action::SetField,
+        Action::Delete,
+        Action::Restore,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Action::Create => "create",
+            Action::SetField => "set_field",
+            Action::Delete => "delete",
+            Action::Restore => "restore",
+        }
+    }
+}
+
+impl FromStr for Action {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|action| action.as_str() == s)
+            .ok_or_else(|| format!("unknown action {s:?}"))
+    }
+}
+
+/// One change, as stored in `op_log` (docs/05 § Operation).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Op {
+    pub id: Hlc,
+    pub kind: Kind,
+    pub entity: Uuid,
+    pub action: Action,
+    /// The field `set_field` writes.
+    pub field: Option<String>,
+    /// `create`: the new entity's fields, as a JSON object. `set_field`: the new value.
+    pub value: Value,
+    /// Text edits: the version the edit started from, so P2 can spot concurrent edits.
+    pub base: Option<Hlc>,
+}
+
+/// Stores `op` and applies it, inside the caller's transaction: if applying fails, the caller's
+/// rollback leaves neither the op nor its change behind.
+pub(crate) fn record(tx: &Transaction, op: &Op) -> Result<()> {
+    tx.execute(
+        "INSERT INTO op_log (id, kind, entity, action, field, value, base)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        (
+            &op.id,
+            op.kind.table(),
+            op.entity.to_string(),
+            op.action.as_str(),
+            &op.field,
+            op.value.to_string(),
+            &op.base,
+        ),
+    )?;
+    apply(tx, op)
+}
+
+/// Columns an op never names: the base columns (filled in from the op itself) and `owner_id`.
+const BASE: [&str; 6] = [
+    "id",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "created_by_device",
+    "owner_id",
+];
+
+/// Applies one op to its table. Fails if the entity or the field doesn't exist.
+pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
+    let table = op.kind.table();
+    let id = op.entity.to_string();
+    let changed = match op.action {
+        Action::Create => {
+            let fields = op
+                .value
+                .as_object()
+                .ok_or("create: the value must be a JSON object")?;
+            let mut columns = vec!["id", "created_at", "updated_at", "created_by_device"];
+            let stamp = op.id.to_string();
+            let mut values = vec![
+                Sql::Text(id.clone()),
+                Sql::Text(stamp.clone()),
+                Sql::Text(stamp),
+                Sql::Text(op.id.device.to_string()),
+            ];
+            for (field, value) in fields {
+                check_field(tx, op.kind, field)?;
+                columns.push(field);
+                values.push(sql_value(value));
+            }
+            let columns: Vec<_> = columns.iter().map(|c| format!("\"{c}\"")).collect();
+            let params = vec!["?"; values.len()].join(", ");
+            let sql = format!(
+                "INSERT INTO {table} ({}) VALUES ({params})",
+                columns.join(", ")
+            );
+            tx.execute(&sql, rusqlite::params_from_iter(values))?
+        }
+        Action::SetField => {
+            let field = op.field.as_deref().ok_or("set_field: no field named")?;
+            check_field(tx, op.kind, field)?;
+            let sql = format!("UPDATE {table} SET \"{field}\" = ?1, updated_at = ?2 WHERE id = ?3");
+            tx.execute(&sql, (sql_value(&op.value), &op.id, &id))?
+        }
+        Action::Delete => tx.execute(
+            &format!("UPDATE {table} SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2"),
+            (&op.id, &id),
+        )?,
+        Action::Restore => tx.execute(
+            &format!("UPDATE {table} SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2"),
+            (&op.id, &id),
+        )?,
+    };
+    if changed == 0 {
+        return Err(format!("no {table} with id {id}").into());
+    }
+    Ok(())
+}
+
+/// An op may write the table's own columns, except the base ones and derived ones. Field names
+/// go into SQL text, so this check is also what keeps an op from injecting SQL.
+fn check_field(tx: &Transaction, kind: Kind, field: &str) -> Result<()> {
+    // Generated columns (link.directed) aren't listed by table_info, so they're refused too.
+    let exists: bool = tx.query_row(
+        "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2",
+        (kind.table(), field),
+        |row| row.get(0),
+    )?;
+    // Paper status is recomputed on each device, never synced as a decision (docs/03).
+    let derived = kind == Kind::Paper && field == "status";
+    if !exists || derived || BASE.contains(&field) {
+        return Err(format!(
+            "{} has no field {field:?} that an op may write",
+            kind.table()
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// A JSON value as SQLite stores it: scalars as themselves, arrays and objects as JSON text.
+fn sql_value(value: &Value) -> Sql {
+    match value {
+        Value::Null => Sql::Null,
+        Value::Bool(b) => Sql::Integer(i64::from(*b)),
+        Value::Number(n) => match (n.as_i64(), n.as_f64()) {
+            (Some(i), _) => Sql::Integer(i),
+            (None, Some(f)) => Sql::Real(f),
+            (None, None) => Sql::Null,
+        },
+        Value::String(s) => Sql::Text(s.clone()),
+        Value::Array(_) | Value::Object(_) => Sql::Text(value.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stamps_increase_even_when_the_wall_clock_goes_back() {
+        let device = Uuid::now_v7();
+        let a = Hlc::next(None, 1_000, device);
+        let b = Hlc::next(Some(a), 1_000, device);
+        let c = Hlc::next(Some(b), 400, device); // the wall clock jumped back
+        let d = Hlc::next(Some(c), 2_000, device);
+        assert_eq!((a.ms, a.counter), (1_000, 0));
+        assert_eq!((b.ms, b.counter), (1_000, 1));
+        assert_eq!((c.ms, c.counter), (1_000, 2));
+        assert_eq!((d.ms, d.counter), (2_000, 0));
+        assert!(a < b && b < c && c < d);
+
+        let full = Hlc {
+            ms: 5,
+            counter: u32::MAX,
+            device,
+        };
+        let next = Hlc::next(Some(full), 5, device);
+        assert_eq!((next.ms, next.counter), (6, 0));
+    }
+
+    #[test]
+    fn stamps_after_another_devices_stamp_come_later() {
+        let (mine, theirs) = (Uuid::nil(), Uuid::max());
+        let remote = Hlc {
+            ms: 9_000,
+            counter: 3,
+            device: theirs,
+        };
+        let next = Hlc::next(Some(remote), 1_000, mine);
+        assert!(next > remote, "{next} > {remote}");
+    }
+
+    #[test]
+    fn text_order_is_clock_order() {
+        let (a, b) = (Uuid::nil(), Uuid::max());
+        let mut stamps = vec![
+            Hlc {
+                ms: 10,
+                counter: 2,
+                device: a,
+            },
+            Hlc {
+                ms: 9,
+                counter: 1_000,
+                device: b,
+            },
+            Hlc {
+                ms: 10,
+                counter: 2,
+                device: b,
+            },
+            Hlc {
+                ms: 1_764_331_200_000,
+                counter: 0,
+                device: a,
+            },
+            Hlc {
+                ms: 10,
+                counter: 11,
+                device: a,
+            },
+        ];
+        let mut texts: Vec<String> = stamps.iter().map(Hlc::to_string).collect();
+        stamps.sort();
+        texts.sort();
+        let parsed: Vec<Hlc> = texts.iter().map(|t| t.parse().unwrap()).collect();
+        assert_eq!(parsed, stamps);
+    }
+
+    #[test]
+    fn only_the_exact_text_form_parses() {
+        let stamp = Hlc {
+            ms: 42,
+            counter: 7,
+            device: Uuid::now_v7(),
+        };
+        assert_eq!(stamp.to_string().parse::<Hlc>(), Ok(stamp));
+        let upper = stamp.to_string().to_uppercase();
+        for bad in [
+            "",
+            "42-7-x",
+            "0000000000042-7-00000000-0000-0000-0000-000000000000",
+            &upper,
+        ] {
+            assert!(bad.parse::<Hlc>().is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn kinds_and_actions_round_trip_through_their_names() {
+        for kind in Kind::ALL {
+            assert_eq!(kind.table().parse(), Ok(kind));
+        }
+        for action in Action::ALL {
+            assert_eq!(action.as_str().parse(), Ok(action));
+        }
+        assert!("papers".parse::<Kind>().is_err());
+    }
+}

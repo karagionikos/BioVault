@@ -101,7 +101,9 @@ Two-way types are stored once; the pair is normalized (lower id first) to avoid 
 A lead resolves automatically when a link to it is created from a paper or finding; you can re-open it.
 
 ### Attachment
-| id, owner_kind, owner_id, kind (`url, image, pdf`(P3)), url, blob_hash, caption |
+| id, owner_kind, owner_ref, kind (`url, image, pdf`(P3)), url, blob_hash, caption |
+
+`owner_ref` is the id of the paper, finding or lead the attachment belongs to (`owner_id` is taken: it's the base column for the user, D89).
 
 Binary content (screenshots, later PDFs) is stored as files named by content hash (SHA-256) in the app data folder; the database holds the hash. Blobs sync separately by hash ([05](05-sync-spec.md)).
 

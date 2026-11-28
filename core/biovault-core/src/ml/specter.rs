@@ -1,9 +1,8 @@
-//! Spike 0: SPECTER2 (int8 ONNX) fingerprints on ONNX Runtime via `ort` (docs/08-ml.md §1).
-//! No Tauri in here: in P1 this moves into biovault-core's `ml` module.
+//! SPECTER2 (int8 ONNX) fingerprints on ONNX Runtime via `ort` (docs/08-ml.md §1), from Spike 0.
 //! tract was tried first: correct (cosine 0.998) but 33 s per abstract on the desktop,
 //! because it runs the int8 MatMulInteger ops without optimized kernels.
 
-use std::{path::Path, sync::OnceLock, time::Instant};
+use std::{path::Path, sync::OnceLock};
 
 use ort::{environment::Environment, session::Session, value::Tensor};
 use tokenizers::{Tokenizer, TruncationParams};
@@ -62,56 +61,22 @@ impl Specter {
     }
 }
 
-/// The sample abstract and its fp32 fingerprint, written by ml/src/export_specter2.py.
-fn sample() -> Result<(String, Vec<f32>)> {
-    let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../fixtures/sample_abstract.json"))?;
-    let text = fixture["text"]
-        .as_str()
-        .ok_or("fixture: no text")?
-        .to_owned();
-    let reference = serde_json::from_value::<Vec<f32>>(fixture["fingerprint_fp32"].clone())?;
-    let norm = reference.iter().map(|x| x * x).sum::<f32>().sqrt();
-    Ok((text, reference.iter().map(|x| x / norm).collect()))
-}
-
-/// Spike 0 measurement: load the model, fingerprint the sample abstract three times,
-/// then one text at the 512-token limit. Returns a plain-text report.
-pub fn spike_report(dir: &Path) -> Result<String> {
-    let model_path = dir.join(MODEL_FILE);
-    let model_mb = std::fs::metadata(&model_path)
-        .map_err(|e| format!("{}: {e}", model_path.display()))?
-        .len() as f64
-        / 1e6;
-    let (text, reference) = sample()?;
-
-    let start = Instant::now();
-    let mut specter = Specter::load(dir)?;
-    let load_ms = start.elapsed().as_millis();
-
-    let mut runs_ms = Vec::new();
-    let (mut fingerprint, mut tokens) = (Vec::new(), 0);
-    for _ in 0..3 {
-        let start = Instant::now();
-        (fingerprint, tokens) = specter.fingerprint(&text)?;
-        runs_ms.push(start.elapsed().as_millis());
-    }
-    let start = Instant::now();
-    let (_, long_tokens) = specter.fingerprint(&text.repeat(3))?;
-    let long_ms = start.elapsed().as_millis();
-    let cosine: f32 = fingerprint.iter().zip(&reference).map(|(a, b)| a * b).sum();
-
-    Ok(format!(
-        "engine: ONNX Runtime (ort)\nmodel: {MODEL_FILE}, {model_mb:.1} MB\nload: {load_ms} ms\n\
-         sample abstract, {tokens} tokens: {runs_ms:?} ms\n{long_tokens} tokens: {long_ms} ms\n\
-         dims: {}, cosine vs fp32 reference: {cosine:.4}",
-        fingerprint.len()
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sample abstract and its fp32 fingerprint, written by ml/src/export_specter2.py.
+    fn sample() -> Result<(String, Vec<f32>)> {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../fixtures/sample_abstract.json"))?;
+        let text = fixture["text"]
+            .as_str()
+            .ok_or("fixture: no text")?
+            .to_owned();
+        let reference = serde_json::from_value::<Vec<f32>>(fixture["fingerprint_fp32"].clone())?;
+        let norm = reference.iter().map(|x| x * x).sum::<f32>().sqrt();
+        Ok((text, reference.iter().map(|x| x / norm).collect()))
+    }
 
     /// Runs in CI: a placeholder fixture would otherwise only show up as a wrong number on the phone.
     #[test]
@@ -125,9 +90,6 @@ mod tests {
     #[ignore = "needs the exported model in models/ (run ml/src/export_specter2.py)"]
     fn int8_matches_fp32_reference() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
-        let report = spike_report(&dir).unwrap();
-        println!("{report}");
-
         let (text, reference) = sample().unwrap();
         let (fingerprint, _) = Specter::load(&dir).unwrap().fingerprint(&text).unwrap();
         let cosine: f32 = fingerprint.iter().zip(&reference).map(|(a, b)| a * b).sum();
