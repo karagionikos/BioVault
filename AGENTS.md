@@ -2,7 +2,7 @@
 
 BioVault is a personal research vault: one Tauri 2 app (Rust core + React/TypeScript interface) for a Windows desktop and an Android phone, offline-first, with peer-to-peer LAN sync. The full design lives in the blueprint in [`docs/`](docs/README.md).
 
-**Status:** blueprint done, no code yet. Next is Spike 0 on a throwaway branch (never merged into `main`), then P1 step 1.1, the real skeleton ([10](docs/10-roadmap.md)).
+**Status:** Phase 0 (Spike 0) is closed: all four checks passed (D84–D86), and its code is on `main` as P1's starting point, not P1's design (D87). Next is P1 step 1.1, the real skeleton ([10](docs/10-roadmap.md)). Start it with the [Spike 0 carry-overs](docs/10-roadmap.md#carried-over-from-spike-0) marked 1.1, and check that list whenever you touch code the spike wrote.
 
 ## The unit of work
 

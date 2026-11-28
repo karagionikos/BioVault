@@ -16,7 +16,7 @@ BioVault's own code is all rights reserved (see [README](README.md)). Third-part
 
 ## Included components
 
-Spike 0 (throwaway branch). When you add a dependency or a model that ships in the app, add a row here:
+Since Spike 0 (D87). When you add a dependency or a model that ships in the app, add a row here. The notices and license texts this table asks for don't ship inside the app yet; P1 step 1.8 bundles them ([10](docs/10-roadmap.md#carried-over-from-spike-0)).
 
 | Component | Version | License | Used for | Attribution / notice |
 |---|---|---|---|---|

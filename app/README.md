@@ -7,7 +7,7 @@ The one app that runs on the Windows desktop and the Android phone: a React + Ty
 | [`src/`](src/README.md) | The interface: screens, the map renderer, the theme |
 | [`src-tauri/`](src-tauri/README.md) | The app crate (a member of the root Cargo workspace): Tauri config, permissions, icons, Windows and Android bundling |
 
-The files that make this folder a Vite + React + TypeScript project (`package.json`, `index.html`, `vite.config.ts`, `tsconfig.json`) arrive with Spike 0 on its branch, and with P1 on `main`.
+The files that make this folder a Vite + React + TypeScript project (`package.json`, `index.html`, `vite.config.ts`, `tsconfig.json`) arrived with Spike 0 and stay for P1 (D87). Its screens are test screens that P1 step 1.1 removes.
 
 ## Rules
 

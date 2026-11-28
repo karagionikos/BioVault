@@ -14,7 +14,7 @@ From [08 §1](../docs/08-ml.md#1--specter2-on-both-devices-d52-d61-d71):
 4. Verify that quantized and original fingerprints have cosine ≥ 0.99 on a sample.
 5. Record SHA-256 checksums for `models/SHA256SUMS`.
 
-Expect about 100–150 MB per variant. If two are too heavy for the phone, v1 uses proximity for queries too (Spike 0 decides). Both devices must run the identical files (F20).
+Spike 0 measured 132.6 MB per variant, at the same speed, so both variants ship to the phone (D84). Both devices must run the identical files (F20).
 
 ## 2 · Reader evaluation set (P1)
 

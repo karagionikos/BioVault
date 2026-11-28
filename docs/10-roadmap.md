@@ -13,19 +13,46 @@ flowchart LR
 ```
 
 ## Phase 0 — Spike 0 (~15–30 h)
-Throwaway; prove the risky parts ([04](04-architecture.md#spike-0--prove-the-risky-parts-first-d68)).
+Prove the risky parts ([04](04-architecture.md#spike-0--prove-the-risky-parts-first-d68)). **Closed 2026-11-28:** all four passed, and the code stays on `main` as P1's starting point (D87).
 - [x] Tauri + React app runs on Windows and installs on Android (2026-11-26: Windows 10 release build + NSIS installer; Android 17 phone, arm64 debug APK)
 - [x] SPECTER2 (8-bit ONNX) fingerprints one abstract on the phone in ≤ 2 s; engine chosen (ort / tract); model size noted (2026-11-28: 0.29 s for a 331-token abstract on the Snapdragon 7s Gen 3 phone; engine `ort`; 132.6 MB per variant; D84)
 - [x] Phone discovers desktop on the LAN (Ethernet ↔ Wi-Fi) and exchanges an encrypted message (2026-11-28: mDNS via `mdns-sd`, Noise XX via `snow` over TCP; both directions, same handshake code on both screens; Wi-Fi ↔ Wi-Fi takes the same path but is untested; D85)
 - [x] PixiJS: 1,000 dots / 3,000 lines smooth in the Android WebView (2026-11-28: WebGL at full resolution, a scripted 10 s pan/zoom ran at 69 fps average with 95% of frames within 16.7 ms and the worst at 22.2 ms; no Canvas fallback needed; D86)
 - **Exit:** all pass → P1. Interface fails badly → Flutter for the UI, Rust core unchanged.
 
+### Carried over from Spike 0
+
+The spike took shortcuts to prove things fast. Each one is removed in the step listed here (D87): when you start a step, do its rows first.
+
+| Step | Shortcut | Where | What the step does |
+|---|---|---|---|
+| 1.1 | Test screen: the three test buttons, the `platform` command, `spike_report`, the map test | `app/src/App.tsx`, `app/src/MapView.tsx`, `app/src-tauri/src/` | Remove it; move `specter.rs` and `lan.rs` into `biovault-core` (D87) |
+| 1.1 | Content Security Policy off (`"csp": null`) | `app/src-tauri/tauri.conf.json` | Set a real CSP before step 1.3 shows text fetched from the sources |
+| 1.1 | Debug builds optimize every dependency (`opt-level = 3`), so the debug APK times like a release build | root `Cargo.toml` | Keep or drop it; dropping it needs a new phone timing (D84) |
+| 1.1 | No `staticlib` in the app crate's `crate-type` (iOS only; on Windows it built a huge `.lib`) | `app/src-tauri/Cargo.toml` | Keep it out when the crates are created |
+| 1.1 | 19 moderate `npm audit` advisories, all inside the dev-only license checker | `app/package.json` | Re-check; update or replace the checker |
+| 1.6 | ONNX Runtime environment in a `OnceLock`: two first calls at once make the second fail | `specter.rs` | Give the environment one owner in the `ml` module |
+| 1.6 | `ort` is a release candidate, pinned exactly (`=2.0.0-rc.15`), which needs Rust ≥ 1.92 | `app/src-tauri/Cargo.toml` | Move to `ort` 2.0 once released; set the Rust version it needs |
+| 1.6 | Model files placed by hand; the app loads whatever is in the folder | [`models/`](../models/README.md) | Fetch script, and a checksum check before loading |
+| 1.7 | Map colors hard-coded, not in the theme file (D75) | `app/src/MapView.tsx` | Read them from the theme |
+| 1.7 | PixiJS redraws every frame, even when nothing moves | `app/src/MapView.tsx` | Render on demand, to spare the phone's battery |
+| 1.7 | Only the camera moved: moving dots (layout settling, dragging), labels and desktop frame times weren't measured (D86) | — | Measure them on the phone and the desktop |
+| 1.8 | License notices not inside the app: ONNX Runtime's `ThirdPartyNotices.txt`, the BSD-3 texts of curve25519-dalek and tiny-lru, SPECTER2's Apache-2.0 text | [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) | Bundle them and show them under Settings → About, before any build leaves your devices |
+| 1.8 | Placeholder app icons (Tauri's logo) | `app/src-tauri/icons/` | Generate them with `tauri icon` once your design exists (D60) |
+| 2.2 | Android draws under the status bar; only the map test pads for it, so the main screen's heading sits under the clock | `app/index.html`, `app/src/App.tsx` | Pad every phone screen by the safe-area insets |
+| 2.3 | A new Noise key per launch; every peer accepted | `lan.rs` | Pairing with QR and pinned keys (F-21) |
+| 2.3 | A denied "Nearby devices" permission is only hinted at in an error message | `lan.rs` (`NOT_FOUND`) | Check the permission and link to the setting (F-21, D85) |
+| 2.3 | `MulticastLock` held for the app's whole life; the permission requested at every launch | `MainActivity.kt` | Hold the lock only while discovering; ask for the permission in context |
+| 2.3 | IPv4 only, no manual `ip:port` fallback, and the listener serves one connection at a time | `lan.rs` | Add the fallback (F-21); serve connections side by side |
+| 2.3 | Wi-Fi ↔ Wi-Fi untested (D85) | — | Test it |
+| 2.4 | Model files reach the phone by `adb push` | [`models/`](../models/README.md) | Blob transfer or a download, checksum-verified |
+
 ## Phase 1 — Desktop vault (~150–250 h) → **M1 "it remembers for me"**
 Suggested build order (each step usable on its own):
 
 | Step | Work | Features |
 |---|---|---|
-| 1.1 | Repo, core skeleton, SQLite schema + migrations, **op log recording from day one** (so P2 sync works on existing data) | — |
+| 1.1 | Repo, core skeleton, SQLite schema + migrations, **op log recording from day one** (so P2 sync works on existing data); the [Spike 0 carry-overs](#carried-over-from-spike-0) marked 1.1 | — |
 | 1.2 | Source clients (PubMed, Europe PMC, OpenAlex, Crossref, Unpaywall) with fixtures; identity merge; evidence labels | F-01 (core) |
 | 1.3 | Search UI, save to Inbox, add by identifier, paper page, Read button, Scholar button | F-01, F-02, F-03, F-05 |
 | 1.4 | Findings as block stacks, processing, categories + suggestions + learned mappings, derived status | F-04, F-06, F-09 |

@@ -1,6 +1,6 @@
 # CI: the merge gates from docs/09 (test layers) and docs/10 (guardrails, D77).
 # The Rust and app jobs switch themselves on when the root Cargo.toml and app/package.json
-# arrive (D81: no code yet). Until then they show as skipped, which counts as passing.
+# exist (both since Spike 0, D87). Without them they show as skipped, which counts as passing.
 name: CI
 
 on:
