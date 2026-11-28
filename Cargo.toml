@@ -1,12 +1,13 @@
 # Cargo workspace root (D80): one Cargo.lock and one target/ for every crate.
-# Spike 0 holds only the app crate; the core/ crates join in P1 step 1.1.
+# core/sync-sim joins in P2 step 2.1, when the simulator is built (docs/10-roadmap.md).
 [workspace]
-members = ["app/src-tauri"]
+members = ["core/biovault-core", "core/biovault-tauri", "app/src-tauri"]
 resolver = "3"
 
-# Spike 0: debug builds optimize their dependencies, so the debug APK (the only one installable
-# before the signing key exists) times like a release build. D84's phone timings were measured
-# this way; dropping it (ONNX Runtime itself comes precompiled) needs a new phone measurement.
+# Debug builds optimize their dependencies, so the debug APK (the only one installable before the
+# signing key exists) times like a release build. D84's phone timings were measured this way, and
+# step 1.1 kept it so they stay valid; dropping it (ONNX Runtime itself comes precompiled) needs a
+# new phone measurement.
 [profile.dev.package."*"]
 opt-level = 3
 debug = false # keeps target/ small; dependency debug info isn't needed here

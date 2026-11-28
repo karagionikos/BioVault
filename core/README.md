@@ -6,7 +6,7 @@ Everything BioVault *knows* lives here, written once for both devices: storage, 
 |---|---|---|
 | [`biovault-core/`](biovault-core/README.md) | The library: all data, rules and logic. **No Tauri dependency.** | — |
 | [`biovault-tauri/`](biovault-tauri/README.md) | Thin layer that exposes the core as Tauri commands and events | `biovault-core`, Tauri |
-| [`sync-sim/`](sync-sim/README.md) | Sync simulator: 2–3 in-memory devices, random edits and syncs, convergence checks | `biovault-core` |
+| [`sync-sim/`](sync-sim/README.md) | Sync simulator: 2–3 in-memory devices, random edits and syncs, convergence checks. Becomes a crate in P2 step 2.1 | `biovault-core` |
 
 The app binary itself is [`app/src-tauri`](../app/src-tauri/README.md). It's also a workspace member and depends on `biovault-tauri`.
 
@@ -19,6 +19,6 @@ The app binary itself is [`app/src-tauri`](../app/src-tauri/README.md). It's als
 5. **Gates:** `cargo test --workspace` on every change, and the simulator for any sync change ([09](../docs/09-testing-and-release.md#test-layers-d75)).
 6. **Licenses:** no GPL/AGPL. Run `cargo deny check licenses` from the root ([`deny.toml`](../deny.toml)). Give every BioVault crate `publish = false`; the check then skips our own, deliberately unlicensed crates.
 
-## When code arrives
+## Where things stand
 
-Spike 0 proved Rust + ONNX on Android and LAN discovery ([04](../docs/04-architecture.md#spike-0--prove-the-risky-parts-first-d68)). Its Rust code still lives in the app crate: [`specter.rs`](../app/src-tauri/src/specter.rs) and [`lan.rs`](../app/src-tauri/src/lan.rs), neither of which uses Tauri. P1 step 1.1 creates the real crates, moves both files into `biovault-core` (D87), and adds the SQLite schema and migrations and op-log recording ([10](../docs/10-roadmap.md)).
+P1 step 1.1 (D89) created `biovault-core` and `biovault-tauri`, moved Spike 0's [`specter.rs`](biovault-core/src/ml/specter.rs) and [`lan.rs`](biovault-core/src/sync/lan.rs) into the core (D87), and added the SQLite schema, its migrations and op-log recording. `sync-sim` joins the workspace in P2 step 2.1, when the simulator is built test-first.

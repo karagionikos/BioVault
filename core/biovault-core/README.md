@@ -2,6 +2,27 @@
 
 The library: BioVault's data, rules and logic, shared by the Windows and Android builds. It's a plain Rust crate with **no Tauri dependency** (D68).
 
+## What's built (step 1.1, D89)
+
+| File | What it does |
+|---|---|
+| [`src/db.rs`](src/db.rs) | Opens the SQLite file and runs the [migrations](migrations/) it hasn't had. `PRAGMA user_version` is the schema version; a vault from a newer app is refused, not opened |
+| [`src/oplog.rs`](src/oplog.rs) | The hybrid logical clock (`Hlc`), the op format of [05](../../docs/05-sync-spec.md#operation), and `record` / `apply` |
+| [`src/vault.rs`](src/vault.rs) | `Vault`: open, and the field-level writes `create`, `set_field`, `delete`, `restore` that the feature functions of later steps build on |
+| [`src/ml/specter.rs`](src/ml/specter.rs), [`src/sync/lan.rs`](src/sync/lan.rs) | Spike 0 code, moved here unchanged apart from the test helpers; their shortcuts are listed in [10](../../docs/10-roadmap.md#carried-over-from-spike-0) |
+
+**Schema v1** ([`migrations/0001_op_log_and_core_entities.sql`](migrations/0001_op_log_and_core_entities.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: category memberships and topic mappings (1.4), fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too.
+
+**How a write works.** In one transaction that takes the write lock first, `Vault` reads the newest stamp in `op_log`, stamps the change with the next HLC, stores the op and applies it to its table. The clock lives in the log, not in memory, so two copies of the app open on one file (Windows allows that) still stamp in commit order. If applying fails (an unknown entity or field, a base or derived column, a broken constraint), the transaction rolls back and no op is recorded. Replaying the op log into an empty vault rebuilds it exactly; a test holds that.
+
+**Rules for the steps that add to it**
+
+- Every data change goes through `Vault`, so it becomes an op. Nothing else writes to an entity table.
+- A new table or column is a new migration, named `NNNN_what_it_adds.sql` in snake_case, NNNN being the schema version it produces (e.g. `0002_category_memberships.sql`), and listed in `MIGRATIONS` in `src/db.rs`. A test checks both. Migrations are append-only: never edit one, add the next (D89).
+- Columns that are derived (like `paper.status`) or device-local must be refused by `oplog::check_field`; generated columns are refused already.
+- Text edits (block text, link notes) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#operation)). The interface sends it: the version it showed when the edit began. The core never looks it up at save time (D89).
+- New op actions (`add_member`, `remove_member`, `append`) come with the features that need them, named as in 05.
+
 ## Planned modules
 
 From [04 · Core modules](../../docs/04-architecture.md#core-modules). Each becomes a module under `src/`.
@@ -26,12 +47,12 @@ Specs: data in [03](../../docs/03-data-model.md), sync in [05](../../docs/05-syn
 - IDs are UUIDv7. `created_at` and `updated_at` are hybrid-logical-clock stamps. Deletes are soft: `deleted_at` is set ([03](../../docs/03-data-model.md#base-rules-for-every-synced-entity)).
 - Changes are field-level operations, never whole-entity overwrites.
 - Paper status is **derived**: `processed` ⇔ at least one live finding with a non-empty takeaway **and** at least one category. It's recomputed locally and never synced as a decision.
-- A `takeaway` block can never be AI-written (`ai_generated` must be false). This is enforced here, not in the UI (D41).
+- A `takeaway` block can never be AI-written (`ai_generated` must be false). This is enforced here, not in the UI (D41): a `CHECK` on the `block` table refuses it on every write, local or synced.
 - A category move that would create a cycle is refused, both when you edit and when an op is applied.
 - Every suggestion shown writes an append-only `suggestion_event` with a feature snapshot (D66).
 - API keys come from device-local settings, never from code (D49).
 
 ## Tests that live here
 
-- Unit tests: status derivation, the AI-takeaway ban, category cycles, identity merge, label derivation, HLC, op apply, and the JSON export round-trip.
+- Unit tests: status derivation, the AI-takeaway ban, category cycles, identity merge, label derivation, HLC, op apply, and the JSON export round-trip. Since 1.1: HLC, migrations from every earlier version, op recording and refusal, the AI-takeaway ban, and the op-log replay.
 - Source-client tests against recorded API responses (fixtures), never live servers ([09](../../docs/09-testing-and-release.md#test-layers-d75)).

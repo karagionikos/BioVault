@@ -26,20 +26,20 @@ The spike took shortcuts to prove things fast. Each one is removed in the step l
 
 | Step | Shortcut | Where | What the step does |
 |---|---|---|---|
-| 1.1 | Test screen: the three test buttons, the `platform` command, `spike_report`, the map test | `app/src/App.tsx`, `app/src/MapView.tsx`, `app/src-tauri/src/` | Remove it; move `specter.rs` and `lan.rs` into `biovault-core` (D87) |
-| 1.1 | Content Security Policy off (`"csp": null`) | `app/src-tauri/tauri.conf.json` | Set a real CSP before step 1.3 shows text fetched from the sources |
-| 1.1 | Debug builds optimize every dependency (`opt-level = 3`), so the debug APK times like a release build | root `Cargo.toml` | Keep or drop it; dropping it needs a new phone timing (D84) |
-| 1.1 | No `staticlib` in the app crate's `crate-type` (iOS only; on Windows it built a huge `.lib`) | `app/src-tauri/Cargo.toml` | Keep it out when the crates are created |
-| 1.1 | 19 moderate `npm audit` advisories, all inside the dev-only license checker | `app/package.json` | Re-check; update or replace the checker |
-| 1.6 | ONNX Runtime environment in a `OnceLock`: two first calls at once make the second fail | `specter.rs` | Give the environment one owner in the `ml` module |
-| 1.6 | `ort` is a release candidate, pinned exactly (`=2.0.0-rc.15`), which needs Rust ≥ 1.92 | `app/src-tauri/Cargo.toml` | Move to `ort` 2.0 once released; set the Rust version it needs |
+| ✅ 1.1 | Test screen: the three test buttons, the `platform` command, `spike_report`, the map test | `app/src/App.tsx`, `app/src/MapView.tsx`, `app/src-tauri/src/` | Remove it; move `specter.rs` and `lan.rs` into `biovault-core` (D87). **Done:** the shell only shows whether the vault opened; the files are now `core/biovault-core/src/ml/specter.rs` and `src/sync/lan.rs`; the spike's camera math and measuring helpers (`app/src/map.ts`) went too, and are in git history for 1.7 (D89) |
+| ✅ 1.1 | Content Security Policy off (`"csp": null`) | `app/src-tauri/tauri.conf.json` | Set a real CSP before step 1.3 shows text fetched from the sources. **Done:** `default-src 'self'`, plus `connect-src` for Tauri's IPC. `tauri dev` on the desktop loads Vite's server and doesn't apply it; any `tauri build` does (D89) |
+| ✅ 1.1 | Debug builds optimize every dependency (`opt-level = 3`), so the debug APK times like a release build | root `Cargo.toml` | Keep or drop it; dropping it needs a new phone timing (D84). **Kept**, so D84's timings stay valid |
+| ✅ 1.1 | No `staticlib` in the app crate's `crate-type` (iOS only; on Windows it built a huge `.lib`) | `app/src-tauri/Cargo.toml` | Keep it out when the crates are created. **Done:** the new crates are plain libraries |
+| ✅ 1.1 | 19 moderate `npm audit` advisories, all inside the dev-only license checker | `app/package.json` | Re-check; update or replace the checker. **Replaced:** 5.0.1 was already the newest and still had them, so `app/scripts/licenses.ts` (no dependencies) checks what `npm query .prod` lists; `npm audit` finds 0 (D89) |
+| 1.6 | ONNX Runtime environment in a `OnceLock`: two first calls at once make the second fail | `core/biovault-core/src/ml/specter.rs` | Give the environment one owner in the `ml` module |
+| 1.6 | `ort` is a release candidate, pinned exactly (`=2.0.0-rc.15`), which needs Rust ≥ 1.92 | `core/biovault-core/Cargo.toml` | Move to `ort` 2.0 once released; set the Rust version it needs |
 | 1.6 | Model files placed by hand; the app loads whatever is in the folder | [`models/`](../models/README.md) | Fetch script, and a checksum check before loading |
-| 1.7 | Map colors hard-coded, not in the theme file (D75) | `app/src/MapView.tsx` | Read them from the theme |
-| 1.7 | PixiJS redraws every frame, even when nothing moves | `app/src/MapView.tsx` | Render on demand, to spare the phone's battery |
-| 1.7 | Only the camera moved: moving dots (layout settling, dragging), labels and desktop frame times weren't measured (D86) | — | Measure them on the phone and the desktop |
+| 1.7 | Map colors hard-coded, not in the theme file (D75) | the spike's `app/src/MapView.tsx` (removed in 1.1, still in git history) | Read them from the theme |
+| 1.7 | PixiJS redraws every frame, even when nothing moves | the spike's `app/src/MapView.tsx` | Render on demand, to spare the phone's battery. PixiJS itself was removed with the map test; add it back here |
+| 1.7 | Only the camera moved: moving dots (layout settling, dragging), labels and desktop frame times weren't measured (D86) | — | Measure them on the phone and the desktop. The spike's test scene, frame statistics and pan/zoom math are in git history: `git show eb72b21:app/src/map.ts` |
 | 1.8 | License notices not inside the app: ONNX Runtime's `ThirdPartyNotices.txt`, the BSD-3 texts of curve25519-dalek and tiny-lru, SPECTER2's Apache-2.0 text | [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) | Bundle them and show them under Settings → About, before any build leaves your devices |
 | 1.8 | Placeholder app icons (Tauri's logo) | `app/src-tauri/icons/` | Generate them with `tauri icon` once your design exists (D60) |
-| 2.2 | Android draws under the status bar; only the map test pads for it, so the main screen's heading sits under the clock | `app/index.html`, `app/src/App.tsx` | Pad every phone screen by the safe-area insets |
+| 2.2 | Android draws under the status bar, so the main screen's heading sits under the clock (the removed map test was the only screen that padded for it) | `app/index.html`, `app/src/App.tsx` | Pad every phone screen by the safe-area insets |
 | 2.3 | A new Noise key per launch; every peer accepted | `lan.rs` | Pairing with QR and pinned keys (F-21) |
 | 2.3 | A denied "Nearby devices" permission is only hinted at in an error message | `lan.rs` (`NOT_FOUND`) | Check the permission and link to the setting (F-21, D85) |
 | 2.3 | `MulticastLock` held for the app's whole life; the permission requested at every launch | `MainActivity.kt` | Hold the lock only while discovering; ask for the permission in context |
@@ -52,7 +52,7 @@ Suggested build order (each step usable on its own):
 
 | Step | Work | Features |
 |---|---|---|
-| 1.1 | Repo, core skeleton, SQLite schema + migrations, **op log recording from day one** (so P2 sync works on existing data); the [Spike 0 carry-overs](#carried-over-from-spike-0) marked 1.1 | — |
+| 1.1 | Repo, core skeleton, SQLite schema + migrations, **op log recording from day one** (so P2 sync works on existing data); the [Spike 0 carry-overs](#carried-over-from-spike-0) marked 1.1. **Built 2026-11-28 (D89)** | — |
 | 1.2 | Source clients (PubMed, Europe PMC, OpenAlex, Crossref, Unpaywall) with fixtures; identity merge; evidence labels | F-01 (core) |
 | 1.3 | Search UI, save to Inbox, add by identifier, paper page, Read button, Scholar button | F-01, F-02, F-03, F-05 |
 | 1.4 | Findings as block stacks, processing, categories + suggestions + learned mappings, derived status | F-04, F-06, F-09 |

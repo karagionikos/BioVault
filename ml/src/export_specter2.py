@@ -4,7 +4,7 @@ Run from the repository root:
     ml/.venv/Scripts/python ml/src/export_specter2.py
 
 Writes into models/ (git-ignored): specter2-<variant>-int8.onnx, tokenizer.json, SHA256SUMS.
-Writes app/src-tauri/fixtures/sample_abstract.json: the sample text and its fp32 fingerprint,
+Writes core/biovault-core/fixtures/sample_abstract.json: the sample text and its fp32 fingerprint,
 which the app and its test compare the int8 result against.
 """
 
@@ -22,7 +22,7 @@ from transformers import AutoTokenizer
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MODELS = ROOT / "models"
 WORK = ROOT / "ml" / "artifacts"
-FIXTURE = ROOT / "app" / "src-tauri" / "fixtures" / "sample_abstract.json"
+FIXTURE = ROOT / "core" / "biovault-core" / "fixtures" / "sample_abstract.json"
 
 BASE = "allenai/specter2_base"
 VARIANTS = {"proximity": "allenai/specter2", "adhoc_query": "allenai/specter2_adhoc_query"}
