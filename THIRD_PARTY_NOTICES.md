@@ -28,6 +28,7 @@ Spike 0 (throwaway branch). When you add a dependency or a model that ships in t
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | Reading the sample-abstract fixture | Erick Tryzelaar, David Tolnay |
 | `mdns-sd` | 0.22.0 | Apache-2.0 OR MIT | LAN discovery (`_biovault._tcp.local`) | Han Xu |
 | `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |
+| PixiJS (`pixi.js`) and the packages it bundles: `earcut` (ISC), `tiny-lru` (**BSD-3-Clause**), `eventemitter3`, `colord`, `@xmldom/xmldom`, `gifuct-js`, `js-binary-schema-parser`, `ismobilejs`, `parse-svg-path` (MIT) | 8.23.0 | pixi.js: MIT · see each package | Map drawing (Spike 0 map check) | Mathew Groves, Chad Engler (PixiJS). tiny-lru is BSD-3-Clause: ship its copyright notice and license text with the app |
 | **SPECTER2**: `allenai/specter2_base` + adapters `allenai/specter2` (proximity), `allenai/specter2_adhoc_query`, exported to int8 ONNX | — | **Apache-2.0**: ship its license text and credit AllenAI | Fingerprints | Allen Institute for AI (AI2) |
 
 ## Planned components (named in the blueprint; not yet included)
@@ -41,7 +42,6 @@ Licenses as published on crates.io, npm and Hugging Face on 2026-11-24. Re-check
 | `tauri-plugin-opener` · `@tauri-apps/plugin-opener` | Rust · npm | Apache-2.0 OR MIT | Open links in the system browser | [04](docs/04-architecture.md#platform-specifics) |
 | `tauri-plugin-barcode-scanner` · `@tauri-apps/plugin-barcode-scanner` | Rust · npm | Apache-2.0 OR MIT | QR pairing (phone scans) | [05](docs/05-sync-spec.md#discovery--pairing) |
 | d3-force 3 | npm | **ISC** | Map layout | [07](docs/07-map-and-interface.md#renderer-d72) |
-| PixiJS (`pixi.js` 8) | npm | MIT | Map drawing | [07](docs/07-map-and-interface.md#renderer-d72) |
 | perfect-freehand 1 | npm | MIT | Sketch strokes (P3) | [07](docs/07-map-and-interface.md#sketch-canvas-p3-d67-d75) |
 | SQLite, bundled (e.g. via `rusqlite`) | Rust | SQLite: public domain · crate: MIT | Database + FTS5 | [03](docs/03-data-model.md) |
 | `ts-rs` 12 **or** `specta` 2 (rc) | Rust | MIT | TypeScript types generated from Rust | [04](docs/04-architecture.md#core--interface-boundary) |

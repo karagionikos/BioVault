@@ -16,6 +16,4 @@ export default defineConfig({
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
   },
-  // shortcut: Spike 0 has no interface logic to test; drop this once P1 adds the first test.
-  test: { passWithNoTests: true },
 });

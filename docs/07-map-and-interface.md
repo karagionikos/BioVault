@@ -7,7 +7,7 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 - **Layout:** d3-force simulation (link force, many-body repulsion, collision, weak category clustering force — my call) running in a **Web Worker** so the UI stays smooth.
 - **Drawing:** PixiJS (WebGL/WebGPU, Canvas fallback). One retained scene graph; nodes and edges as batched sprites/graphics.
 - **Level of detail:** labels appear only above a zoom threshold or on hover/focus; edges thin out when zoomed far out; off-screen culling.
-- **Target:** 1,000 nodes + 3,000 edges at 60 fps on desktop and smooth on the phone (Spike 0 test 4).
+- **Target:** 1,000 nodes + 3,000 edges at 60 fps on desktop and smooth on the phone (Spike 0 test 4: pan and zoom passed on the phone, measured, and on the desktop, by hand; D86).
 
 ## What's on the map (D32)
 
