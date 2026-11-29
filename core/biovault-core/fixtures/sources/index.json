@@ -1,0 +1,20 @@
+{
+  "https://api.crossref.org/works/10.1016/s0140-6736%2897%2911096-0": "11-api.crossref.org.json",
+  "https://api.crossref.org/works/10.1371/journal.pone.0063773": "06-api.crossref.org.json",
+  "https://api.crossref.org/works/10.31234/osf.io/zaquj_v1": "15-api.crossref.org.json",
+  "https://api.openalex.org/works/doi:10.1016/s0140-6736%2897%2911096-0?select=id,doi,ids,display_name,publication_year,publication_date,authorships,primary_location,type,topics,referenced_works,abstract_inverted_index,mesh": "12-api.openalex.org.json",
+  "https://api.openalex.org/works/doi:10.1371/journal.pone.0063773?select=id,doi,ids,display_name,publication_year,publication_date,authorships,primary_location,type,topics,referenced_works,abstract_inverted_index,mesh": "05-api.openalex.org.json",
+  "https://api.openalex.org/works/doi:10.31234/osf.io/zaquj_v1?select=id,doi,ids,display_name,publication_year,publication_date,authorships,primary_location,type,topics,referenced_works,abstract_inverted_index,mesh": "18-api.openalex.org.json",
+  "https://api.openalex.org/works?search=melatonin%20for%20the%20treatment%20of%20primary%20sleep%20disorders&per_page=25&select=id,doi,ids,display_name,publication_year,publication_date,authorships,primary_location,type,topics,referenced_works,abstract_inverted_index,mesh": "02-api.openalex.org.json",
+  "https://api.unpaywall.org/v2/10.1016/s0140-6736%2897%2911096-0": "13-api.unpaywall.org.json",
+  "https://api.unpaywall.org/v2/10.1371/journal.pone.0063773": "07-api.unpaywall.org.json",
+  "https://api.unpaywall.org/v2/10.31234/osf.io/zaquj_v1": "16-api.unpaywall.org.json",
+  "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id=23691095": "09-eutils.ncbi.nlm.nih.gov.xml",
+  "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id=23691095,38016484,28875581,31722088,36064286,35843245,34060792,33417003,30466801,37549414,39773705,36701954,33157425,42863850,38232645,33189083,37899385,28648359,34730672,40961308,36947394,34714707,29096777,16423108,32912180": "03-eutils.ncbi.nlm.nih.gov.xml",
+  "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&retmode=xml&id=9500320": "14-eutils.ncbi.nlm.nih.gov.xml",
+  "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&sort=relevance&retmax=25&term=melatonin%20for%20the%20treatment%20of%20primary%20sleep%20disorders": "01-eutils.ncbi.nlm.nih.gov.json",
+  "https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&pageSize=25&query=melatonin%20for%20the%20treatment%20of%20primary%20sleep%20disorders": "04-www.ebi.ac.uk.json",
+  "https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&query=DOI%3A%2210.1016%2Fs0140-6736%2897%2911096-0%22": "10-www.ebi.ac.uk.json",
+  "https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&query=DOI%3A%2210.1371%2Fjournal.pone.0063773%22": "08-www.ebi.ac.uk.json",
+  "https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core&query=DOI%3A%2210.31234%2Fosf.io%2Fzaquj_v1%22": "17-www.ebi.ac.uk.json"
+}

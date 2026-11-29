@@ -2,7 +2,10 @@
 //! (docs/04-architecture.md § Core modules). No Tauri in here (D68).
 
 pub mod db;
+pub mod identity;
+pub mod labels;
 pub mod oplog;
+pub mod sources;
 pub mod vault;
 
 pub mod ml {
