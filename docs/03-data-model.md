@@ -45,7 +45,7 @@ erDiagram
 | authors | json | `[{name, orcid?}]` |
 | journal, year, pub_date | text/int | |
 | pub_types | json | Raw publication types from sources |
-| mesh_terms | json | Raw MeSH headings incl. check tags |
+| mesh_terms | json | Raw MeSH headings incl. check tags: `[{name, major}]`, `major` when the heading or one of its qualifiers is a major topic (category suggestions use those, D90) |
 | openalex_topics | json | `[{id, name, subfield, field, domain, score}]` |
 | referenced_works | json | OpenAlex IDs of references (for citation signals) |
 | label_study_type | enum | `rct, meta_analysis, systematic_review, clinical_trial, observational, case_report, review, preprint_other, other, unknown` |
