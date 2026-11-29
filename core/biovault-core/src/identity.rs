@@ -203,7 +203,10 @@ pub(crate) fn combine(records: Vec<Record>) -> Record {
             .filter(|r| r.sources.contains(source))
             .find_map(|r| r.preprint)
     });
-    let mut out = Record::default();
+    let mut out = Record {
+        preprint,
+        ..Record::default()
+    };
     for r in records {
         out.sources.extend(r.sources);
         first(&mut out.doi, r.doi);
@@ -221,12 +224,10 @@ pub(crate) fn combine(records: Vec<Record>) -> Record {
         first(&mut out.openalex_topics, r.openalex_topics);
         first(&mut out.referenced_works, r.referenced_works);
         first(&mut out.best_oa_url, r.best_oa_url);
-        first(&mut out.preprint, r.preprint);
         out.trial_ids.extend(r.trial_ids);
         out.notices.extend(r.notices);
         out.likely.extend(r.likely);
     }
-    out.preprint = preprint.or(out.preprint);
     out.sources.sort_unstable();
     out.sources.dedup();
     out.trial_ids.sort_unstable();

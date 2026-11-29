@@ -34,6 +34,12 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |
 | **SPECTER2**: `allenai/specter2_base` + adapters `allenai/specter2` (proximity), `allenai/specter2_adhoc_query`, exported to int8 ONNX | — | **Apache-2.0**: ship its license text and credit AllenAI | Fingerprints | Allen Institute for AI (AI2) |
 
+## Test data (in the repository, not in the app)
+
+| Data | License | Where | Attribution |
+|---|---|---|---|
+| The abstract of Ferracioli-Oda E, Qawasmi A, Bloch MH. *Meta-Analysis: Melatonin for the Treatment of Primary Sleep Disorders.* PLoS ONE 8(5): e63773 (2013), doi:10.1371/journal.pone.0063773, as PubMed, Europe PMC and OpenAlex return it | CC BY (Creative Commons Attribution) | `core/biovault-core/fixtures/sources/`, the source-client tests (step 1.2) | © 2013 Ferracioli-Oda et al. The other recorded answers keep only bibliographic data: their abstracts are removed as they're recorded (D90) |
+
 ## Planned components (named in the blueprint; not yet included)
 
 Licenses as published on crates.io, npm and Hugging Face on 2026-11-24. Re-check the exact version when you adopt one, then move its row up.

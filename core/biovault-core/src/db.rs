@@ -15,7 +15,7 @@ macro_rules! migrations {
 
 /// Each migration runs once, in order; `PRAGMA user_version` counts how many have run.
 /// Files are named `NNNN_what_it_adds.sql`: the schema version they produce, then what they add
-/// in snake_case (e.g. `0002_category_memberships`). Append-only (D89): never edit one, add the next.
+/// in snake_case (e.g. `0003_category_memberships`). Append-only (D89): never edit one, add the next.
 const MIGRATIONS: &[(&str, &str)] = migrations!["0001_op_log_and_core_entities", "0002_api_cache"];
 
 /// The schema version this build writes. Devices sync only when theirs match (docs/05 § Versioning).

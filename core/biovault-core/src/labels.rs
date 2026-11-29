@@ -102,7 +102,7 @@ fn study_type(raw: &str) -> StudyType {
         _ if name.starts_with("clinical trial, phase") => ClinicalTrial,
         "observational study" => Observational,
         "case reports" | "case report" => CaseReport,
-        "review" | "review article" => Review,
+        "review" | "review article" | "scoping review" => Review,
         "editorial"
         | "letter"
         | "comment"
@@ -209,6 +209,7 @@ mod tests {
             Observational
         );
         assert_eq!(types(&["review"], None), Review); // OpenAlex
+        assert_eq!(types(&["Journal Article", "Scoping Review"], None), Review);
         assert_eq!(
             types(&["Clinical Trial Protocol", "Journal Article"], None),
             Other

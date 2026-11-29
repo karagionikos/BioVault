@@ -30,12 +30,15 @@ pub(super) fn parse(body: &str) -> Result<Vec<Record>> {
     let answer: Value = serde_json::from_str(body)?;
     let results = answer["resultList"]["result"]
         .as_array()
-        .ok_or("Europe PMC: no result list in the answer")?;
+        .ok_or("no result list")?;
     Ok(results.iter().map(record).collect())
 }
 
 fn record(r: &Value) -> Record {
-    let pub_types = strings(&r["pubTypeList"]["pubType"]);
+    let pub_types: Vec<String> = list(&r["pubTypeList"]["pubType"])
+        .iter()
+        .filter_map(text)
+        .collect();
     let has_type = |name: &str| pub_types.iter().any(|t| t == name);
     // MED: from PubMed, PMC: from PubMed Central, PPR: from a preprint server.
     let preprint = match r["source"].as_str() {
@@ -114,16 +117,5 @@ fn record(r: &Value) -> Record {
         preprint,
         notices,
         ..Record::default()
-    }
-}
-
-/// A list of strings, or a single one.
-fn strings(value: &Value) -> Vec<String> {
-    match value {
-        Value::String(s) => vec![s.clone()],
-        _ => list(value)
-            .iter()
-            .filter_map(|v| v.as_str().map(str::to_owned))
-            .collect(),
     }
 }

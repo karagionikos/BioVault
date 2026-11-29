@@ -143,7 +143,7 @@ pub trait Http: Send + Sync {
 
 #[derive(Debug)]
 pub struct HttpError {
-    /// Worth trying again: no connection, a timeout, HTTP 429 or a server error.
+    /// Worth trying again: no connection, HTTP 429 or a server error.
     pub retry: bool,
     pub message: String,
 }
@@ -163,18 +163,26 @@ impl Default for Web {
 
 impl Http for Web {
     fn get(&self, url: &str) -> std::result::Result<Option<String>, HttpError> {
-        let failed = |retry, message: String| HttpError { retry, message };
-        match self.0.get(url).call() {
-            Ok(mut response) => response
-                .body_mut()
-                .read_to_string()
-                .map(Some)
-                .map_err(|e| failed(true, e.to_string())),
+        let answer = self
+            .0
+            .get(url)
+            .call()
+            .and_then(|mut response| response.body_mut().read_to_string());
+        match answer {
+            Ok(body) => Ok(Some(body)),
             Err(ureq::Error::StatusCode(404)) => Ok(None),
-            Err(ureq::Error::StatusCode(code)) => {
-                Err(failed(code == 429 || code >= 500, format!("HTTP {code}")))
+            Err(e) => {
+                let retry = match &e {
+                    ureq::Error::StatusCode(code) => *code == 429 || *code >= 500,
+                    // It already waited the whole 30 s: asking again only makes the wait longer.
+                    ureq::Error::Timeout(_) => false,
+                    _ => true,
+                };
+                Err(HttpError {
+                    retry,
+                    message: e.to_string(),
+                })
             }
-            Err(e) => Err(failed(true, e.to_string())),
         }
     }
 }
@@ -188,9 +196,10 @@ pub struct SearchUpdate {
     pub pending: Vec<Source>,
 }
 
-/// How long answers stay cached (docs/06, my call): searches a day, lookups 30 days, Unpaywall's
-/// free copies 7 days.
-const SEARCH_TTL: Duration = Duration::from_secs(24 * 3600);
+/// How long answers stay cached (docs/06, my call): searches an hour (one search stores about
+/// 1.2 MB, and SQLite never hands that space back), lookups 30 days, Unpaywall's free copies
+/// 7 days.
+const SEARCH_TTL: Duration = Duration::from_secs(3600);
 const LOOKUP_TTL: Duration = Duration::from_secs(30 * 24 * 3600);
 const UNPAYWALL_TTL: Duration = Duration::from_secs(7 * 24 * 3600);
 
@@ -212,15 +221,12 @@ pub struct Sources {
 }
 
 impl Sources {
-    /// Opens the cache in the vault file at `path` (running its migrations) and drops expired
-    /// answers.
+    /// Opens the cache in the vault file at `path`, running its migrations.
     pub fn open(path: &Path, http: Box<dyn Http>, config: Config) -> Result<Self> {
-        let cache = db::open(path)?;
-        cache.execute("DELETE FROM api_cache WHERE expires_at <= ?1", [now_ms()])?;
         Ok(Self {
             http,
             config,
-            cache: Mutex::new(cache),
+            cache: Mutex::new(db::open(path)?),
             next: std::array::from_fn(|_| Mutex::new(Instant::now())),
         })
     }
@@ -323,8 +329,8 @@ impl Sources {
     fn search_one(&self, source: Source, query: &str) -> Result<Vec<Record>> {
         let url = match source {
             Source::PubMed => {
-                let found = self.get(source, &pubmed::search_url(query), SEARCH_TTL)?;
-                let ids = pubmed::ids(&found.ok_or("PubMed: no answer")?)?;
+                let ids = self.get(source, &pubmed::search_url(query), SEARCH_TTL, pubmed::ids)?;
+                let ids = ids.ok_or("PubMed: no answer")?;
                 if ids.is_empty() {
                     return Ok(Vec::new());
                 }
@@ -341,33 +347,39 @@ impl Sources {
 
     /// The records at `url`; none if the source has no such record.
     fn fetch(&self, source: Source, url: &str, ttl: Duration) -> Result<Vec<Record>> {
-        let Some(body) = self.get(source, url, ttl)? else {
-            return Ok(Vec::new());
-        };
-        let parsed = match source {
-            Source::PubMed => pubmed::parse(&body),
-            Source::EuropePmc => europepmc::parse(&body),
-            Source::OpenAlex => openalex::parse(&body),
-            Source::Crossref => crossref::parse(&body).map(|r| vec![r]),
-            Source::Unpaywall => unpaywall::parse(&body).map(|r| vec![r]),
-        };
-        parsed.map_err(|e| format!("{}: unreadable answer: {e}", source.name()).into())
+        let records = self.get(source, url, ttl, |body| match source {
+            Source::PubMed => pubmed::parse(body),
+            Source::EuropePmc => europepmc::parse(body),
+            Source::OpenAlex => openalex::parse(body),
+            Source::Crossref => crossref::parse(body).map(|r| vec![r]),
+            Source::Unpaywall => unpaywall::parse(body).map(|r| vec![r]),
+        })?;
+        Ok(records.unwrap_or_default())
     }
 
-    /// GETs `url` from `source`, from the cache while fresh. `url` carries no contact email or
-    /// API key: they're added here, so they never reach the cache.
-    fn get(&self, source: Source, url: &str, ttl: Duration) -> Result<Option<String>> {
+    /// GETs `url` from `source` and parses the answer, from the cache while fresh. Only an answer
+    /// that parses is cached: NCBI reports some errors inside a normal answer (HTTP 200), and the
+    /// next search must ask again. `url` carries no contact email or API key: they're added
+    /// here, so they never reach the cache.
+    fn get<T>(
+        &self,
+        source: Source,
+        url: &str,
+        ttl: Duration,
+        parse: impl Fn(&str) -> Result<T>,
+    ) -> Result<Option<T>> {
         let cache = || self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         let now = now_ms();
-        let cached = cache()
+        let cached: Option<String> = cache()
             .query_row(
                 "SELECT body FROM api_cache WHERE url = ?1 AND expires_at > ?2",
                 (url, now),
                 |row| row.get(0),
             )
             .optional()?;
-        if cached.is_some() {
-            return Ok(cached);
+        // One this build can't read (an older app's answer) is fetched again.
+        if let Some(parsed) = cached.and_then(|body| parse(&body).ok()) {
+            return Ok(Some(parsed));
         }
         let auth = self.auth(source)?;
         let full = if url.contains('?') {
@@ -387,13 +399,21 @@ impl Sources {
                 Err(e) => return Err(format!("{}: {}", source.name(), e.message).into()),
             }
         };
-        if let Some(body) = &body {
-            cache().execute(
-                "INSERT OR REPLACE INTO api_cache (url, body, expires_at) VALUES (?1, ?2, ?3)",
-                (url, body, now + ttl.as_millis() as i64),
-            )?;
-        }
-        Ok(body)
+        let Some(body) = body else {
+            return Ok(None);
+        };
+        let parsed =
+            parse(&body).map_err(|e| format!("{}: unreadable answer: {e}", source.name()))?;
+        let store = cache();
+        // Expired answers leave as new ones arrive, so the cache stays near an hour of searches.
+        // shortcut: this scans every row (8 ms for 12 MB on the desktop); index `expires_at` in
+        // a migration if it ever shows on the phone.
+        store.execute("DELETE FROM api_cache WHERE expires_at <= ?1", [now])?;
+        store.execute(
+            "INSERT OR REPLACE INTO api_cache (url, body, expires_at) VALUES (?1, ?2, ?3)",
+            (url, &body, now + ttl.as_millis() as i64),
+        )?;
+        Ok(Some(parsed))
     }
 
     /// The etiquette parameters of docs/06, as `&key=value` pairs.
@@ -494,7 +514,8 @@ fn encode_doi(doi: &str) -> String {
 
 /// Text without its HTML/JATS tags (Europe PMC and Crossref mark up titles and abstracts), and
 /// with XML's escapes undone. A tag that ends a block (a heading, a paragraph) leaves a space;
-/// inline formatting doesn't.
+/// inline formatting doesn't. A `<` that opens no tag stays text: abstracts write `p<0.001`, and
+/// MEDLINE writes ≤ as `<or=`.
 fn strip_tags(s: &str) -> String {
     const INLINE: [&str; 12] = [
         "i", "b", "u", "em", "strong", "sup", "sub", "sc", "span", "a", "italic", "bold",
@@ -502,20 +523,27 @@ fn strip_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(start) = rest.find('<') {
-        let Some(end) = rest[start..].find('>').map(|i| start + i) else {
-            break;
-        };
         out.push_str(&rest[..start]);
-        let tag = rest[start + 1..end].trim_start_matches('/');
-        let name = tag.split([' ', '/']).next().unwrap_or_default();
-        let name = name
-            .strip_prefix("jats:")
-            .unwrap_or(name)
-            .to_ascii_lowercase();
-        if !INLINE.contains(&name.as_str()) {
-            out.push(' ');
+        rest = &rest[start + 1..];
+        // A tag: `<`, maybe `/`, a name (`h4`, `jats:italic`), then `>`, `/` or a space.
+        let inside = rest.strip_prefix('/').unwrap_or(rest);
+        let name_end = inside
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == ':'))
+            .unwrap_or(inside.len());
+        let name = &inside[..name_end];
+        let opens = name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && inside[name_end..]
+                .starts_with(|c: char| matches!(c, '>' | '/') || c.is_whitespace());
+        match rest.find('>').filter(|_| opens) {
+            Some(end) => {
+                let name = name.strip_prefix("jats:").unwrap_or(name);
+                if !INLINE.contains(&name.to_ascii_lowercase().as_str()) {
+                    out.push(' ');
+                }
+                rest = &rest[end + 1..];
+            }
+            None => out.push('<'),
         }
-        rest = &rest[end + 1..];
     }
     out.push_str(rest);
     let text = out.split_whitespace().collect::<Vec<_>>().join(" ");

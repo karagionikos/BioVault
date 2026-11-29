@@ -36,7 +36,7 @@ pub(super) fn parse(body: &str) -> Result<Vec<Record>> {
     Ok(match answer["results"].as_array() {
         Some(works) => works.iter().map(work).collect(),
         None if answer["id"].is_string() => vec![work(&answer)],
-        None => return Err("OpenAlex: no work in the answer".into()),
+        None => return Err("no work".into()),
     })
 }
 

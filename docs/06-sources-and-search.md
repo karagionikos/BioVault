@@ -13,7 +13,7 @@
 | ClinicalTrials.gov | Link-out from trial numbers on papers (P1); searchable source parked (P4) | — | — |
 | OpenFDA | Not searchable; save pages as user-added links (D23) | — | — |
 
-All clients live in the core's `sources` module: rate-limited per source, retried with backoff, and cached in `api_cache` (my call: search results 24 h, record lookups 30 days, Unpaywall 7 days).
+All clients live in the core's `sources` module: rate-limited per source, retried with backoff, and cached in `api_cache` (my call: search results 1 h, as one search stores about 1.2 MB and SQLite never shrinks its file; record lookups 30 days, Unpaywall 7 days; D90).
 
 ## Search flow (F-01)
 

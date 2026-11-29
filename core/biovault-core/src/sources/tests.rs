@@ -118,9 +118,67 @@ fn lookup(sources: &Sources, source: Source, paper: &Record) -> Vec<Record> {
     sources.fetch(source, &url, LOOKUP_TTL).unwrap()
 }
 
+/// The PMID of `MELATONIN`, the paper whose abstract the fixtures keep (see `without_abstracts`).
+const MELATONIN_PMID: &str = "23691095";
+
+/// `body` without the abstracts of every paper but `MELATONIN`, which is CC-BY: the others are
+/// their publishers' text, and this repository is public. Everything else stays as recorded.
+fn without_abstracts(body: &str) -> String {
+    if !body.trim_start().starts_with('<') {
+        let mut answer: Value = serde_json::from_str(body).unwrap();
+        strip_abstracts(&mut answer);
+        return serde_json::to_string(&answer).unwrap();
+    }
+    // PubMed's XML: cut out each other article's <Abstract> and <OtherAbstract>.
+    let options = roxmltree::ParsingOptions {
+        allow_dtd: true,
+        ..Default::default()
+    };
+    let doc = roxmltree::Document::parse_with_options(body, options).unwrap();
+    // An article's first <PMID> is its own (MedlineCitation's first child); cited ones follow.
+    let own_pmid = |article: &roxmltree::Node| {
+        let pmid = article.descendants().find(|n| n.has_tag_name("PMID"));
+        pmid.and_then(|n| n.text()) == Some(MELATONIN_PMID)
+    };
+    let cuts: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("PubmedArticle") && !own_pmid(n))
+        .flat_map(|article| article.descendants())
+        .filter(|n| n.has_tag_name("Abstract") || n.has_tag_name("OtherAbstract"))
+        .map(|n| n.range())
+        .collect();
+    let mut out = body.to_owned();
+    for cut in cuts.into_iter().rev() {
+        out.replace_range(cut, "");
+    }
+    out
+}
+
+/// Europe PMC's `abstractText`, Crossref's `abstract` and OpenAlex's `abstract_inverted_index`,
+/// removed from every record whose DOI isn't `MELATONIN`.
+fn strip_abstracts(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            let doi = ["doi", "DOI"]
+                .iter()
+                .find_map(|key| fields.get(*key)?.as_str())
+                .and_then(identity::doi);
+            if doi.as_deref() != Some(MELATONIN) {
+                for key in ["abstractText", "abstract", "abstract_inverted_index"] {
+                    fields.remove(key);
+                }
+            }
+            fields.values_mut().for_each(strip_abstracts);
+        }
+        Value::Array(items) => items.iter_mut().for_each(strip_abstracts),
+        _ => {}
+    }
+}
+
 /// Re-records the fixtures from the live APIs, after a client's requests change:
 /// `cargo test -p biovault-core record_fixtures -- --ignored`. The contact email is
 /// `BIOVAULT_EMAIL`, else a placeholder (Unpaywall wants one); it isn't stored in the fixtures.
+/// Abstracts are cut as they're recorded (`without_abstracts`).
 #[test]
 #[ignore = "calls the live APIs"]
 fn record_fixtures() {
@@ -130,7 +188,7 @@ fn record_fixtures() {
     }
     impl Http for Recorder {
         fn get(&self, url: &str) -> std::result::Result<Option<String>, HttpError> {
-            let body = self.web.get(url)?;
+            let body = self.web.get(url)?.map(|body| without_abstracts(&body));
             let mut index = self.index.lock().unwrap();
             let key = recorded(url);
             let file = body.as_ref().map(|body| {
@@ -293,6 +351,14 @@ fn every_client_reads_the_same_paper() {
         assert_eq!(r.year, Some(2013), "{source:?}");
         assert!(r.authors[0].name.ends_with("Ferracioli-Oda"), "{source:?}");
         assert_eq!(r.preprint, Some(false), "{source:?}");
+        // The Results section, behind a bare `<` in Europe PMC's marked-up abstract. Crossref
+        // has no abstract of this paper.
+        let results = "p<0.001) and increasing total sleep time";
+        assert!(
+            source == Source::Crossref || r.r#abstract.contains(results),
+            "{source:?}: {}",
+            r.r#abstract
+        );
     }
 }
 
@@ -328,6 +394,8 @@ fn a_withdrawn_preprint_is_labelled_withdrawn() {
 fn answers_are_cached_without_the_contact_email() {
     let replay = Arc::new(Replay::new(None));
     let sources = open(Arc::clone(&replay));
+    let expired = "INSERT INTO api_cache (url, body, expires_at) VALUES ('old', '{}', 1)";
+    sources.cache.lock().unwrap().execute(expired, []).unwrap();
     search(&sources);
     let calls = replay.calls.load(Ordering::SeqCst);
     assert_eq!(calls, 4); // esearch, efetch, Europe PMC, OpenAlex
@@ -341,7 +409,8 @@ fn answers_are_cached_without_the_contact_email() {
         .unwrap()
         .map(|url| url.unwrap())
         .collect();
-    assert_eq!(urls.len(), 4);
+    assert_eq!(urls.len(), 4, "{urls:?}"); // the expired answer went when a new one came
+
     assert!(
         urls.iter().all(|url| !url.contains("example.org")),
         "{urls:?}"
@@ -375,8 +444,40 @@ fn a_failed_request_is_tried_again() {
         }
     }
     let sources = open(Flaky(AtomicUsize::new(0)));
-    let body = sources.get(Source::EuropePmc, "https://example.org/x", SEARCH_TTL);
+    let body = sources.get(
+        Source::EuropePmc,
+        "https://example.org/x",
+        SEARCH_TTL,
+        |body| Ok(body.to_owned()),
+    );
     assert_eq!(body.unwrap().as_deref(), Some("{}"));
+}
+
+#[test]
+fn an_error_answer_is_asked_again_not_cached() {
+    /// NCBI failing inside a normal answer (HTTP 200), then answering.
+    struct Hiccup(AtomicUsize);
+    impl Http for Hiccup {
+        fn get(&self, _: &str) -> std::result::Result<Option<String>, HttpError> {
+            let answer = match self.0.fetch_add(1, Ordering::SeqCst) {
+                0 => r#"{"esearchresult": {"ERROR": "Search Backend failed"}}"#,
+                _ => r#"{"esearchresult": {"idlist": ["23691095"]}}"#,
+            };
+            Ok(Some(answer.into()))
+        }
+    }
+    let sources = open(Hiccup(AtomicUsize::new(0)));
+    let url = pubmed::search_url(QUERY);
+    let first = sources.get(Source::PubMed, &url, SEARCH_TTL, pubmed::ids);
+    let error = first.unwrap_err().to_string();
+    assert!(error.contains("Search Backend failed"), "{error}");
+    let second = sources.get(Source::PubMed, &url, SEARCH_TTL, pubmed::ids);
+    assert_eq!(second.unwrap(), Some(vec!["23691095".to_owned()]));
+
+    let efetch_error =
+        "<eFetchResult><ERROR>Supplied id parameter is empty.</ERROR></eFetchResult>";
+    let error = pubmed::parse(efetch_error).unwrap_err().to_string();
+    assert!(error.contains("id parameter is empty"), "{error}");
 }
 
 #[test]
@@ -405,6 +506,13 @@ fn helpers() {
         strip_tags("p &lt; 0.05 &amp;lt; R&amp;D"),
         "p < 0.05 &lt; R&D"
     );
+    // A bare `<` opens no tag: nothing up to the next `>` may vanish.
+    let bare = "p<0.001 and n <or= 65, P < .05.<h4>Results</h4>x<y>1";
+    assert_eq!(
+        strip_tags(bare),
+        "p<0.001 and n <or= 65, P < .05. Results x 1"
+    );
+    assert_eq!(strip_tags("5 < 6 <"), "5 < 6 <");
     let text = "NCT01234567, NCT0123456, NCT012345678 and (NCT07654321)";
     assert_eq!(trial_ids(text), ["NCT01234567", "NCT07654321"]);
 }

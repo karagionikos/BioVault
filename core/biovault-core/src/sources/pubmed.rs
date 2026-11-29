@@ -16,12 +16,15 @@ pub(super) fn search_url(query: &str) -> String {
     )
 }
 
-/// The PMIDs an `esearch` answer lists, in rank order.
+/// The PMIDs an `esearch` answer lists, in rank order. NCBI reports some failures inside a
+/// normal answer (`"ERROR": "Search Backend failed"`, HTTP 200): those are errors here.
 pub(super) fn ids(body: &str) -> Result<Vec<String>> {
     let answer: Value = serde_json::from_str(body)?;
-    let list = answer["esearchresult"]["idlist"]
-        .as_array()
-        .ok_or("PubMed: no id list in the answer")?;
+    let result = &answer["esearchresult"];
+    if let Some(error) = result["ERROR"].as_str() {
+        return Err(error.into());
+    }
+    let list = result["idlist"].as_array().ok_or("no id list")?;
     Ok(list
         .iter()
         .filter_map(|id| id.as_str().and_then(identity::pmid))
@@ -35,7 +38,8 @@ pub(super) fn fetch_url(pmids: &[String]) -> String {
     )
 }
 
-/// The articles of an `efetch` answer, in its order (the order of the PMIDs asked for).
+/// The articles of an `efetch` answer, in its order (the order of the PMIDs asked for). A failure
+/// comes back as an `<eFetchResult><ERROR>` document, sometimes with HTTP 200.
 pub(super) fn parse(xml: &str) -> Result<Vec<Record>> {
     // The answer declares PubMed's DTD; nothing in it is expanded.
     let options = ParsingOptions {
@@ -43,8 +47,11 @@ pub(super) fn parse(xml: &str) -> Result<Vec<Record>> {
         ..ParsingOptions::default()
     };
     let doc = Document::parse_with_options(xml, options)?;
-    Ok(doc
-        .root_element()
+    let root = doc.root_element();
+    if !root.has_tag_name("PubmedArticleSet") {
+        return Err(text(root).into());
+    }
+    Ok(root
         .children()
         .filter(|n| n.has_tag_name("PubmedArticle"))
         .map(article)
