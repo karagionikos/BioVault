@@ -18,3 +18,7 @@ tokenizers = { version = "0.22.2", default-features = false, features = ["fancy-
 mdns-sd = { version = "0.22", default-features = false }
 # Without the "std" feature, which would also compile ring (C code) that the default resolver never uses.
 snow = { version = "0.10", default-features = false, features = ["default-resolver-crypto"] }
+# Blocking HTTPS for the source clients (docs/06): rustls with ring, so no OpenSSL on Android.
+ureq = "3.5"
+# PubMed's efetch answers only in XML.
+roxmltree = "0.21"

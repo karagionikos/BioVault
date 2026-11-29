@@ -2,38 +2,38 @@
 
 The library: BioVault's data, rules and logic, shared by the Windows and Android builds. It's a plain Rust crate with **no Tauri dependency** (D68).
 
-## What's built (step 1.1, D89)
+## What's built (steps 1.1 and 1.2, D89, D90)
 
 | File | What it does |
 |---|---|
 | [`src/db.rs`](src/db.rs) | Opens the SQLite file and runs the [migrations](migrations/) it hasn't had. `PRAGMA user_version` is the schema version; a vault from a newer app is refused, not opened |
 | [`src/oplog.rs`](src/oplog.rs) | The hybrid logical clock (`Hlc`), the op format of [05](../../docs/05-sync-spec.md#operation), and `record` / `apply` |
 | [`src/vault.rs`](src/vault.rs) | `Vault`: open, and the field-level writes `create`, `set_field`, `delete`, `restore` that the feature functions of later steps build on |
+| [`src/sources.rs`](src/sources.rs) and [`src/sources/`](src/sources/) | The clients for PubMed, Europe PMC, OpenAlex, Crossref and Unpaywall, each turning its answers into a `Record`. `Sources` calls them politely (rate limit per source, 3 retries with backoff, answers cached in `api_cache`), runs the merged search of F-01 (`search`, one update per source as it answers) and the full lookup made on save (`details`) |
+| [`src/identity.rs`](src/identity.rs) | Normalized identifiers; `same` (one paper, likely one, or two) and `merge`, which turns a search's records into one ranked record per paper. A likely match is shown with the paper but kept apart in `Record::likely`, for the save to ask about |
+| [`src/labels.rs`](src/labels.rs) | The evidence labels of a merged record: study type, species, peer review, retraction |
 | [`src/ml/specter.rs`](src/ml/specter.rs), [`src/sync/lan.rs`](src/sync/lan.rs) | Spike 0 code, moved here unchanged apart from the test helpers; their shortcuts are listed in [10](../../docs/10-roadmap.md#carried-over-from-spike-0) |
 
-**Schema v1** ([`migrations/0001_op_log_and_core_entities.sql`](migrations/0001_op_log_and_core_entities.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: category memberships and topic mappings (1.4), fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too.
+**Schema v2.** Version 1 ([`migrations/0001_op_log_and_core_entities.sql`](migrations/0001_op_log_and_core_entities.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: category memberships and topic mappings (1.4), fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too. Version 2 ([`0002_api_cache.sql`](migrations/0002_api_cache.sql)) adds `api_cache`, the source clients' device-local cache: it holds no vault data, so `Sources` writes it directly, through its own connection to the file, not through the op log.
 
 **How a write works.** In one transaction that takes the write lock first, `Vault` reads the newest stamp in `op_log`, stamps the change with the next HLC, stores the op and applies it to its table. The clock lives in the log, not in memory, so two copies of the app open on one file (Windows allows that) still stamp in commit order. If applying fails (an unknown entity or field, a base or derived column, a broken constraint), the transaction rolls back and no op is recorded. Replaying the op log into an empty vault rebuilds it exactly; a test holds that.
 
 **Rules for the steps that add to it**
 
-- Every data change goes through `Vault`, so it becomes an op. Nothing else writes to an entity table.
-- A new table or column is a new migration, named `NNNN_what_it_adds.sql` in snake_case, NNNN being the schema version it produces (e.g. `0002_category_memberships.sql`), and listed in `MIGRATIONS` in `src/db.rs`. A test checks both. Migrations are append-only: never edit one, add the next (D89).
+- Every data change goes through `Vault`, so it becomes an op. Nothing else writes to an entity table. (`api_cache` is no entity: the source clients write it.)
+- A new table or column is a new migration, named `NNNN_what_it_adds.sql` in snake_case, NNNN being the schema version it produces (e.g. `0003_category_memberships.sql`), and listed in `MIGRATIONS` in `src/db.rs`. A test checks both. Migrations are append-only: never edit one, add the next (D89).
 - Columns that are derived (like `paper.status`) or device-local must be refused by `oplog::check_field`; generated columns are refused already.
 - Text edits (block text, link notes) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#operation)). The interface sends it: the version it showed when the edit began. The core never looks it up at save time (D89).
 - New op actions (`add_member`, `remove_member`, `append`) come with the features that need them, named as in 05.
 
 ## Planned modules
 
-From [04 · Core modules](../../docs/04-architecture.md#core-modules). Each becomes a module under `src/`.
+From [04 · Core modules](../../docs/04-architecture.md#core-modules). Each becomes a module under `src/`. `sources`, `identity` and `labels` are built (above); `vault` and `ml` grow with their steps.
 
 | Module | Responsibility | Phase |
 |---|---|---|
 | `vault` | Create, update and delete entities; derive paper status; Trash and 30-day purge; enforce the rules below | P1 |
 | `oplog` | Turn every mutation into an HLC-stamped operation; apply local and remote ops deterministically | P1 records · P2 exchanges |
-| `sources` | Clients for PubMed, Europe PMC, OpenAlex, Crossref and Unpaywall: rate-limited, cached, polite | P1 |
-| `identity` | Normalize identifiers; merge one paper's records from several sources | P1 |
-| `labels` | Derive evidence labels from source metadata ("unknown" when unsure) | P1 |
 | `search` | Vault search: keyword (SQLite FTS5) and meaning (fingerprints, compared in memory) | P1 |
 | `ml` | Load the SPECTER2 variants; compute fingerprints; run the "related" score | P1 |
 | `suggest` | Category suggestions and learned mappings; related suggestions; decision logging | P1 |
@@ -55,4 +55,4 @@ Specs: data in [03](../../docs/03-data-model.md), sync in [05](../../docs/05-syn
 ## Tests that live here
 
 - Unit tests: status derivation, the AI-takeaway ban, category cycles, identity merge, label derivation, HLC, op apply, and the JSON export round-trip. Since 1.1: HLC, migrations from every earlier version, op recording and refusal, the AI-takeaway ban, and the op-log replay.
-- Source-client tests against recorded API responses (fixtures), never live servers ([09](../../docs/09-testing-and-release.md#test-layers-d75)).
+- Source-client tests against recorded API responses (fixtures), never live servers ([09](../../docs/09-testing-and-release.md#test-layers-d75)). The answers are in [`fixtures/sources/`](fixtures/sources/), listed by request in `index.json`; a request that wasn't recorded fails the test. After changing a client's requests, re-record them from the live APIs with `cargo test -p biovault-core record_fixtures -- --ignored` (set `BIOVAULT_EMAIL` to send your contact email; a placeholder is used otherwise and nothing of it is stored). The recorder removes every abstract but the CC-BY test paper's: the others are their publishers' text, and the repository is public.
