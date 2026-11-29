@@ -47,6 +47,29 @@ The spike took shortcuts to prove things fast. Each one is removed in the step l
 | 2.3 | Wi-Fi ↔ Wi-Fi untested (D85) | — | Test it |
 | 2.4 | Model files reach the phone by `adb push` | [`models/`](../models/README.md) | Blob transfer or a download, checksum-verified |
 
+### Carried over from step 1.2
+
+Step 1.2 built F-01's core only (D90). These parts wait for the search screen: do them in 1.3, and answer the questions below when it starts.
+
+| Step | Left from 1.2 | Where | What 1.3 does |
+|---|---|---|---|
+| 1.3 | No paging: each source gives its first 25 results only | `PAGE` in `core/biovault-core/src/sources.rs` (`shortcut:`) | "Load more" ([06](06-sources-and-search.md#search-flow-f-01)). PubMed pages with `retstart`, OpenAlex with `page`, Europe PMC only with the `cursorMark` its previous answer returned. Re-record the fixtures afterwards (`record_fixtures`) |
+| 1.3 | No commands or events for search and save | `core/biovault-tauri` | Run `Sources::search` off the main thread (it returns when every source is done) and forward each `SearchUpdate` as a `search_results` event ([04](04-architecture.md#core--interface-boundary)). Keep one `Sources` for the whole app: the rate limits and the cache lock live in it |
+| 1.3 | No source chips, filters or "in vault" marks | — | F-01 and [06](06-sources-and-search.md#search-flow-f-01): chips, filters (year, study type, species, peer-reviewed only, hide retracted), and each result marked "in vault · processed" or "in vault · inbox" by matching its identifiers against the vault |
+| 1.3 | A `Record` can't be saved as a paper yet | `src/vault.rs` | A save function: the label columns from `Labels::…::as_str()`, `mesh_terms` as `[{name, major}]` ([03](03-data-model.md#paper)), and a stored name for each `Source` in `sources` (only display names exist so far) |
+| 1.3 | Look-alikes are kept apart, and nothing asks about them yet | `Record::likely` in `sources.rs` | Saving a result that holds look-alikes asks "Is this the same as …?" and joins them only on a yes (D90 (10)). Saving and add by identifier first check the vault with `identity::same`: `Yes` opens the existing paper (F-03), `Likely` asks |
+| 1.3 | "Refresh details" would replay cached lookups for up to 30 days | `Sources::details` and `get` in `sources.rs` | Let a refresh skip the cache (D90 (4)) |
+
+**Open questions for 1.3**
+
+| Question | Why 1.3 needs the answer | Decides | Proposal |
+|---|---|---|---|
+| Where do the contact email and the API keys live until 1.8? | Unpaywall refuses lookups without an email, so the Read button (F-05) never finds a free copy. Without a key, OpenAlex shares one small daily budget with everyone on the same IP address ($0.10 a day; a free key gets its own $1, per OpenAlex's notice on 2026-11-29) | Owner | The device-local `local` table and a small form in 1.3; the email moves to the synced settings in 1.8 ([03](03-data-model.md#settings)). Changed settings mean a new `Sources`: its `Config` is fixed when it opens |
+| How is a hand-corrected label stored? | F-05 marks corrected labels "edited by you", but `paper` has no field for it, and "Refresh details" derives every label again | Agent | A migration that records which labels were corrected; a refresh leaves those as they are |
+| Add by identifier: 06's lookup order, or `details`? | 06 lists an order (OpenAlex by DOI → PubMed by PMID → Crossref → Europe PMC); `Sources::details` asks every source at once, in rounds | Agent | Use `details` and update [06](06-sources-and-search.md#add-by-identifier-f-03) |
+| TypeScript types: `ts-rs` or `specta`? | Not chosen yet ([04](04-architecture.md#core--interface-boundary)); 1.3 is the first step that sends real data to the interface | Agent | `ts-rs`: a stable release, where `specta` 2 is still a release candidate |
+| The theme file | 1.3 builds the first screens, and every visual value comes from one theme file (D75), which doesn't exist yet; the visual design is yours (D60) | Owner | A plain placeholder theme now, which your design replaces later |
+
 ## Phase 1 — Desktop vault (~150–250 h) → **M1 "it remembers for me"**
 Suggested build order (each step usable on its own):
 
