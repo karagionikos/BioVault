@@ -10,7 +10,7 @@ The library: BioVault's data, rules and logic, shared by the Windows and Android
 | [`src/oplog.rs`](src/oplog.rs) | The hybrid logical clock (`Hlc`), the op format of [05](../../docs/05-sync-spec.md#operation), and `record` / `apply` |
 | [`src/vault.rs`](src/vault.rs) | `Vault`: open, and the field-level writes `create`, `set_field`, `delete`, `restore` that the feature functions of later steps build on |
 | [`src/sources.rs`](src/sources.rs) and [`src/sources/`](src/sources/) | The clients for PubMed, Europe PMC, OpenAlex, Crossref and Unpaywall, each turning its answers into a `Record`. `Sources` calls them politely (rate limit per source, 3 retries with backoff, answers cached in `api_cache`), runs the merged search of F-01 (`search`, one update per source as it answers) and the full lookup made on save (`details`) |
-| [`src/identity.rs`](src/identity.rs) | Normalized identifiers; `same` (one paper, likely one, or two) and `merge`, which turns a search's records into one ranked record per paper |
+| [`src/identity.rs`](src/identity.rs) | Normalized identifiers; `same` (one paper, likely one, or two) and `merge`, which turns a search's records into one ranked record per paper. A likely match is shown with the paper but kept apart in `Record::likely`, for the save to ask about |
 | [`src/labels.rs`](src/labels.rs) | The evidence labels of a merged record: study type, species, peer review, retraction |
 | [`src/ml/specter.rs`](src/ml/specter.rs), [`src/sync/lan.rs`](src/sync/lan.rs) | Spike 0 code, moved here unchanged apart from the test helpers; their shortcuts are listed in [10](../../docs/10-roadmap.md#carried-over-from-spike-0) |
 

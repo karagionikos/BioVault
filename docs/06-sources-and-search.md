@@ -45,7 +45,7 @@ Every record is normalized to one identity before display:
 4. else **OpenAlex ID**
 5. else **fuzzy match**: normalized title (lowercase, punctuation stripped) + year (±1) + first author surname, and no identifier of the same kind that differs (D90)
 
-Records sharing any of 1–4 are the same paper; their fields are combined (prefer PubMed for MeSH/pub types, OpenAlex for topics/references, Europe PMC for preprint status, Crossref for retraction status). Records whose identifiers of one kind differ are different papers, whatever their titles: a preprint and its published version, a reprint in another journal. A lookup that answers with such a record (OpenAlex answers a preprint's DOI with the published version) is set aside, not merged (D90). A fuzzy match (5) is merged only in results display, never automatically inside the vault — on save, a likely duplicate prompts "Is this the same as …?"
+Records sharing any of 1–4 are the same paper; their fields are combined (prefer PubMed for MeSH/pub types, OpenAlex for topics/references, Europe PMC for preprint status, Crossref for retraction status). Records whose identifiers of one kind differ are different papers, whatever their titles: a preprint and its published version, a reprint in another journal. A lookup that answers with such a record (OpenAlex answers a preprint's DOI with the published version) is set aside, not merged (D90). A fuzzy match (5) is merged only in results display, never automatically inside the vault — on save, a likely duplicate prompts "Is this the same as …?" That holds inside one result too: the results list shows a look-alike as the same paper but keeps its identifiers and fields apart, and saving that result asks first; only a yes joins them (D90).
 
 The same identity rules dedupe **add by identifier** (F-03) against the vault.
 
@@ -56,7 +56,7 @@ Derived in the core's `labels` module; anything uncertain shows **unknown**, nev
 | Label | Derived from |
 |---|---|
 | Study type | PubMed publication types (e.g. Randomized Controlled Trial, Meta-Analysis, Systematic Review, Clinical Trial, Observational Study, Case Reports, Review); OpenAlex/Europe PMC type as fallback |
-| Species | MeSH check tags *Humans* / *Animals* (both → mixed); *In Vitro Techniques* and related MeSH → in vitro, even when *Humans* or *Animals* is tagged too (MeSH tags a human cell line *Humans*; D90); otherwise unknown |
+| Species | MeSH check tags *Humans* / *Animals* (both → mixed); *In Vitro Techniques* and related MeSH → in vitro when neither check tag is there (the check tags win, so a human cell-line study reads human; D90); otherwise unknown |
 | Peer review | Preprint if from a preprint server (Europe PMC preprint source / OpenAlex type); peer-reviewed if published in a journal; else unknown |
 | Year | Publication date |
 | Retraction / correction | Crossref update relations (retraction, correction, expression of concern); PubMed "Retracted Publication" and its retraction / expression-of-concern / erratum links; Europe PMC's own links of those kinds, and withdrawn preprints (no field for them: their servers retitle them "WITHDRAWN", D90). "None" only when PubMed, Europe PMC or Crossref has the paper |

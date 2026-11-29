@@ -62,7 +62,8 @@ pub enum Same {
     /// They share a DOI, PMID, PMC ID or OpenAlex ID.
     Yes,
     /// No identifier says otherwise, and title, year (±1) and first author's surname match. The
-    /// results list merges them; the vault asks first ("Is this the same as …?", step 1.3).
+    /// results list shows them as one paper but keeps them apart (`Record::likely`); joining
+    /// them always asks you first ("Is this the same as …?", step 1.3).
     Likely,
     No,
 }
@@ -123,12 +124,13 @@ fn surname(r: &Record) -> Option<String> {
     (!key.is_empty()).then_some(key)
 }
 
-/// Merges records into one per paper: records that share an identifier, then likely matches
-/// (`Same::Likely`), as the results list shows them.
+/// Merges records into one per paper, as the results list shows them: records that share an
+/// identifier are combined; a likely match (`Same::Likely`) goes into the better-ranked paper's
+/// `likely`, uncombined.
 ///
 /// `records` come in rank order (src/sources.rs interleaves the sources' lists). Papers come out
-/// ranked by their best position divided by the number of sources that returned them, so
-/// sources agreeing on a paper lift it (docs/06, my call).
+/// ranked by their best position divided by the number of sources that returned them, look-alikes
+/// included, so sources agreeing on a paper lift it (docs/06, my call).
 pub fn merge(records: Vec<Record>) -> Vec<Record> {
     // Records sharing an identifier get one group number: the smallest position among them.
     let mut group: Vec<usize> = (0..records.len()).collect();
@@ -148,7 +150,7 @@ pub fn merge(records: Vec<Record>) -> Vec<Record> {
         groups.entry(g).or_default().push(record);
     }
 
-    // Groups in order of their best position, so a likely match joins the better-ranked paper.
+    // Groups in order of their best position, so a likely match goes to the better-ranked paper.
     let mut papers: Vec<(usize, Record)> = Vec::new();
     for (best, mut members) in groups {
         members.sort_by_key(|r| r.sources.first().copied());
@@ -157,12 +159,21 @@ pub fn merge(records: Vec<Record>) -> Vec<Record> {
             .iter_mut()
             .find(|(_, p)| same(p, &paper) == Same::Likely)
         {
-            Some((_, kept)) => *kept = combine(vec![std::mem::take(kept), paper]),
+            Some((_, kept)) => kept.likely.push(paper),
             None => papers.push((best, paper)),
         }
     }
-    let score =
-        |(best, paper): &(usize, Record)| (*best + 1) as f64 / paper.sources.len().max(1) as f64;
+    let score = |(best, paper): &(usize, Record)| {
+        let mut found_by: Vec<Source> = paper
+            .likely
+            .iter()
+            .flat_map(|l| l.sources.clone())
+            .collect();
+        found_by.extend(&paper.sources);
+        found_by.sort_unstable();
+        found_by.dedup();
+        (*best + 1) as f64 / found_by.len().max(1) as f64
+    };
     papers.sort_by(|a, b| score(a).total_cmp(&score(b)));
     papers.into_iter().map(|(_, paper)| paper).collect()
 }
@@ -176,8 +187,8 @@ fn same_ids(a: &Record, b: &Record) -> bool {
 }
 
 /// One paper from several records of it, in order of preference: each field comes from the
-/// first record that has it. Sources, trial numbers and notices are pooled. Preprint status
-/// prefers Europe PMC (docs/06).
+/// first record that has it. Sources, trial numbers, notices and look-alikes are pooled.
+/// Preprint status prefers Europe PMC (docs/06).
 pub(crate) fn combine(records: Vec<Record>) -> Record {
     let preprint = [
         Source::EuropePmc,
@@ -213,6 +224,7 @@ pub(crate) fn combine(records: Vec<Record>) -> Record {
         first(&mut out.preprint, r.preprint);
         out.trial_ids.extend(r.trial_ids);
         out.notices.extend(r.notices);
+        out.likely.extend(r.likely);
     }
     out.preprint = preprint.or(out.preprint);
     out.sources.sort_unstable();
@@ -393,12 +405,29 @@ mod tests {
             openalex_id: Some("W9".into()),
             ..paper("Melatonin for Sleep", 2013, "Eduardo Ferracioli-Oda")
         };
-        let merged = merge(vec![alone.clone(), single.clone(), pubmed, duplicate]);
+        let merged = merge(vec![
+            alone.clone(),
+            single.clone(),
+            pubmed.clone(),
+            duplicate.clone(),
+        ]);
         // Third in rank order, but two sources found it: (2 + 1) / 2 beats `single`'s (1 + 1) / 1.
         assert_eq!(merged.len(), 3);
         assert_eq!(merged[0], alone);
-        assert_eq!(merged[1].sources, [Source::PubMed, Source::OpenAlex]);
-        assert_eq!(merged[1].openalex_id.as_deref(), Some("W9"));
         assert_eq!(merged[2], single);
+        // Shown once, but the look-alike stays apart until you say they're the same.
+        let shown = &merged[1];
+        assert_eq!(
+            (shown.sources.as_slice(), shown.openalex_id.as_deref()),
+            (&[Source::PubMed][..], None)
+        );
+        assert_eq!(shown.likely, [duplicate]);
+        assert_eq!(
+            Record {
+                likely: Vec::new(),
+                ..shown.clone()
+            },
+            pubmed
+        );
     }
 }

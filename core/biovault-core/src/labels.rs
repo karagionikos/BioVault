@@ -132,8 +132,8 @@ const IN_VITRO: [&str; 8] = [
     "Organoids",
 ];
 
-/// From MeSH check tags. Human or animal cells studied in vitro are in vitro, not human or
-/// animal: MeSH tags a study on a human cell line *Humans* too (my call).
+/// From MeSH check tags, which win: in vitro only when neither *Humans* nor *Animals* is tagged,
+/// so a study on a human cell line reads human (Nikos's call, D90).
 fn species(r: &Record) -> Species {
     let has = |name: &str| r.mesh_terms.iter().any(|m| m.name == name);
     match (
@@ -142,9 +142,9 @@ fn species(r: &Record) -> Species {
         IN_VITRO.iter().any(|t| has(t)),
     ) {
         (true, true, _) => Species::Mixed,
-        (_, _, true) => Species::InVitro,
-        (true, false, false) => Species::Human,
-        (false, true, false) => Species::Animal,
+        (true, false, _) => Species::Human,
+        (false, true, _) => Species::Animal,
+        (false, false, true) => Species::InVitro,
         (false, false, false) => Species::Unknown,
     }
 }
@@ -237,7 +237,9 @@ mod tests {
         assert_eq!(species(&["Humans", "Melatonin"]), Species::Human);
         assert_eq!(species(&["Animals", "Mice"]), Species::Animal);
         assert_eq!(species(&["Humans", "Animals"]), Species::Mixed);
-        assert_eq!(species(&["Humans", "Cell Line, Tumor"]), Species::InVitro);
+        assert_eq!(species(&["Humans", "Cell Line, Tumor"]), Species::Human);
+        assert_eq!(species(&["Animals", "Cells, Cultured"]), Species::Animal);
+        assert_eq!(species(&["Cells, Cultured", "Melatonin"]), Species::InVitro);
         assert_eq!(species(&["Melatonin"]), Species::Unknown);
     }
 

@@ -85,6 +85,10 @@ pub struct Record {
     pub preprint: Option<bool>,
     /// Retractions, corrections and the like that a source reports.
     pub notices: Vec<Notice>,
+    /// Look-alikes shown as this paper in the results (`identity::Same::Likely`). Their
+    /// identifiers and fields stay out of it: saving asks "Is this the same as …?" first, and
+    /// only a yes joins them (D90). A result's source chips count their sources too.
+    pub likely: Vec<Record>,
     /// Derived once the records are merged (src/labels.rs).
     pub labels: Labels,
 }
