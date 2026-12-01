@@ -23,7 +23,7 @@ BioVault is a personal research vault for life-science and health research. It r
 | 09 | [Testing & release](09-testing-and-release.md) | Test layers, sync simulator, builds, signing, versioning, repo layout |
 | 10 | [Roadmap](10-roadmap.md) | Phases 0–4, milestones M1/M2, hour estimates, open items |
 | 11 | [Risks](11-risks.md) | Risk register with mitigations |
-| — | [Decision log](decision-log.md) | Every decision, numbered D1–D89 (D1–D79 from the interview, D80–D83 from repo setup, D84–D88 from Spike 0, D89 from P1 step 1.1) |
+| — | [Decision log](decision-log.md) | Every decision, numbered D1–D100 (D1–D79 from the interview, D80–D83 from repo setup, D84–D88 from Spike 0, D89 from P1 step 1.1, D90 from step 1.2, D91–D100 from the design Q&A) |
 | — | [Decision records](decisions/) | Short ADRs for the ten decisions that shape everything else |
 
 ## The design in one diagram

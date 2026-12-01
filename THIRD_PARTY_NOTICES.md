@@ -7,6 +7,7 @@ BioVault's own code is all rights reserved (see [README](README.md)). Third-part
 | | Licenses |
 |---|---|
 | **Allowed**, with attribution | MIT · Apache-2.0 · BSD-2-Clause · BSD-3-Clause · ISC · Zlib · MPL-2.0 (file-level copyleft) · Unicode-3.0 · CDLA-Permissive-2.0 |
+| **Font files only** | SIL OFL-1.1 (D100). Ship each font's copyright notice and license text, and never sell a font on its own. Prefer fonts without a Reserved Font Name, since a subset counts as a modified font. Fonts come from the Design System (D91), not npm or Cargo, so `npm run licenses` and `deny.toml` don't change. |
 | **Never** | GPL and AGPL, any version. They conflict with all-rights-reserved distribution. |
 | Anything else | Decide case by case. If you allow it, add it to [`deny.toml`](deny.toml) with a reason and note it here. |
 

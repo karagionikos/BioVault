@@ -4,43 +4,46 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 
 ## Renderer (D72)
 
-- **Layout:** d3-force simulation (link force, many-body repulsion, collision, weak category clustering force — my call) running in a **Web Worker** so the UI stays smooth.
+- **Layout:** d3-force simulation (link force, many-body repulsion, collision, weak category clustering force — my call) running in a **Web Worker** so the UI stays smooth. Only papers and leads are in the simulation: findings, notes and sketches sit in slots around their parent and take their positions from it, so the layout's cost follows the paper count (D96).
 - **Drawing:** PixiJS (WebGL/WebGPU, Canvas fallback). One retained scene graph; nodes and edges as batched sprites/graphics.
-- **Level of detail:** labels appear only above a zoom threshold or on hover/focus; edges thin out when zoomed far out; off-screen culling.
-- **Target:** 1,000 nodes + 3,000 edges at 60 fps on desktop and smooth on the phone (Spike 0 test 4: pan and zoom passed on the phone, measured, and on the desktop, by hand; D86).
+- **Level of detail:** labels appear only above a zoom threshold or on hover/focus; edges thin out when zoomed far out; off-screen culling. Zoomed in, a paper's label shows its category (the deepest category of the first one you picked) with a short title of about 40 characters; closer in, author and year join. Findings, notes and sketches stay unlabeled until their paper is focused (D97).
+- **Target:** 1,000 papers with their findings, notes and sketches + 3,000 edges at 60 fps on desktop and smooth on the phone (Spike 0 test 4: pan and zoom passed on the phone, measured, and on the desktop, by hand; D86). Step 1.7 re-measures with the small nodes in the mix (D96).
 
 ## What's on the map (D32)
 
 | Element | Base layer | Optional layer | Notes |
 |---|---|---|---|
-| Processed paper | ● full dot, category color | — | Size could reflect number of findings/links (design choice) |
-| Inbox paper | ◌ faint dot | — | Becomes full when processed (D59) |
-| Your links | Lines, **one style per type** | — | supports/extends drawn with direction |
-| Findings | — | **Findings layer**: small satellites around their paper; finding-level links attach to them | Paper-level view by default (D21) |
-| Leads | — | **Leads layer**: distinct shape (e.g. ◇), no evidence labels; fade when resolved | D27, D36 |
+| Processed paper | ● solid dot in the paper main color (D94) | — | Grows with its typed links, both directions: square-root scale, soft cap; no sliders (D95) |
+| Inbox paper | ◌ muted dot in the paper main color (D94) | — | Becomes solid when processed (D59); stays at the base size (D95) |
+| Your links | Lines, **one style per type** | — | supports/extends drawn with direction; in the neutral color for everything you add (D94) |
+| Findings, notes & sketches | Small nodes tied to their paper (or to their finding when a paper has several); a note's subnotes hang off it, one level deep. Always shown; zooming in adds their details. Finding-level links attach to finding nodes | — | D96, in the neutral color for everything you add (D94). The tie to the parent isn't a typed link, so sketches still never feed links, "related" or search (D67) |
+| Leads | — | **Leads layer**: distinct shape (e.g. ◇), no evidence labels; fade when resolved | D27, D36; in the neutral color (D94) |
 | Suggestions (P3) | — | **Suggestion layer**: dashed lines for citation/similarity candidates | Always visibly different from your links |
 | Keyword hubs (P3) | — | **Keyword layer**: hub nodes for shared OpenAlex topics/MeSH | Off by default — they dominate large maps |
 
 **Filters:** category (incl. sub-tree), study type, species, peer-reviewed, year, processed/inbox. Filtered-out dots dim rather than vanish (my call), so the map keeps its shape.
 
+**No category colors (D94):** categories show through labels, filters, the category tree and the layout's weak category force. There are no category nodes, and warning colors (retraction) are only marks, never fills.
+
 ## A stable, shared map (D73)
 
-- **Positions are data.** Each node's `(x, y, pinned)` is stored and synced (LWW). Both devices show the same map; it doesn't reshuffle between sessions.
+- **Positions are data.** Each paper's and lead's `(x, y, pinned)` is stored and synced (LWW); findings, notes and sketches take theirs from their parent (D96). Both devices show the same map; it doesn't reshuffle between sessions.
 - **New dots** start next to the centroid of what they link to (or their category's centroid; or the map's edge if unlinked), then the simulation runs briefly around them only — existing dots barely move.
 - **Drag to pin** a dot where you want it. Pinned dots never move except by you.
+- **Shift-drag to link:** Shift-dragging from one dot to another draws a link, then you pick its type; a **Link to…** action does the same from the keyboard (D98).
 - **Tidy up** re-runs the full layout for unpinned dots, animated, with an **Undo** for the whole tidy-up (my call).
 - **Write policy:** positions are recorded when the simulation settles or a drag ends — never per frame.
 
 ## Focus mode & navigation (D33)
 
-- Click/tap a dot → camera eases to it; its 1-step neighbors (2-step on desktop, toggle) stay bright; everything else dims. The paper panel opens beside the map (desktop) or as a bottom sheet (phone).
+- Click/tap a dot → camera eases to it; its 1-step neighbors (2-step on desktop, toggle) stay bright; everything else dims. The paper panel opens where the desktop shell design places it, with the map still visible (D93), or as a bottom sheet (phone).
 - Click a line → shows link type + note; buttons to open either end.
-- Keyboard (desktop, my call): `/` search, `Esc` exit focus, `F` frame all, `T` tidy up.
+- Keyboard (desktop, my call): `/` search (opens on the last scope used, D99), `Esc` exit focus, `F` frame all, `T` tidy up, and **Link to…** to link the focused dot (D98).
 
 ## Phone map (D18, D33)
 
 - Same data, same positions; viewport fits to screen.
-- Dots + category colors only; labels on zoom; tap for focus; long-press a dot to start drawing a link to another dot.
+- Dots only, with no category colors (D94); labels on zoom; tap for focus; long-press a dot to start drawing a link to another dot.
 - Layers and filters in a bottom sheet.
 
 ## Timelapse (P3, D74)
@@ -54,14 +57,14 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 
 ## Design brief
 
-Visual identity is yours to design later (D60). Everything visual reads from **one theme file** (colors, sizes, fonts, line styles, animation timings) so your design drops in without code changes (D75). Any design must cover:
+The visual identity is designed in the **BioVault Design System**, the only place design is made (D91); the design step 1.3 needs is done before 1.3 starts (D92). Everything visual reads from **one theme file**, `app/src/theme/theme.gen.ts` (colors, sizes, fonts, line styles, animation timings). `npm run theme` generates it from the Design System's `tokens.json`, exported to `app/src/theme/tokens.json`; it's never edited by hand, so design changes drop in without code changes (D75, D91). Any design must cover:
 
 1. **Dot states:** processed (full), inbox (faint), selected, focused-neighbor, dimmed-by-filter, retracted (must be unmistakable).
 2. **Lead shape** (open vs resolved/faded).
 3. **Five link line styles** + direction markers for supports/extends; your links vs dashed suggestions (P3).
-4. **Category colors** — scheme that works for a nested tree (children inherit/shade parent's hue?) and for colorblind viewing.
+4. **Map colors** — one main color for papers (muted in the Inbox, solid once processed) and one neutral contrasting color for everything you add; warning colors only as marks. No category colors (D94).
 5. **Evidence label badges** compact enough for the paper panel and search results.
-6. **Zoom behavior:** when labels appear; edge thinning; cluster legibility at 1,000 dots.
+6. **Zoom behavior:** when labels appear (category and short title, then author and year, D97); edge thinning; cluster legibility at 1,000 papers with their small nodes (D96).
 7. **Phone layouts:** Inbox list, bottom sheet paper panel, map gestures.
 8. **Timelapse** look: how appearing/filling/drawing is animated.
 9. **Empty states:** first launch, empty Inbox, empty map.
@@ -69,11 +72,13 @@ Visual identity is yours to design later (D60). Everything visual reads from **o
 
 ## Other screens (P1 unless noted)
 
+On the desktop the map is home and stays visible while you process; where everything else sits comes from Nikos's shell design, which replaces D58's three-pane layout (D93).
+
 | Screen | Desktop | Phone |
 |---|---|---|
-| Inbox | Side panel list | Home tab |
-| Search | Side panel → results list → paper panel | Search tab |
-| Paper | Right panel | Full screen / bottom sheet |
+| Inbox | List, placed by the shell (D93) | Home tab |
+| Search | One box with a scope switch, Find papers / My vault (D99) → results list → paper panel | Search tab |
+| Paper | Paper panel, placed by the shell (D93) | Full screen / bottom sheet |
 | Processing | Inline in paper panel: finding editor + "related" prompt + category picker | Same, stacked |
 | Vault | Category tree + list view with filters | Vault tab |
 | Trash | Settings → Trash | Settings → Trash |

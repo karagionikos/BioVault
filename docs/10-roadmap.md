@@ -38,7 +38,7 @@ The spike took shortcuts to prove things fast. Each one is removed in the step l
 | 1.7 | PixiJS redraws every frame, even when nothing moves | the spike's `app/src/MapView.tsx` | Render on demand, to spare the phone's battery. PixiJS itself was removed with the map test; add it back here |
 | 1.7 | Only the camera moved: moving dots (layout settling, dragging), labels and desktop frame times weren't measured (D86) | — | Measure them on the phone and the desktop. The spike's test scene, frame statistics and pan/zoom math are in git history: `git show eb72b21:app/src/map.ts` |
 | 1.8 | License notices not inside the app: ONNX Runtime's `ThirdPartyNotices.txt`, the BSD-3 texts of curve25519-dalek and tiny-lru, SPECTER2's Apache-2.0 text, the ISC notices of ring, rustls-webpki and untrusted, and webpki-roots' CDLA-Permissive-2.0 text (step 1.2) | [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) | Bundle them and show them under Settings → About, before any build leaves your devices |
-| 1.8 | Placeholder app icons (Tauri's logo) | `app/src-tauri/icons/` | Generate them with `tauri icon` once your design exists (D60) |
+| 1.8 | Placeholder app icons (Tauri's logo) | `app/src-tauri/icons/` | Generate them with `tauri icon` from the Design System's app-icon master (D91) |
 | 2.2 | Android draws under the status bar, so the main screen's heading sits under the clock (the removed map test was the only screen that padded for it) | `app/index.html`, `app/src/App.tsx` | Pad every phone screen by the safe-area insets |
 | 2.3 | A new Noise key per launch; every peer accepted | `lan.rs` | Pairing with QR and pinned keys (F-21) |
 | 2.3 | A denied "Nearby devices" permission is only hinted at in an error message | `lan.rs` (`NOT_FOUND`) | Check the permission and link to the setting (F-21, D85) |
@@ -64,11 +64,11 @@ Step 1.2 built F-01's core only (D90). These parts wait for the search screen: d
 
 | Question | Why 1.3 needs the answer | Decides | Proposal |
 |---|---|---|---|
-| Where do the contact email and the API keys live until 1.8? | Unpaywall refuses lookups without an email, so the Read button (F-05) never finds a free copy. Without a key, OpenAlex shares one small daily budget with everyone on the same IP address ($0.10 a day; a free key gets its own $1, per OpenAlex's notice on 2026-11-29) | Owner | The device-local `local` table and a small form in 1.3; the email moves to the synced settings in 1.8 ([03](03-data-model.md#settings)). Changed settings mean a new `Sources`: its `Config` is fixed when it opens |
+| Where do the contact email and the API keys live until 1.8? | Unpaywall refuses lookups without an email, so the Read button (F-05) never finds a free copy. Without a key, OpenAlex shares one small daily budget with everyone on the same IP address ($0.10 a day; a free key gets its own $1, per OpenAlex's notice on 2026-11-29) | Owner | **Answered (D92), as proposed:** the device-local `local` table and a small temporary form in 1.3; the email moves to the synced settings in 1.8 ([03](03-data-model.md#settings)). Changed settings mean a new `Sources`: its `Config` is fixed when it opens |
 | How is a hand-corrected label stored? | F-05 marks corrected labels "edited by you", but `paper` has no field for it, and "Refresh details" derives every label again | Agent | A migration that records which labels were corrected; a refresh leaves those as they are |
 | Add by identifier: 06's lookup order, or `details`? | 06 lists an order (OpenAlex by DOI → PubMed by PMID → Crossref → Europe PMC); `Sources::details` asks every source at once, in rounds | Agent | Use `details` and update [06](06-sources-and-search.md#add-by-identifier-f-03) |
 | TypeScript types: `ts-rs` or `specta`? | Not chosen yet ([04](04-architecture.md#core--interface-boundary)); 1.3 is the first step that sends real data to the interface | Agent | `ts-rs`: a stable release, where `specta` 2 is still a release candidate |
-| The theme file | 1.3 builds the first screens, and every visual value comes from one theme file (D75), which doesn't exist yet; the visual design is yours (D60) | Owner | A plain placeholder theme now, which your design replaces later |
+| The theme file | 1.3 builds the first screens, and every visual value comes from one theme file (D75), which doesn't exist yet; the visual design is yours (D60) | Owner | **Answered (D92):** no placeholder theme. 1.3 waits for its design and starts on the real tokens, generated into `app/src/theme/theme.gen.ts` from the Design System (D91) |
 
 ## Phase 1 — Desktop vault (~150–250 h) → **M1 "it remembers for me"**
 Suggested build order (each step usable on its own):
@@ -128,7 +128,7 @@ Path view · timeline layout · ClinicalTrials.gov as a searchable source · cus
 
 | Item | Status |
 |---|---|
-| Visual design / identity | Yours to design; brief in [07](07-map-and-interface.md#design-brief) (D60) |
+| Visual design / identity | Designed in the BioVault Design System (D91): the design 1.3 needs before 1.3, the rest before the step that needs it (D92). What any design must cover: [07](07-map-and-interface.md#design-brief) |
 | Importing existing phone/paper notes | Not planned; add manually (my call) |
 | Importing a Zotero/BibTeX library | Not in v1; candidate for P4 (my call) |
 | Preprint → published version | Offer to merge when the published version appears; build alongside retraction alerts in P3 (my call) |

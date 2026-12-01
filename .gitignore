@@ -80,6 +80,8 @@ venv/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+# The Impeccable design plugin's local hook cache.
+.impeccable/
 
 # ── Operating systems ─────────────────────────────────────────────────────
 .DS_Store

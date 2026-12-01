@@ -77,6 +77,7 @@ erDiagram
 | order | fractional index | |
 | text | text | For text kinds |
 | sketch | json, nullable | P3: `{strokes:[{points:[[x,y,pressure]...], color, width}], background_attachment_id?}` |
+| parent_id | uuid, nullable | A subnote's parent: a top-level `note` block in the same finding. Set only on `note` and `sketch` blocks, one level deep (D96). Arrives with a migration in step 1.4 |
 | base_version | op id | The version this edit was based on — used for text conflict detection ([05](05-sync-spec.md)) |
 | ai_generated | bool | Must be **false** for `takeaway` — enforced in core (D41) |
 
@@ -108,14 +109,14 @@ A lead resolves automatically when a link to it is created from a paper or findi
 Binary content (screenshots, later PDFs) is stored as files named by content hash (SHA-256) in the app data folder; the database holds the hash. Blobs sync separately by hash ([05](05-sync-spec.md)).
 
 ### Category & membership
-- **Category:** id, name, parent_id (nullable = root), color (optional, for the theme), order.
+- **Category:** id, name, parent_id (nullable = root), color (unused: the map has no category colors, D94), order.
 - **Membership:** `(paper_id, category_id)` with add/remove operations (observed-remove set semantics, [05](05-sync-spec.md)).
 
 ### Topic mapping (learned suggestions, D31)
 | source (`openalex_topic`, `mesh`), source_key, category_id, times_used |
 
 ### Map position (D73)
-| node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame).
+| node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame). `node_kind` ∈ paper, lead: findings, notes and sketches take their place from their parent (D96).
 
 ### Fingerprint (D39, D52, D61)
 | node_kind, node_id, model_id, variant (`proximity`, `adhoc_query`), content_hash, vector (blob, 768 × f32 or f16) |

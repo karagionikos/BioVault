@@ -35,13 +35,14 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong).
 - *Done when:* every label shows a value or an explicit "unknown"/"n/a"; Read never opens a paywalled page when a free legal copy is known.
 
-**F-06 Findings & takeaways** *(D21, D41, D67)*
-- A paper holds 1..n findings. A finding is an ordered **stack of blocks**: `key_result` (objective), `takeaway` (yours, required for "processed"), optional `note` blocks. (Sketch blocks arrive in P3 — the block structure exists from day one.)
+**F-06 Findings & takeaways** *(D21, D41, D67, D96)*
+- A paper holds 1..n findings. A finding is an ordered **stack of blocks**: `key_result` (objective), `takeaway` (yours, required for "processed"), optional `note` blocks; a note can have subnotes, one level deep (D96). (Sketch blocks arrive in P3 — the block structure exists from day one.)
+- Each finding, note and sketch also shows on the map as a small node tied to its paper (D96).
 - *Done when:* blocks can be added, reordered and deleted; no AI ever writes into a takeaway block (enforced in the core, not just the UI).
 
-**F-07 Typed links** *(D21, D35)*
+**F-07 Typed links** *(D21, D35, D98)*
 - Link any two of: paper, finding, lead. Types: **supports →**, **extends →** (one-way); **contradicts ↔**, **same mechanism ↔**, **related ↔** (two-way). Optional note.
-- *Done when:* a link can be created from the paper page, from the "related" prompt, and by dragging between dots on the map; a link between findings is visible on both papers' pages.
+- *Done when:* a link can be created from the paper page, from the "related" prompt, and on the map by Shift-dragging from one dot to another or with "Link to…" from the keyboard (D98); a link between findings is visible on both papers' pages.
 
 **F-08 Leads & attachments** *(D20, D27)*
 - Attachments: URL or screenshot (image file), attached to a paper, finding or lead.
@@ -54,8 +55,9 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Suggestions **learn**: once you map a topic/term to your category, future papers with it are pre-suggested there.
 - *Done when:* nothing is ever assigned without your confirmation; a move that would put a category inside its own descendant is refused.
 
-**F-10 Vault search** *(D39)*
+**F-10 Vault search** *(D39, D99)*
 - Keyword search (titles, abstracts, findings, takeaways, notes, lead text) and meaning search (fingerprints).
+- Reached through the same search box as F-01, with a scope switch (Find papers / My vault); the placeholder names the current scope (D99).
 - *Done when:* "muscle recovery" finds a saved paper about post-exercise soreness that never uses those words; results show which field matched.
 
 **F-11 "Related" prompt** *(D12, D39, D59, D66, [08](08-ml.md))*
@@ -63,9 +65,10 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Each suggestion: **Link** (choose type) or **Dismiss**. Every decision is logged with a snapshot of its features (D66).
 - *Done when:* suggestions appear in under 1 second on desktop for a 1,000-paper vault; decisions are logged even when you just close the prompt ("ignored").
 
-**F-12 The map** *(D32, D33, D58, D72, D73, [07](07-map-and-interface.md))*
+**F-12 The map** *(D32, D33, D58, D72, D73, D94, D96, [07](07-map-and-interface.md))*
 - Desktop home screen. Global view; tap/click a dot for **focus mode** (its neighborhood); category filter.
-- Layers: base (papers + your links, colored by category), findings, leads. (Suggestion and keyword-hub layers come in P3.)
+- Layers: base (papers, your links, and the findings, notes and sketches you add, always shown, D96) and leads. (Suggestion and keyword-hub layers come in P3.)
+- Papers are one main color, muted in the Inbox and solid once processed; everything you add is one neutral color; no category colors (D94).
 - Stable positions saved and synced; new dots settle near what they link to; drag to pin; **Tidy up** re-runs layout.
 - Faint dots = Inbox papers; full dots = processed.
 - *Done when:* 1,000 dots + 3,000 links pan and zoom smoothly on desktop; positions survive restart; Tidy up keeps pinned dots in place.
@@ -86,7 +89,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 
 ### Phase 2 — Android + sync (Milestone M2 "one vault, two devices")
 
-**F-20 Android app** *(D44, D58)* — Same features as desktop; home = Inbox; tabs Inbox · Search · Map · Vault. Map on phone: dots + colors, labels on zoom, tap for focus mode (D33).
+**F-20 Android app** *(D44, D58)* — Same features as desktop; home = Inbox; tabs Inbox · Search · Map · Vault. Map on phone: dots (no category colors, D94), labels on zoom, tap for focus mode (D33).
 - **Receive shares** from other apps (D18): a URL shared from the browser or a podcast app → if it contains a paper identifier, add by identifier (F-03); otherwise offer "New lead with this link". Needs an Android share-target intent — likely a small Kotlin plugin (verify early in P2).
 - *Done when:* every P1 feature works on the phone; sharing a PubMed URL from Chrome lands the paper in the Inbox in two taps.
 
@@ -152,6 +155,8 @@ Desktop: Settings → Devices → **Pair a phone** shows a QR. Phone: **Pair wit
 Map → **Timelapse** → the map empties and replays: dots appear as they were saved, fill in as they were processed, links draw as they were made. Scrub to any date.
 
 ## Screens
+
+The desktop sketch below is D58's three-pane layout. Nikos's shell design replaces it; the map stays home (D93).
 
 ```
 DESKTOP — home = map

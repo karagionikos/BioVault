@@ -2,7 +2,7 @@
 
 BioVault is a personal research vault: one Tauri 2 app (Rust core + React/TypeScript interface) for a Windows desktop and an Android phone, offline-first, with peer-to-peer LAN sync. The full design lives in the blueprint in [`docs/`](docs/README.md).
 
-**Status:** P1 steps 1.1 (D89: the core crates, migrations, op-log recording for every write) and 1.2 (D90: the source clients with recorded fixtures, identity merge, evidence labels) are built. Next is step 1.3 ([10](docs/10-roadmap.md)): start it with the [carry-overs and open questions from 1.2](docs/10-roadmap.md#carried-over-from-step-12). Start each step with its [Spike 0 carry-overs](docs/10-roadmap.md#carried-over-from-spike-0), and check that list whenever you touch code the spike wrote (`ml/specter.rs` and `sync/lan.rs` in `biovault-core` still are).
+**Status:** P1 steps 1.1 (D89: the core crates, migrations, op-log recording for every write) and 1.2 (D90: the source clients with recorded fixtures, identity merge, evidence labels) are built. Next is step 1.3 ([10](docs/10-roadmap.md)), which starts once its design is exported to the repo (D92): start it with the [carry-overs and open questions from 1.2](docs/10-roadmap.md#carried-over-from-step-12). Start each step with its [Spike 0 carry-overs](docs/10-roadmap.md#carried-over-from-spike-0), and check that list whenever you touch code the spike wrote (`ml/specter.rs` and `sync/lan.rs` in `biovault-core` still are).
 
 ## The unit of work
 
@@ -26,10 +26,10 @@ Before writing code, read the feature in 02, the blueprint sections it links, an
 1. **`biovault-core` stays free of Tauri.** `biovault-tauri` is the only bridge to the interface, and it holds no business logic (D68).
 2. **One write path:** every data change goes `vault` → `oplog`. The interface calls core commands and re-queries when events arrive.
 3. **Takeaways are human-written.** A `takeaway` block always has `ai_generated = false`, enforced in the core (D41). The full list of invariants is in [`core/biovault-core/README.md`](core/biovault-core/README.md#invariants-the-code-must-hold).
-4. **Permissive dependencies only** (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0; no GPL/AGPL). Every new dependency passes the license checks and gets a row in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). A license outside the policy is the owner's decision (D63).
+4. **Permissive dependencies only** (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0; no GPL/AGPL). Every new dependency passes the license checks and gets a row in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). A license outside the policy is the owner's decision (D63). Bundled font files may also use SIL OFL-1.1 (D100).
 5. **The repository is public.** Commit code, docs, fixtures and checksums. Model weights, signing keys, `.env` files, vault data, exports and Jupyter notebook outputs stay on the machine: clear notebook outputs before you commit. API keys come from device settings (D49).
 6. **Tests use recorded fixtures**, never live APIs. Sync changes also pass the simulator (`core/sync-sim`).
-7. **Interface:** English text, keyboard-usable core flows on the desktop, every visual value read from the one theme file (D75), TypeScript types generated from Rust (never edited by hand).
+7. **Interface:** English text, keyboard-usable core flows on the desktop, every visual value read from the one theme file, `app/src/theme/theme.gen.ts`, which is generated from the Design System and never edited by hand (D75, D91), TypeScript types generated from Rust (never edited by hand).
 8. **Decisions are recorded.** A change that departs from the blueprint adds the next D-number to the decision log and updates the docs that cite it.
 
 ## Human-owned areas
