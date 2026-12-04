@@ -2,11 +2,11 @@
 
 BioVault is a personal research vault: one Tauri 2 app (Rust core + React/TypeScript interface) for a Windows desktop and an Android phone, offline-first, with peer-to-peer LAN sync. The full design lives in the blueprint in [`docs/`](docs/README.md).
 
-**Status:** P1 steps 1.1 (D89: the core crates, migrations, op-log recording for every write) and 1.2 (D90: the source clients with recorded fixtures, identity merge, evidence labels) are built. Next is step 1.3 ([10](docs/10-roadmap.md)), which starts once its design is exported to the repo (D92): start it with the [carry-overs and open questions from 1.2](docs/10-roadmap.md#carried-over-from-step-12). Start each step with its [Spike 0 carry-overs](docs/10-roadmap.md#carried-over-from-spike-0), and check that list whenever you touch code the spike wrote (`ml/specter.rs` and `sync/lan.rs` in `biovault-core` still are).
+**Status:** P1 steps 1.1 (D89: the core crates, migrations, op-log recording for every write) and 1.2 (D90: the source clients with recorded fixtures, identity merge, evidence labels) are built. Before step 1.3 comes the theme generator (D101), which starts when design sitting 2 hands over the token spec and Export 0, the first real `tokens.json`. Next is step 1.3 ([10](docs/10-roadmap.md)), which starts once its design is exported to the repo (D92): start it with the [carry-overs and open questions from 1.2](docs/10-roadmap.md#carried-over-from-step-12). Start each step with its [Spike 0 carry-overs](docs/10-roadmap.md#carried-over-from-spike-0), and check that list whenever you touch code the spike wrote (`ml/specter.rs` and `sync/lan.rs` in `biovault-core` still are).
 
 ## The unit of work
 
-One task = one roadmap step or one feature ID (`F-04`, `1.1`). Its completion criterion is the feature's **"done when"** in [02](docs/02-features-and-flows.md), plus the **Definition of done** in [09](docs/09-testing-and-release.md#definition-of-done-any-feature). Name branches, issues and PR titles after the ID (`F-04: …`).
+One task = one roadmap step or one feature ID (`F-04`, `1.1`). Its completion criterion is the feature's **"done when"** in [02](docs/02-features-and-flows.md), plus the **Definition of done** in [09](docs/09-testing-and-release.md#definition-of-done-any-feature). Name branches, issues and PR titles after the ID (`F-04: …`). Each step builds only what it needs: a part designed for a later step waits for that step, even when its design is done.
 
 Before writing code, read the feature in 02, the blueprint sections it links, and the `README.md` of every folder you edit (each lists that folder's rules and planned contents). Then read whichever of these your change touches:
 

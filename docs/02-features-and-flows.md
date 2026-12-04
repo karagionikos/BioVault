@@ -28,8 +28,9 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Optional at save: "found via" note or link (e.g. the Reddit thread / podcast episode) as an attachment.
 - *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone.
 
-**F-05 Paper page** *(D24, D26)*
+**F-05 Paper page** *(D24, D26, D108)*
 - Abstract, full details, evidence labels, identifiers, categories, findings, links, attachments.
+- Order: a processed paper shows its findings right after its labels and actions, above its categories and abstract. Previews and Inbox papers lead with the abstract; once processing starts, the finding editor appears above it (D108).
 - **Read** button: opens the best free copy (Unpaywall) if one exists, otherwise the publisher/DOI page, in the system browser.
 - Trial registration numbers mentioned in metadata are shown with a link out to ClinicalTrials.gov (D23).
 - You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong).
@@ -84,8 +85,9 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 **F-15 Stats** *(D78)*
 - Settings → Stats: share processed, links per processed paper, suggestion acceptance rate. (Sync health added in P2.)
 
-**F-16 Settings & first run** *(D49, D65)* — my call
+**F-16 Settings & first run** *(D49, D65, D102)* — my call
 - First launch: research-only notice; enter contact email (used for NCBI/Crossref/Unpaywall etiquette) and API keys (OpenAlex required, NCBI optional). Keys stored in settings, never in code.
+- The name for Home's greeting and the sidebar arrives here; until then Home shows general prompts only and the sidebar reads "Your vault" (D102). Whether it is one name or a separate vault name, synced or device-local, is designed with first run and Settings.
 
 ### Phase 2 — Android + sync (Milestone M2 "one vault, two devices")
 
@@ -156,7 +158,7 @@ Map → **Timelapse** → the map empties and replays: dots appear as they were 
 
 ## Screens
 
-The desktop sketch below is D58's three-pane layout. Nikos's shell design replaces it; the map stays home (D93).
+The desktop sketch below is D58's three-pane layout. D102's shell replaces it: a narrow sidebar and the map, with Home over the blurred map ([07](07-map-and-interface.md#other-screens-p1-unless-noted)).
 
 ```
 DESKTOP — home = map

@@ -6,6 +6,7 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 
 - **Layout:** d3-force simulation (link force, many-body repulsion, collision, weak category clustering force — my call) running in a **Web Worker** so the UI stays smooth. Only papers and leads are in the simulation: findings, notes and sketches sit in slots around their parent and take their positions from it, so the layout's cost follows the paper count (D96).
 - **Drawing:** PixiJS (WebGL/WebGPU, Canvas fallback). One retained scene graph; nodes and edges as batched sprites/graphics.
+- **Home's blur (D102):** one blur over the whole map, never on single dots (D72). Draw the map once and blur it once (a snapshot, or one filter on the whole canvas element), then cross-fade opacity between the blurred and the live map during the transition, rather than animating the blur radius every frame; the map still renders only when something changes (D86). Check it in WebView2.
 - **Level of detail:** labels appear only above a zoom threshold or on hover/focus; edges thin out when zoomed far out; off-screen culling. Zoomed in, a paper's label shows its category (the deepest category of the first one you picked) with a short title of about 40 characters; closer in, author and year join. Findings, notes and sketches stay unlabeled until their paper is focused (D97).
 - **Target:** 1,000 papers with their findings, notes and sketches + 3,000 edges at 60 fps on desktop and smooth on the phone (Spike 0 test 4: pan and zoom passed on the phone, measured, and on the desktop, by hand; D86). Step 1.7 re-measures with the small nodes in the mix (D96).
 
@@ -36,9 +37,10 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 
 ## Focus mode & navigation (D33)
 
-- Click/tap a dot → camera eases to it; its 1-step neighbors (2-step on desktop, toggle) stay bright; everything else dims. The paper panel opens where the desktop shell design places it, with the map still visible (D93), or as a bottom sheet (phone).
+- Click/tap a dot → camera eases to it; its 1-step neighbors (2-step on desktop, toggle) stay bright; everything else dims. The paper panel opens on the right, over the live map, so the dot stays in sight (D93, D102), or as a bottom sheet (phone).
 - Click a line → shows link type + note; buttons to open either end.
-- Keyboard (desktop, my call): `/` search (opens on the last scope used, D99), `Esc` exit focus, `F` frame all, `T` tidy up, and **Link to…** to link the focused dot (D98).
+- **Controls (D107):** top right, an options menu (layers, filters, Tidy up, Frame all) and the Timelapse button, hidden until P3 #1; bottom left, a Legend button that opens and closes the legend. No zoom buttons: zoom with the wheel, a pinch, or `+` and `−`.
+- Keyboard (desktop, my call): `/` opens the search box on the last scope used, with no visible hint (D99, D102), `Esc` exit focus, `F` frame all, `T` tidy up, `+`/`−` zoom (D107), and **Link to…** to link the focused dot (D98).
 
 ## Phone map (D18, D33)
 
@@ -48,7 +50,7 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 
 ## Timelapse (P3, D74)
 
-- **Map → Timelapse** button. The map clears and replays history **at today's positions**:
+- **Timelapse** button in the map's toolbar: designed in Phase 1, hidden until P3 #1 (D107). The map clears and replays history **at today's positions**:
   - a paper appears (faint) at its save time, turns full at its processed time;
   - links draw at their creation time; leads appear and fade at their open/resolved times;
   - deletions disappear at their deletion time.
@@ -57,9 +59,9 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 
 ## Design brief
 
-The visual identity is designed in the **BioVault Design System**, the only place design is made (D91); the design step 1.3 needs is done before 1.3 starts (D92). Everything visual reads from **one theme file**, `app/src/theme/theme.gen.ts` (colors, sizes, fonts, line styles, animation timings). `npm run theme` generates it from the Design System's `tokens.json`, exported to `app/src/theme/tokens.json`; it's never edited by hand, so design changes drop in without code changes (D75, D91). Any design must cover:
+The visual identity is designed in the **BioVault Design System**, the only place design is made (D91); the design step 1.3 needs is done before 1.3 starts (D92). The direction is **Field notebook**: a light paper ground, ink-dark text and an annotated, written-in feel; its principles are in the Design System README (D103). Everything visual reads from **one theme file**, `app/src/theme/theme.gen.ts` (colors, sizes, fonts, line styles, animation timings). `npm run theme` generates it from the Design System's `tokens.json`, exported to `app/src/theme/tokens.json`; it's never edited by hand, so design changes drop in without code changes (D75, D91). Any design must cover:
 
-1. **Dot states:** processed (full), inbox (faint), selected, focused-neighbor, dimmed-by-filter, retracted (must be unmistakable).
+1. **Dot states:** processed (full), inbox (faint), selected (a soft halo), focused-neighbor, dimmed-by-filter, retracted or withdrawn (a faint red ring, unmistakable without color: a ring around a paper means retraction only, D107).
 2. **Lead shape** (open vs resolved/faded).
 3. **Five link line styles** + direction markers for supports/extends; your links vs dashed suggestions (P3).
 4. **Map colors** — one main color for papers (muted in the Inbox, solid once processed) and one neutral contrasting color for everything you add; warning colors only as marks. No category colors (D94).
@@ -67,22 +69,25 @@ The visual identity is designed in the **BioVault Design System**, the only plac
 6. **Zoom behavior:** when labels appear (category and short title, then author and year, D97); edge thinning; cluster legibility at 1,000 papers with their small nodes (D96).
 7. **Phone layouts:** Inbox list, bottom sheet paper panel, map gestures.
 8. **Timelapse** look: how appearing/filling/drawing is animated.
-9. **Empty states:** first launch, empty Inbox, empty map.
-10. **Light/dark** (or a single deliberate theme).
+9. **Empty states:** first launch, empty Inbox, empty map: one short line of copy and a matching icon from the UI icon set, no illustrations (D105).
+10. **Light/dark:** light first; a dark theme is committed, its timing open. Colors are named by role, so dark is a second set of values for the same names (D104).
 
 ## Other screens (P1 unless noted)
 
-On the desktop the map is home and stays visible while you process; where everything else sits comes from Nikos's shell design, which replaces D58's three-pane layout (D93).
+**The desktop shell (D102)** replaces D58's three-pane layout (D93): a persistent frame of a narrow left sidebar and the map filling the rest. The sidebar has the logo and a collapse toggle at the top (collapsed shows icons only); the rows Home, Map, Inbox (its count always visible, F-04), Vault and Categories; and at the foot the vault's name and a settings button. Until a name exists (Settings and first run, step 1.8) it reads "Your vault". The native Windows title bar stays. Still open: where "Find papers" results appear, the minimum window size and the smaller sizes.
 
 | Screen | Desktop | Phone |
 |---|---|---|
-| Inbox | List, placed by the shell (D93) | Home tab |
-| Search | One box with a scope switch, Find papers / My vault (D99) → results list → paper panel | Search tab |
-| Paper | Paper panel, placed by the shell (D93) | Full screen / bottom sheet |
-| Processing | Inline in paper panel: finding editor + "related" prompt + category picker | Same, stacked |
-| Vault | Category tree + list view with filters | Vault tab |
+| Home | The map, blurred and faded, behind one centred search box (D102): a heading above it (general prompts; a greeting by name about one time in three, once a name exists), a stats line below (papers · Inbox · last saved). Inside the box: the **+** menu, the scope switch (D99) and Send, which shows only after typing | — (the phone opens on the Inbox) |
+| + menu | **Paste DOI** takes a DOI, PMID or PMCID. **Add link** takes a URL: a paper's URL adds the paper (F-03), any other link becomes a lead holding it (D27); paper URLs only until leads arrive in step 1.5. **New note** and **New sketch** stay hidden until sketching (P3 #5) (D102) | — |
+| Map | A click on the blurred map outside the box fades the blur while the box slides down and docks bottom-centre as a one-line bar, with no + and no scope switch; the placeholder names the scope. Vault search there highlights matches on the map. The sidebar's Home row plays the motion in reverse; clicking or typing in the box never triggers it (D102) | Map tab |
+| Inbox | Sidebar row with its count; opens the list (D102) | Home tab |
+| Search | The one search box with a scope switch, Find papers / My vault (D99, D102) → results (where they appear is still open) → paper panel | Search tab |
+| Paper | A panel on the right over the live map (D102). A processed paper shows its findings before its abstract; previews and Inbox papers lead with the abstract (D108) | Full screen / bottom sheet |
+| Processing | Inline in paper panel: finding editor + "related" prompt + category picker. The finding editor appears above the abstract once processing starts (D108) | Same, stacked |
+| Vault | Category tree + list view with filters, from the sidebar's Vault and Categories rows (D102) | Vault tab |
 | Trash | Settings → Trash | Settings → Trash |
-| Settings | Account-free: email, API keys, devices (P2), export, stats, about | Same |
+| Settings | Account-free, from the sidebar's foot (D102): email, API keys, devices (P2), export, stats, about | Same |
 
 Interface language: English (my call). Desktop is fully usable by keyboard for the core flows (search, save, process, link).
 

@@ -12,7 +12,7 @@ The files that make this folder a Vite + React + TypeScript project (`package.js
 ## Rules
 
 - **The interface never writes to the database.** It calls core commands and listens to events ([04](../docs/04-architecture.md#core--interface-boundary)).
-- **One theme file.** Everything visual (colors, sizes, fonts, line styles, animation timings) reads from it, so your future design drops in without code changes (D75, [07 · Design brief](../docs/07-map-and-interface.md#design-brief)).
+- **One theme file.** Everything visual (colors, sizes, fonts, line styles, animation timings) reads from it, so your future design drops in without code changes (D75, [07 · Design brief](../docs/07-map-and-interface.md#design-brief)). Fonts and icons are bundled from the Design System's export: the design canvas sketches load fonts from Google Fonts, the app loads nothing from the web (CSP `default-src 'self'`, D100).
 - **English interface.** The desktop's core flows (search, save, process, link) are fully usable by keyboard.
 - **npm license check (D63).** `package.json` is `"private": true, "license": "UNLICENSED"`, and `npm run licenses` fails on any production dependency whose license is outside the policy. It runs [`scripts/licenses.ts`](scripts/licenses.ts), which checks what `npm query .prod` lists against [`scripts/license-policy.ts`](scripts/license-policy.ts) and skips private packages (BioVault's own). It replaced `license-checker-rseidelsohn` in step 1.1, whose own dependencies carried 19 `npm audit` advisories (D89); the policy's test rejects GPL and AGPL. An SPDX expression it can't judge simply (nested, or AND mixed with OR) fails: decide that one by hand. List every new dependency in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
