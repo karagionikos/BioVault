@@ -191,6 +191,102 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D110.
 
+### Design sitting 3 (2026-12-05)
+- ✅ D115 **The map palette (F4).** Nikos picked each item on 2026-12-05 from a comparison sheet that showed every option in colour and in greyscale. He took the sitting-1 sketch's value everywhere except dimming. All 12 new colours and 2 alphas are in the BioVault Design System, each with a usage note.
+  - **Papers:**
+    - Inbox: `map-paper-muted-fill` #1f3a7833 (ink blue at 20%) inside `map-paper-muted-stroke` #1f3a78b3 (70%, 4.4:1 on the map ground).
+    - Selected: a soft halo, `map-paper-selected-halo` #1f3a7829 (16%).
+    - Retracted or withdrawn: a faint ring, `map-paper-retracted-ring` #b8323f80 (crimson at 50%, 2.2:1). It is faint on purpose; the paper view and the hover card say it in words.
+    - Dimmed (focus mode, filtered out): the whole object fades to `map-dimmed-alpha` 0.25, fill and outline together, the same in every theme.
+  - **Hover and new papers have no colour state.** Hover shows the pointer and the hover card only (Android has no hover). A newly added paper arrives with motion only (F8, sitting 4).
+  - **Your additions (graphite):**
+    - Findings: `map-finding-fill` → `{map-user}`.
+    - Notes and sketches: `map-note-fill` #8c8275b3 (70%), one step quieter than findings.
+    - An open lead ◇: `map-lead-fill` #8c827524 (14%) inside `map-lead-stroke` → `{map-user}`. A resolved lead fades to `map-lead-resolved-alpha` 0.4.
+    - The tether from a finding or note to its paper: `map-tether-stroke` #8c827559 (35%). Tethers are not typed links.
+  - **Labels:**
+    - The short title: `map-label-text` → `{text-secondary}` (7.3:1).
+    - The category line: `map-label-category-text` → `{text-tertiary}` (5.3:1).
+    - The halo behind both: `map-label-halo` → `{map-ground}`.
+  - **Checks:**
+    - In greyscale (CIE L\*), solid papers read 26, the Inbox outline 48 around a fill of 83, and dimmed papers 80 with no outline. Solid, Inbox and dimmed tell apart without colour, and the Inbox outline is what separates Inbox from dimmed.
+    - The graphite additions differ from every paper state by ΔE 14 or more, and by shape.
+    - The only warning colour on the map is the retraction ring, which differs from every other map mark by ΔE 20 or more.
+    - `notice` (slate) and `map-paper` are ΔE 13 apart but never meet: corrections show only in the paper view, as a badge with words.
+
+  🟡 (my call) I named the tokens under D113, with `map-dimmed-alpha` in place of the sheet's working name `map-dim-alpha`. **Parked for sitting 10:** Nikos wants a smaller selection halo, about half the sketch's spread. The radius is geometry, which sitting 10 sets with the dot sizes, the ring's width and offset, the tether's width and the dot grid's pitch; the halo's colour stays. Link colours are also left to sitting 10 (C18). Refines D94, D107, D112.
+- ✅ D116 **Fonts (F5): Source Sans 3, Source Serif 4 and Source Code Pro, shipped whole and unchanged as WOFF2.** Nikos picked the three on 2026-12-05 after a comparison of candidates set in BioVault content:
+  - **Source Sans 3** for the interface, counts and years;
+  - **Source Serif 4** for paper titles, abstracts and your words;
+  - **Source Code Pro** for identifiers only (DOI, PMID, PMCID, arXiv).
+
+  **Licence:** all three are SIL OFL-1.1 with the Reserved Font Name "Source". The Google Fonts copy of Source Serif 4's OFL.txt leaves the RFN out, but the font's own copyright string and Adobe's licence both declare it. Under the OFL FAQ (2.2, and "Webfonts and Reserved Font Names" on openfontlicense.org), a subset is a Modified Version, which may not use the reserved name. A WOFF2 that changes nothing but the compression keeps the name. So, by Nikos's choice, the fonts ship whole: the Google Fonts release of each, compressed to WOFF2 with no other change (fontTools 4.67.0; the glyph outlines and every table except the ones WOFF2 itself rewrites are unchanged; the empty DSIG stub is dropped). Only the file names are ours.
+
+  **Files:** six variable fonts (weights 200–900), one upright and one italic per family. The serif also has optical sizes from 8 to 60. Total about 1.2 MB: Sans 165 + 135 KB, Serif 418 + 338 KB, Code 88 + 73 KB.
+
+  **Stacks:**
+  - `sans`: `'Source Sans 3', sans-serif`
+  - `serif`: `'Source Serif 4', 'Source Sans 3', serif`
+  - `mono`: `'Source Code Pro', 'Source Sans 3', monospace`
+
+  The serif and the mono fall back to the bundled sans for the few glyphs they lack. Scripts that none of the three covers fall back to Windows' fonts.
+
+  **Coverage:** Source Sans 3 has every glyph of the test, plus Greek, Vietnamese and all of Latin Extended-A. The serif and the mono have Greek and Vietnamese and lack only ⁻ from the test, which comes from the sans. Rare letters missing from all three (the digraph letters Ǆ–ǌ, Ǩ) fall back to Windows' fonts.
+
+  **Tabular figures:** the sans and the serif set tabular figures by default, so counts and years line up without a feature setting. The sans also has a slashed zero (`zero`) and proportional figures (`pnum`).
+
+  **Glyph test:** rendered on Nikos's Windows machine on 2026-12-05, in the built-in browser (Chromium, ClearType). Every type style set the brief's test strings cleanly, with no missing glyphs.
+
+  🟡 (my call) The files are named `SourceSans3-VF.woff2`, `SourceSans3-Italic-VF.woff2`, `SourceSerif4-VF.woff2`, `SourceSerif4-Italic-VF.woff2`, `SourceCodePro-VF.woff2` and `SourceCodePro-Italic-VF.woff2`, without the brackets in the Google Fonts file names. D100 allows OFL-1.1 and only prefers fonts without an RFN; shipping whole meets the RFN's terms. Refines D100.
+- ✅ D117 **The type scale (F5).** Nikos chose density M on 2026-12-05 (body 14, abstract 16), after a sheet that set three densities in the real fonts. Sizes are px / line height px.
+
+  | Style | Family, weight | Size | Use |
+  |---|---|---|---|
+  | `panel-title` | sans 600 | 20/26 | Panel and dialog titles, the Home greeting |
+  | `section-header` | sans 600, capitals, 0.72 px | 12/16 | Findings, Abstract, sidebar groups |
+  | `paper-title-row` | serif 500 | 16/22 | A paper in a list or result row |
+  | `paper-title-panel` | serif 600 | 24/30 | The paper view's heading |
+  | `body` | sans 400 | 14/20 | Interface text, finding cards, menus |
+  | `abstract` | serif 400 | 16/26 | Abstracts; your words in italic |
+  | `metadata` | sans 400 | 13/18 | Authors · journal · year |
+  | `caption` | sans 400 | 12/16 | Hints, timestamps |
+  | `button` | sans 600 | 14/20 | Button labels |
+  | `input` | sans 400 | 14/20 | Text fields, the search box |
+  | `keycap` | sans 600 | 12/16 | Shortcut keys |
+  | `badge` | sans 600, capitals, 0.44 px | 11/14 | Evidence labels, status tags |
+  | `identifier` | mono 400 | 13/18 | DOI, PMID, PMCID, arXiv ids |
+  | `map-label-title` | sans 400 | 12/16 | Map label: the short title |
+  | `map-label-category` | sans 600, capitals, 0.66 px | 11/14 | Map label: the category line |
+
+  Nikos also chose:
+  - capitals with extra spacing for section headers, badges and the map's category line;
+  - the serif for paper titles in rows, so a paper always appears in the reading face and things you click in the sans.
+
+  **Rules:**
+  - Interface text is at least 12 px and badges at least 11 px.
+  - Nothing under 16 px is lighter than 400, for ClearType.
+  - Italic appears only in the serif: your words, plus species and gene names.
+  - Capitals are not a token. Components set them with CSS `text-transform`, and the map renderer upper-cases the category line.
+  - Map labels get their zoom bands at sitting 11. These two styles are the base.
+
+  🟡 (my call) `keycap`, `identifier` and the two map label styles were added beyond the brief's style list. Your words use the `abstract` style in italic rather than a style of their own. Refines D97.
+- ✅ D118 **Type in `tokens.json` and in the theme file.** This refines D110 for the generator's type part, which is written before Export 1 (sitting 4).
+  - **Forms:**
+    - `fontSize`, `lineHeight` and `letterSpacing` are `<n>px`, the same form as the other length families.
+    - `fontWeight` is a number.
+    - Family keys are `sans`, `serif` and `mono`, which give `--font-sans`, `--font-serif` and `--font-mono`.
+    - `type.fonts[]` entries hold `family`, `file`, `weight` (`"200 900"`, a range, because the fonts are variable) and `style` (`normal` or `italic`). `file` is a bare name in the Design System's `fonts/` folder and in `app/src/assets/fonts/` (D109).
+  - **Known keys:**
+    - on `type`: `fonts`, `families`, `groups` and an optional `note`;
+    - on a group: `name`, `family` and `styles`;
+    - on a style: `name`, `fontSize`, `lineHeight`, `fontWeight`, and optionally `letterSpacing`, `family`, `usage` and `sample`.
+
+    Group names are display names (Interface, Reading, Identifiers, Map labels) and are not output.
+  - **Map label styles:** a style whose name starts with `map-label-` goes to the map object as `{ family, size, weight, lineHeight, letterSpacing }`. The numbers are in px, and `letterSpacing` appears only when the style sets it (new; Nikos agreed). `family` is the resolved stack. A type style may not share its name with a `map-` token, because both land in the same map object, so that is an error.
+  - **The `opacity` family:** it now holds its first tokens, `map-dimmed-alpha` and `map-lead-resolved-alpha`. They are numbers in the map object, with no CSS variable, under D110's routing.
+
+  `F2-token-spec.md` §6 is updated. Refines D110, D114.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

@@ -10,6 +10,7 @@
 | Export round-trip | JSON export → import into empty vault → identical canonical state | `cargo test` | Every change |
 | ML checks | Quantized vs original fingerprints (cosine ≥ 0.99); reader evaluation set; link model vs v1 on held-out decisions ([08](08-ml.md)) | Python + a small Rust check | Model changes |
 | UI | Component tests for logic-heavy pieces (merge display, processing rules, map state) | Vitest + Testing Library | Logic changes |
+| Visual checks | The F5 glyph test (D116, D117): the design brief's test strings (Greek, Latin Extended, sub- and superscripts, math signs, Vietnamese) set in every type style, with no missing glyphs; on Windows with ClearType, and on the phone from P2 | By eye, in the app | Font or type changes, and every release |
 | Manual device checklist | Short run-through on both devices per release (below) | — | Every release |
 
 ### Manual release checklist (both devices)

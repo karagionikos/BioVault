@@ -1,0 +1,567 @@
+{
+ "version": 1,
+ "color": {
+  "themes": [
+   {
+    "id": "light",
+    "name": "Light"
+   }
+  ],
+  "tokens": [
+   {
+    "name": "surface-app",
+    "value": {
+     "light": "#f4f1e9"
+    },
+    "usage": "The app's ground: around panels and behind Home's content. Text on it: text-primary 15.2:1, text-secondary 7.1:1, text-tertiary 5.1:1."
+   },
+   {
+    "name": "surface-sidebar",
+    "value": {
+     "light": "#ede9de"
+    },
+    "usage": "The sidebar's ground, one step deeper than surface-app. The darkest ground: every text colour is checked against it (text-tertiary 4.8:1)."
+   },
+   {
+    "name": "surface-raised",
+    "value": {
+     "light": "#fdfcf8"
+    },
+    "usage": "Raised things: the search box, menus, cards, inputs, the active nav row, popovers. Sits on any ground with border-subtle or a shadow."
+   },
+   {
+    "name": "surface-panel",
+    "value": {
+     "light": "#fbf9f3"
+    },
+    "usage": "The paper view panel on the right, over the live map."
+   },
+   {
+    "name": "surface-hover",
+    "value": {
+     "light": "#1d1b180d"
+    },
+    "usage": "Hover on neutral rows and quiet buttons: ink at 5%, laid over whatever ground is under it. Derived (sitting 2)."
+   },
+   {
+    "name": "surface-pressed",
+    "value": {
+     "light": "#1d1b1817"
+    },
+    "usage": "Pressed on neutral rows and quiet buttons: ink at 9%. Derived (sitting 2)."
+   },
+   {
+    "name": "border-subtle",
+    "value": {
+     "light": "#d8d2c4"
+    },
+    "usage": "Dividers, card edges, the ruled lines under your words. Decorative: no contrast rule."
+   },
+   {
+    "name": "border-control",
+    "value": {
+     "light": "#958d80"
+    },
+    "usage": "Outlines of inputs and outlined buttons: 3.2:1 on surface-raised, the 3:1 soft goal for UI parts."
+   },
+   {
+    "name": "text-primary",
+    "value": {
+     "light": "#1d1b18"
+    },
+    "usage": "Titles, body, abstracts, your inputs. 14.2:1 on the darkest ground (surface-sidebar)."
+   },
+   {
+    "name": "text-secondary",
+    "value": {
+     "light": "#55504a"
+    },
+    "usage": "Metadata (authors · journal · year), secondary labels. 6.6:1 on the darkest ground."
+   },
+   {
+    "name": "text-tertiary",
+    "value": {
+     "light": "#6b655b"
+    },
+    "usage": "Captions, hints, section labels. 4.8:1 on the darkest ground: the lightest grey allowed for reading text."
+   },
+   {
+    "name": "text-disabled",
+    "value": {
+     "light": "#a39c90"
+    },
+    "usage": "Disabled controls only (exempt from contrast rules): 2.2:1 on surface-sidebar. Never for reading text."
+   },
+   {
+    "name": "text-inverse",
+    "value": {
+     "light": "#ffffff"
+    },
+    "usage": "Text on accent, danger and other dark fills: 4.65:1 on accent, 5.9:1 on danger."
+   },
+   {
+    "name": "accent",
+    "value": {
+     "light": "#b85a1a"
+    },
+    "usage": "Burnt orange: actions and focus. Fills primary buttons and Send (with text-inverse, 4.65:1), the selected scope in the switch, the focus ring. Never used for text: see accent-text. Not on the map."
+   },
+   {
+    "name": "accent-hover",
+    "value": {
+     "light": "#a95318"
+    },
+    "usage": "accent on hover: 8% darker. Derived."
+   },
+   {
+    "name": "accent-pressed",
+    "value": {
+     "light": "#9b4c16"
+    },
+    "usage": "accent while pressed: 16% darker. Derived."
+   },
+   {
+    "name": "accent-subtle",
+    "value": {
+     "light": "#b85a1a1a"
+    },
+    "usage": "A 10% tint of accent, laid over the ground under it: quiet highlights of accent-coloured things."
+   },
+   {
+    "name": "accent-text",
+    "value": {
+     "light": "#a65016"
+    },
+    "usage": "Orange text: links and accent-coloured labels. 4.6:1 on the darkest ground (accent itself is only 3.8:1 as text)."
+   },
+   {
+    "name": "focus-ring",
+    "value": {
+     "light": "{accent}"
+    },
+    "usage": "Keyboard focus outline, 2 px with a 2 px offset: 4.5:1 on surface-raised."
+   },
+   {
+    "name": "selection",
+    "value": {
+     "light": "#d8d2c499"
+    },
+    "usage": "Selected row, selected text, the current item in a list: border-subtle at 60%, neutral. Text on it stays text-primary."
+   },
+   {
+    "name": "scrim",
+    "value": {
+     "light": "#1d1b1840"
+    },
+    "usage": "Behind dialogs: ink at 25%, a light dim that keeps the context visible."
+   },
+   {
+    "name": "your-words-text",
+    "value": {
+     "light": "#3b3631"
+    },
+    "usage": "Your takeaway and notes, set in the reading face, italic: 11:1 on surface-panel. Never used for fetched text or the key result."
+   },
+   {
+    "name": "your-words-rule",
+    "value": {
+     "light": "{border-subtle}"
+    },
+    "usage": "The ruled lines under your words."
+   },
+   {
+    "name": "danger",
+    "value": {
+     "light": "#b8323f"
+    },
+    "usage": "Cool crimson: retracted and withdrawn papers (badge, banner, icon) and, faint, the retraction ring on the map (map-paper-retracted-ring). Text 4.85:1 on the darkest ground; carries text-inverse at 5.9:1. Always with an icon and words."
+   },
+   {
+    "name": "danger-subtle",
+    "value": {
+     "light": "#b8323f14"
+    },
+    "usage": "The retraction banner and badge fill: danger at 8% over the ground."
+   },
+   {
+    "name": "caution",
+    "value": {
+     "light": "#b8a81a"
+    },
+    "usage": "Expression of concern: the badge fill, border and icon. Too light for words (2.0:1): those use caution-text."
+   },
+   {
+    "name": "caution-subtle",
+    "value": {
+     "light": "#b8a81a2e"
+    },
+    "usage": "The expression-of-concern badge and notice fill: caution at 18% over the ground."
+   },
+   {
+    "name": "caution-text",
+    "value": {
+     "light": "#6e6410"
+    },
+    "usage": "Words on caution things (\"Expression of concern\"): 5.0:1 on the darkest ground."
+   },
+   {
+    "name": "notice",
+    "value": {
+     "light": "#4a5568"
+    },
+    "usage": "Slate: a correction to a paper, the quieter notice. 6.2:1 on the darkest ground. Always with an icon and words."
+   },
+   {
+    "name": "error",
+    "value": {
+     "light": "{danger}"
+    },
+    "usage": "Problems in the interface (an invalid field, a failed save): the same crimson as danger, one red in the app."
+   },
+   {
+    "name": "success",
+    "value": {
+     "light": "#1f6b5d"
+    },
+    "usage": "Saved, done: deep teal-green, the most harmonic with the ink-blue paper colour. 5.2:1 on the darkest ground."
+   },
+   {
+    "name": "info",
+    "value": {
+     "light": "{text-secondary}"
+    },
+    "usage": "Neutral information notices: text-secondary plus an info icon, no extra colour."
+   },
+   {
+    "name": "map-ground",
+    "value": {
+     "light": "#f7f4ec"
+    },
+    "usage": "The map's ground. Carries a faint dot grid (map-grid), like dotted notebook paper."
+   },
+   {
+    "name": "map-grid",
+    "value": {
+     "light": "#e4decf"
+    },
+    "usage": "The dot grid on map-ground: like dotted notebook paper. Dot size and spacing come with the map sizes at sitting 10."
+   },
+   {
+    "name": "map-paper",
+    "value": {
+     "light": "#1f3a78"
+    },
+    "usage": "The paper dot, solid when processed: ink blue, 9.9:1 on map-ground. Its Inbox, selected and retracted forms are the map-paper-… tokens; dimming is map-dimmed-alpha. Also a CSS variable, for screen marks that mirror the map (D110)."
+   },
+   {
+    "name": "map-user",
+    "value": {
+     "light": "#8c8275"
+    },
+    "usage": "Everything you add on the map (findings, notes, sketches, leads, your links): warm graphite, 3.4:1 on map-ground."
+   },
+   {
+    "name": "map-paper-muted-fill",
+    "value": {
+     "light": "#1f3a7833"
+    },
+    "usage": "Inbox paper: the dot's light fill (ink blue 20%). With map-paper-muted-stroke it makes the Inbox state; in grey, the outline keeps it apart from dimmed dots."
+   },
+   {
+    "name": "map-paper-muted-stroke",
+    "value": {
+     "light": "#1f3a78b3"
+    },
+    "usage": "Inbox paper: the dot's fine outline (ink blue 70%), 4.4:1 on map-ground."
+   },
+   {
+    "name": "map-paper-selected-halo",
+    "value": {
+     "light": "#1f3a7829"
+    },
+    "usage": "The selected paper: a soft halo behind the dot (ink blue 16%), never a ring (D107). Its radius comes at sitting 10, about half the sketch's spread. Hover has no colour state: pointer and hover card only."
+   },
+   {
+    "name": "map-paper-retracted-ring",
+    "value": {
+     "light": "#b8323f80"
+    },
+    "usage": "A retracted or withdrawn paper: the faint ring around its dot (crimson 50%, 2.2:1 on map-ground). A ring means retraction only (D107); the paper view and the hover card say it in words."
+   },
+   {
+    "name": "map-finding-fill",
+    "value": {
+     "light": "{map-user}"
+    },
+    "usage": "A finding on the map: the graphite node beside its paper."
+   },
+   {
+    "name": "map-note-fill",
+    "value": {
+     "light": "#8c8275b3"
+    },
+    "usage": "A note or sketch on the map: graphite at 70%, one step quieter than findings (sketches arrive in Phase 3)."
+   },
+   {
+    "name": "map-lead-fill",
+    "value": {
+     "light": "#8c827524"
+    },
+    "usage": "An open lead ◇: the light fill inside its outline (graphite 14%). A resolved lead fades as a whole (map-lead-resolved-alpha)."
+   },
+   {
+    "name": "map-lead-stroke",
+    "value": {
+     "light": "{map-user}"
+    },
+    "usage": "An open lead ◇: its outline."
+   },
+   {
+    "name": "map-tether-stroke",
+    "value": {
+     "light": "#8c827559"
+    },
+    "usage": "The quiet tie from a finding or note to its paper (graphite 35%). Not a typed link: links get their colours at sitting 10."
+   },
+   {
+    "name": "map-label-text",
+    "value": {
+     "light": "{text-secondary}"
+    },
+    "usage": "Map labels: the short title, 7.3:1 on map-ground. Type style map-label-title."
+   },
+   {
+    "name": "map-label-category-text",
+    "value": {
+     "light": "{text-tertiary}"
+    },
+    "usage": "Map labels: the category line above the title, 5.3:1 on map-ground. Type style map-label-category."
+   },
+   {
+    "name": "map-label-halo",
+    "value": {
+     "light": "{map-ground}"
+    },
+    "usage": "Map labels: the halo behind label text, so it reads across links and dots. Its width comes with the label sizes at sitting 11."
+   }
+  ]
+ },
+ "type": {
+  "fonts": [
+   {
+    "family": "Source Sans 3",
+    "file": "SourceSans3-VF.woff2",
+    "weight": "200 900",
+    "style": "normal"
+   },
+   {
+    "family": "Source Sans 3",
+    "file": "SourceSans3-Italic-VF.woff2",
+    "weight": "200 900",
+    "style": "italic"
+   },
+   {
+    "family": "Source Serif 4",
+    "file": "SourceSerif4-VF.woff2",
+    "weight": "200 900",
+    "style": "normal"
+   },
+   {
+    "family": "Source Serif 4",
+    "file": "SourceSerif4-Italic-VF.woff2",
+    "weight": "200 900",
+    "style": "italic"
+   },
+   {
+    "family": "Source Code Pro",
+    "file": "SourceCodePro-VF.woff2",
+    "weight": "200 900",
+    "style": "normal"
+   },
+   {
+    "family": "Source Code Pro",
+    "file": "SourceCodePro-Italic-VF.woff2",
+    "weight": "200 900",
+    "style": "italic"
+   }
+  ],
+  "families": {
+   "sans": "'Source Sans 3', sans-serif",
+   "serif": "'Source Serif 4', 'Source Sans 3', serif",
+   "mono": "'Source Code Pro', 'Source Sans 3', monospace"
+  },
+  "groups": [
+   {
+    "name": "Interface",
+    "family": "sans",
+    "styles": [
+     {
+      "name": "panel-title",
+      "fontSize": "20px",
+      "lineHeight": "26px",
+      "fontWeight": 600,
+      "usage": "Panel and dialog titles, the Home greeting.",
+      "sample": "Inbox"
+     },
+     {
+      "name": "section-header",
+      "fontSize": "12px",
+      "lineHeight": "16px",
+      "fontWeight": 600,
+      "letterSpacing": "0.72px",
+      "usage": "Section labels: Findings, Abstract, sidebar groups. Set in capitals (CSS text-transform; the map renderer upper-cases).",
+      "sample": "Findings"
+     },
+     {
+      "name": "body",
+      "fontSize": "14px",
+      "lineHeight": "20px",
+      "fontWeight": 400,
+      "usage": "Interface text, finding cards, menus. Figures are tabular by default: counts line up.",
+      "sample": "Sleep & circadian 1,284 · IL-1β · β-alanine · ≥ 30 min · μg·kg⁻¹ · CO₂ · Łukasz Müller-Øster · Nguyễn"
+     },
+     {
+      "name": "metadata",
+      "fontSize": "13px",
+      "lineHeight": "18px",
+      "fontWeight": 400,
+      "usage": "Authors · journal · year, under a paper title.",
+      "sample": "Łukasz Müller-Øster, Nguyễn Văn An · Amino Acids · 2019"
+     },
+     {
+      "name": "caption",
+      "fontSize": "12px",
+      "lineHeight": "16px",
+      "fontWeight": 400,
+      "usage": "Hints, timestamps, small notes under cards.",
+      "sample": "From the abstract · added 3 days ago · IL-1β · β-alanine · ≥ 30 min · μg·kg⁻¹ · CO₂ · Łukasz Müller-Øster · Nguyễn"
+     },
+     {
+      "name": "button",
+      "fontSize": "14px",
+      "lineHeight": "20px",
+      "fontWeight": 600,
+      "usage": "Button labels.",
+      "sample": "Add finding"
+     },
+     {
+      "name": "input",
+      "fontSize": "14px",
+      "lineHeight": "20px",
+      "fontWeight": 400,
+      "usage": "Text fields and the search box.",
+      "sample": "Search the vault"
+     },
+     {
+      "name": "keycap",
+      "fontSize": "12px",
+      "lineHeight": "16px",
+      "fontWeight": 600,
+      "usage": "Shortcut keys, in a keycap outline.",
+      "sample": "Ctrl K"
+     },
+     {
+      "name": "badge",
+      "fontSize": "11px",
+      "lineHeight": "14px",
+      "fontWeight": 600,
+      "letterSpacing": "0.44px",
+      "usage": "Evidence labels and status tags; 11 px is the floor. Set in capitals (CSS text-transform; the map renderer upper-cases).",
+      "sample": "Meta-analysis"
+     }
+    ]
+   },
+   {
+    "name": "Reading",
+    "family": "serif",
+    "styles": [
+     {
+      "name": "paper-title-row",
+      "fontSize": "16px",
+      "lineHeight": "22px",
+      "fontWeight": 500,
+      "usage": "A paper's title in a list or result row.",
+      "sample": "Effects of β-alanine supplementation on repeated high-intensity exercise"
+     },
+     {
+      "name": "paper-title-panel",
+      "fontSize": "24px",
+      "lineHeight": "30px",
+      "fontWeight": 600,
+      "usage": "The paper view's heading.",
+      "sample": "Effects of β-alanine supplementation: a meta-analysis"
+     },
+     {
+      "name": "abstract",
+      "fontSize": "16px",
+      "lineHeight": "26px",
+      "fontWeight": 400,
+      "usage": "Abstracts, and your words (in italic, with your-words-text). Italic also for species and gene names.",
+      "sample": "Across 19 trials, β-alanine for ≥ 30 min raised carnosine and lowered IL-1β; doses 45–80 μg·kg⁻¹·min⁻¹, CO₂ unchanged. Łukasz Müller-Øster, Nguyễn"
+     }
+    ]
+   },
+   {
+    "name": "Identifiers",
+    "family": "mono",
+    "styles": [
+     {
+      "name": "identifier",
+      "fontSize": "13px",
+      "lineHeight": "18px",
+      "fontWeight": 400,
+      "usage": "DOI, PMID, PMCID and arXiv ids. Counts and years stay in the sans (tabular by default).",
+      "sample": "doi:10.1007/s00726-019-02714-7 · PMID 30661755"
+     }
+    ]
+   },
+   {
+    "name": "Map labels",
+    "family": "sans",
+    "styles": [
+     {
+      "name": "map-label-title",
+      "fontSize": "12px",
+      "lineHeight": "16px",
+      "fontWeight": 400,
+      "usage": "Map label: the short title (about 40 characters, D97). Zoom bands come at sitting 11. Goes to the map object (D110).",
+      "sample": "Effects of β-alanine supplementation on…"
+     },
+     {
+      "name": "map-label-category",
+      "fontSize": "11px",
+      "lineHeight": "14px",
+      "fontWeight": 600,
+      "letterSpacing": "0.66px",
+      "usage": "Map label: the category line above the title. Goes to the map object (D110). Set in capitals (CSS text-transform; the map renderer upper-cases).",
+      "sample": "Sports nutrition"
+     }
+    ]
+   }
+  ]
+ },
+ "spacing": {
+  "note": "",
+  "tokens": []
+ },
+ "radius": {
+  "note": "",
+  "tokens": []
+ },
+ "name": "BioVault",
+ "opacity": {
+  "note": "Alphas that are the same in every theme: a whole object fades. An alpha that differs between themes is folded into its colour instead (D110).",
+  "tokens": [
+   {
+    "name": "map-dimmed-alpha",
+    "value": "0.25",
+    "usage": "Dimmed papers and additions (focus mode, filtered out): the whole object, fill and outline, fades to 25%."
+   },
+   {
+    "name": "map-lead-resolved-alpha",
+    "value": "0.4",
+    "usage": "A resolved lead: the whole ◇ fades to 40%."
+   }
+  ]
+ }
+}

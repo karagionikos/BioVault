@@ -6,26 +6,28 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 
 - **Layout:** d3-force simulation (link force, many-body repulsion, collision, weak category clustering force — my call) running in a **Web Worker** so the UI stays smooth. Only papers and leads are in the simulation: findings, notes and sketches sit in slots around their parent and take their positions from it, so the layout's cost follows the paper count (D96).
 - **Drawing:** PixiJS (WebGL/WebGPU, Canvas fallback). One retained scene graph; nodes and edges as batched sprites/graphics.
-- **Colors with alpha:** map colors stay 8-digit hex in the theme file (D110). PixiJS 8 applies that alpha in Graphics fills and strokes and in `Text` fills, but drops it wherever the color becomes a tint: `tint` on sprites, Graphics and containers, `ParticleContainer` particles, and `BitmapText` fills (checked on WebGL with PixiJS 8.23, 2026-12-05). There, split the color at use: `tint` takes the color and `alpha` takes `new Color(hex).alpha`. The token format stays as it is (Nikos's call, 2026-12-05).
+- **Colors with alpha:** map colors stay 8-digit hex in the theme file (D110). PixiJS 8 applies that alpha in Graphics fills and strokes and in `Text` fills, but drops it wherever the color becomes a tint: `tint` on sprites, Graphics and containers, `ParticleContainer` particles, and `BitmapText` fills (checked on WebGL with PixiJS 8.23, 2026-12-05). There, split the color at use: `tint` takes the color and `alpha` takes `new Color(hex).alpha`. The token format stays as it is (Nikos's call, 2026-12-05). The whole-object alphas `map-dimmed-alpha` and `map-lead-resolved-alpha` are separate numbers that multiply with a color's own alpha (D115).
 - **Home's blur (D102):** one blur over the whole map, never on single dots (D72). Draw the map once and blur it once (a snapshot, or one filter on the whole canvas element), then cross-fade opacity between the blurred and the live map during the transition, rather than animating the blur radius every frame; the map still renders only when something changes (D86). Check it in WebView2.
-- **Level of detail:** labels appear only above a zoom threshold or on hover/focus; edges thin out when zoomed far out; off-screen culling. Zoomed in, a paper's label shows its category (the deepest category of the first one you picked) with a short title of about 40 characters; closer in, author and year join. Findings, notes and sketches stay unlabeled until their paper is focused (D97).
+- **Level of detail:** labels appear only above a zoom threshold or on hover/focus; edges thin out when zoomed far out; off-screen culling. Zoomed in, a paper's label shows its category (the deepest category of the first one you picked) with a short title of about 40 characters; closer in, author and year join. Findings, notes and sketches stay unlabeled until their paper is focused (D97). Labels use the `map-label-title` and `map-label-category` styles from the theme file's map object, over a `map-label-halo`; the renderer upper-cases the category line and applies its letter spacing (D115, D117, D118). Their zoom bands come at design sitting 11.
 - **Target:** 1,000 papers with their findings, notes and sketches + 3,000 edges at 60 fps on desktop and smooth on the phone (Spike 0 test 4: pan and zoom passed on the phone, measured, and on the desktop, by hand; D86). Step 1.7 re-measures with the small nodes in the mix (D96).
 
 ## What's on the map (D32)
 
 | Element | Base layer | Optional layer | Notes |
 |---|---|---|---|
-| Processed paper | ● solid dot in the paper main color (D94) | — | Grows with its typed links, both directions: square-root scale, soft cap; no sliders (D95) |
-| Inbox paper | ◌ muted dot in the paper main color (D94) | — | Becomes solid when processed (D59); stays at the base size (D95) |
+| Processed paper | ● solid dot in the paper main color (D94) | — | Grows with its typed links, both directions: square-root scale, soft cap; no sliders (D95). Selected: a soft halo. Retracted or withdrawn: a faint crimson ring (D107, D115) |
+| Inbox paper | ◌ muted dot in the paper main color: a light fill inside a fine outline (D94, D115) | — | Becomes solid when processed (D59); stays at the base size (D95). The outline keeps it apart from dimmed dots in greyscale (D115) |
 | Your links | Lines, **one style per type** | — | supports/extends drawn with direction; in the neutral color for everything you add (D94) |
-| Findings, notes & sketches | Small nodes tied to their paper (or to their finding when a paper has several); a note's subnotes hang off it, one level deep. Always shown; zooming in adds their details. Finding-level links attach to finding nodes | — | D96, in the neutral color for everything you add (D94). The tie to the parent isn't a typed link, so sketches still never feed links, "related" or search (D67) |
-| Leads | — | **Leads layer**: distinct shape (e.g. ◇), no evidence labels; fade when resolved | D27, D36; in the neutral color (D94) |
+| Findings, notes & sketches | Small nodes tied to their paper (or to their finding when a paper has several); a note's subnotes hang off it, one level deep. Always shown; zooming in adds their details. Finding-level links attach to finding nodes | — | D96, in the neutral color for everything you add (D94): findings solid, notes and sketches one step quieter, and a quiet tether to the parent (D115). The tie to the parent isn't a typed link, so sketches still never feed links, "related" or search (D67) |
+| Leads | — | **Leads layer**: distinct shape (e.g. ◇), no evidence labels; fade to 40% when resolved (D115) | D27, D36; in the neutral color (D94): a light fill inside an outline (D115) |
 | Suggestions (P3) | — | **Suggestion layer**: dashed lines for citation/similarity candidates | Always visibly different from your links |
 | Keyword hubs (P3) | — | **Keyword layer**: hub nodes for shared OpenAlex topics/MeSH | Off by default — they dominate large maps |
 
-**Filters:** category (incl. sub-tree), study type, species, peer-reviewed, year, processed/inbox. Filtered-out dots dim rather than vanish (my call), so the map keeps its shape.
+**Filters:** category (incl. sub-tree), study type, species, peer-reviewed, year, processed/inbox. Filtered-out dots dim rather than vanish (my call), so the map keeps its shape. Dimming, here and in focus mode, fades the whole object (fill and outline) to 25% (D115).
 
 **No category colors (D94):** categories show through labels, filters, the category tree and the layout's weak category force. There are no category nodes, and warning colors (retraction) are only marks, never fills.
+
+**No color state for hover or new papers (D115):** hover shows the pointer and the hover card only (the phone has no hover), and a newly added paper arrives with motion only (design sitting 4).
 
 ## A stable, shared map (D73)
 
@@ -65,13 +67,14 @@ The visual identity is designed in the **BioVault Design System**, the only plac
 1. **Dot states:** processed (full), inbox (faint), selected (a soft halo), focused-neighbor, dimmed-by-filter, retracted or withdrawn (a faint red ring, unmistakable without color: a ring around a paper means retraction only, D107).
 2. **Lead shape** (open vs resolved/faded).
 3. **Five link line styles** + direction markers for supports/extends; your links vs dashed suggestions (P3).
-4. **Map colors** — one main color for papers (muted in the Inbox, solid once processed) and one neutral contrasting color for everything you add; warning colors only as marks. No category colors (D94).
+4. **Map colors** — one main color for papers (muted in the Inbox, solid once processed) and one neutral contrasting color for everything you add; warning colors only as marks. No category colors (D94). **Done (D115):** the paper states, your additions, the tether, the labels and the two whole-object alphas; the halo's radius, the sizes and the link colors come at sitting 10.
 5. **Evidence label badges** compact enough for the paper panel and search results.
 6. **Zoom behavior:** when labels appear (category and short title, then author and year, D97); edge thinning; cluster legibility at 1,000 papers with their small nodes (D96).
 7. **Phone layouts:** Inbox list, bottom sheet paper panel, map gestures.
 8. **Timelapse** look: how appearing/filling/drawing is animated.
 9. **Empty states:** first launch, empty Inbox, empty map: one short line of copy and a matching icon from the UI icon set, no illustrations (D105).
 10. **Light/dark:** light first; a dark theme is committed, its timing open. Colors are named by role, so dark is a second set of values for the same names (D104). The light palette exists: paper and ink grounds, a burnt orange accent, crimson danger, an ink-blue paper dot and warm graphite for what you add (D112).
+11. **Type:** **Done (D116, D117).** Source Sans 3 for the interface, counts and years; Source Serif 4 for paper titles, abstracts and your words (in italic); Source Code Pro for identifiers only. 15 styles at density M (`body` 14/20, `abstract` 16/26), with the map labels' two base styles. The fonts ship whole and unmodified, never subset (D116). The serif and the mono fall back to the sans for the few glyphs they lack; rare letters none of the three has (Ǆ–ǌ, Ǩ) and other scripts fall back to Windows' fonts (D116).
 
 ## Other screens (P1 unless noted)
 

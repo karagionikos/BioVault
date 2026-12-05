@@ -7,7 +7,7 @@ BioVault's own code is all rights reserved (see [README](README.md)). Third-part
 | | Licenses |
 |---|---|
 | **Allowed**, with attribution | MIT · Apache-2.0 · BSD-2-Clause · BSD-3-Clause · ISC · Zlib · MPL-2.0 (file-level copyleft) · Unicode-3.0 · CDLA-Permissive-2.0 |
-| **Font files only** | SIL OFL-1.1 (D100). Ship each font's copyright notice and license text, and never sell a font on its own. Prefer fonts without a Reserved Font Name, since a subset counts as a modified font. Fonts come from the Design System (D91), not npm or Cargo, so `npm run licenses` and `deny.toml` don't change. |
+| **Font files only** | SIL OFL-1.1 (D100). Ship each font's copyright notice and license text, and never sell a font on its own. Prefer fonts without a Reserved Font Name, since a subset counts as a modified font. BioVault's fonts carry one ("Source"), so they ship whole and are never subset or modified ([Fonts](#fonts-d116), D116). Fonts come from the Design System (D91), not npm or Cargo, so `npm run licenses` and `deny.toml` don't change. |
 | **Never** | GPL and AGPL, any version. They conflict with all-rights-reserved distribution. |
 | Anything else | Decide case by case. If you allow it, add it to [`deny.toml`](deny.toml) with a reason and note it here. |
 
@@ -34,6 +34,132 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | `mdns-sd` | 0.22.0 | Apache-2.0 OR MIT | LAN discovery (`_biovault._tcp.local`) | Han Xu |
 | `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |
 | **SPECTER2**: `allenai/specter2_base` + adapters `allenai/specter2` (proximity), `allenai/specter2_adhoc_query`, exported to int8 ONNX | — | **Apache-2.0**: ship its license text and credit AllenAI | Fingerprints | Allen Institute for AI (AI2) |
+
+## Fonts (D116)
+
+Three families chosen at design sitting 3. Their six WOFF2 files arrive in `app/src/assets/fonts/` with Export 1 (sitting 4), with the Design System's `OFL.txt` beside them. Each file is the Google Fonts release (github.com/google/fonts: `ofl/sourcesans3`, `ofl/sourceserif4`, `ofl/sourcecodepro`), unmodified apart from WOFF2 compression; only the file names are BioVault's. Step 1.8 ships these notices and the license text with the app, with the other notices.
+
+**Never subset or modify these files.** All three carry the Reserved Font Name "Source". Under the OFL a modified copy, a subset included, may not use that name, so it would have to be renamed. They ship whole (D116).
+
+The names, versions and designers below come from the fonts' own metadata (the `name` table). Each family has two copyright lines: the one in its license file and the one in its font files. Both are given.
+
+### Source Sans 3
+
+- **Files:** `SourceSans3-VF.woff2`, `SourceSans3-Italic-VF.woff2` · version 3.052 · designer Paul D. Hunt · Adobe
+- **Copyright** (license file, `OFL.txt` in Google Fonts `ofl/sourcesans3`): Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
+- **Copyright** (font files): © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’
+- **License:** SIL Open Font License 1.1, [text below](#sil-open-font-license-version-11)
+
+### Source Serif 4
+
+- **Files:** `SourceSerif4-VF.woff2`, `SourceSerif4-Italic-VF.woff2` · version 4.004 · designer Frank Grießhammer · Adobe Systems Incorporated
+- **Copyright** (license file, Adobe's `LICENSE.md` in adobe-fonts/source-serif): Copyright 2014 - 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’. All Rights Reserved. Source is a trademark of Adobe in the United States and/or other countries.
+- **Copyright** (font files): © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
+- Google Fonts' `OFL.txt` for this family reads "Copyright 2014 The Source Serif 4 Project Authors (https://github.com/adobe-fonts/source-serif)" and leaves the Reserved Font Name out. The font files and Adobe's license both declare it, so BioVault treats the name as reserved (D116).
+- **License:** SIL Open Font License 1.1, [text below](#sil-open-font-license-version-11)
+
+### Source Code Pro
+
+- **Files:** `SourceCodePro-VF.woff2`, `SourceCodePro-Italic-VF.woff2` · version 1.026 · designers Paul D. Hunt, Teo Tuominen · Adobe
+- **Copyright** (license file, `OFL.txt` in Google Fonts `ofl/sourcecodepro`): Copyright 2010, 2012 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of Adobe Systems Incorporated in the United States and/or other countries.
+- **Copyright** (font files): © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’
+- **License:** SIL Open Font License 1.1, [text below](#sil-open-font-license-version-11)
+
+### SIL Open Font License, Version 1.1
+
+```text
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+
+This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+```
 
 ## Test data (in the repository, not in the app)
 

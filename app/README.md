@@ -31,7 +31,7 @@ CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) start
 }
 ```
 
-`npm run theme` is the theme generator (D101, D110): it reads `src/theme/tokens.json`, exported unchanged from the BioVault Design System, and writes `src/theme/theme.gen.ts`. CI runs it first and fails if the committed `theme.gen.ts` differs. After a new export, run it and commit both files. When it reports problems, fix them in the Design System and export again; neither file is edited by hand. Prettier skips both. The logic is in [`scripts/theme-generator.ts`](scripts/theme-generator.ts), tested in `theme-generator.test.ts`.
+`npm run theme` is the theme generator (D101, D110, D118): it reads `src/theme/tokens.json`, exported unchanged from the BioVault Design System, and writes `src/theme/theme.gen.ts`. CI runs it first and fails if the committed `theme.gen.ts` differs. After a new export, run it and commit both files, plus any new font files in `src/assets/fonts/`, which `theme.gen.ts` imports. When it reports problems, fix them in the Design System and export again; neither file is edited by hand. Prettier skips both. The logic is in [`scripts/theme-generator.ts`](scripts/theme-generator.ts), tested in `theme-generator.test.ts` against Export 0 and the sitting 3 `tokens.json` in `scripts/fixtures/` (the first with type), both kept as downloaded.
 
 Lint and format config is already here: [`eslint.config.js`](eslint.config.js), [`.prettierrc.json`](.prettierrc.json), [`.prettierignore`](.prettierignore). Vite's React template now ships oxlint and TypeScript 7. When you scaffold, keep these files, skip oxlint, and install:
 
