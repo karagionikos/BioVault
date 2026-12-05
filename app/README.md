@@ -18,7 +18,7 @@ The files that make this folder a Vite + React + TypeScript project (`package.js
 
 ## Scripts CI runs
 
-CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) starts as soon as `package.json` exists and runs `npm ci` followed by these scripts, so `package.json` needs all five:
+CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) starts as soon as `package.json` exists and runs `npm ci` followed by these scripts, so `package.json` needs all six:
 
 ```json
 "scripts": {
@@ -26,9 +26,12 @@ CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) start
   "lint": "eslint .",
   "format:check": "prettier --check .",
   "test": "vitest run",
-  "licenses": "node scripts/licenses.ts"
+  "licenses": "node scripts/licenses.ts",
+  "theme": "node scripts/theme.ts"
 }
 ```
+
+`npm run theme` is the theme generator (D101, D110): it reads `src/theme/tokens.json`, exported unchanged from the BioVault Design System, and writes `src/theme/theme.gen.ts`. CI runs it first and fails if the committed `theme.gen.ts` differs. After a new export, run it and commit both files. When it reports problems, fix them in the Design System and export again; neither file is edited by hand. Prettier skips both. The logic is in [`scripts/theme-generator.ts`](scripts/theme-generator.ts), tested in `theme-generator.test.ts`.
 
 Lint and format config is already here: [`eslint.config.js`](eslint.config.js), [`.prettierrc.json`](.prettierrc.json), [`.prettierignore`](.prettierignore). Vite's React template now ships oxlint and TypeScript 7. When you scaffold, keep these files, skip oxlint, and install:
 

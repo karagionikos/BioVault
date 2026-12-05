@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "licenses": "node scripts/licenses.ts"
+    "licenses": "node scripts/licenses.ts",
+    "theme": "node scripts/theme.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",

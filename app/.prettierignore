@@ -4,3 +4,6 @@ dist
 coverage
 src-tauri
 *.md
+# The Design System's export stays exactly as downloaded, and the generator writes its own output (D91, D110).
+src/theme/tokens.json
+src/theme/theme.gen.ts
