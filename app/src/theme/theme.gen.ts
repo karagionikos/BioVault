@@ -67,6 +67,10 @@ export const css = `:root {
   --type-badge-line-height: 14px;
   --type-badge-weight: 600;
   --type-badge-tracking: 0.44px;
+  --type-greeting-family: var(--font-serif);
+  --type-greeting-size: 24px;
+  --type-greeting-line-height: 30px;
+  --type-greeting-weight: 500;
   --type-paper-title-row-family: var(--font-serif);
   --type-paper-title-row-size: 16px;
   --type-paper-title-row-line-height: 22px;
@@ -100,6 +104,7 @@ export const css = `:root {
   --size-panel-max: 760px;
   --size-list-pane: 400px;
   --size-list-pane-min: 320px;
+  --size-map-min: 240px;
   --size-home-box: 720px;
   --size-search-docked-max: 600px;
   --size-search-docked-min: 360px;
@@ -127,6 +132,7 @@ export const css = `:root {
   --duration-hover-delay: 400ms;
   --duration-stagger: 30ms;
   --duration-toast: 5000ms;
+  --duration-spin: 1000ms;
   --easing-enter: cubic-bezier(0.2, 0, 0, 1);
   --easing-exit: cubic-bezier(0.4, 0, 1, 1);
 }
@@ -138,7 +144,7 @@ export const css = `:root {
   --surface-hover: #1d1b180d;
   --surface-pressed: #1d1b1817;
   --border-subtle: #d8d2c4;
-  --border-control: #958d80;
+  --border-control: #8c8477;
   --text-primary: #1d1b18;
   --text-secondary: #55504a;
   --text-tertiary: #6b655b;

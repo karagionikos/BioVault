@@ -376,6 +376,114 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D101.
 
+### Coding side (2026-12-05 – 2026-12-06)
+- ✅ D126 (2026-12-05, coding side) **Map colours with alpha are split at use wherever PixiJS 8 tints.** PixiJS 8.23.0 applies an 8-digit hex alpha in Graphics fills and strokes and in `Text` fills. It drops the alpha in tints: a Sprite's, a Graphics' or a container's `tint`, `BitmapText` fills and `ParticleContainer` particles. Wherever step 1.7's renderer tints, the tint takes the colour and `alpha` takes `new Color(hex).alpha`. The token format, the generator and D110 don't change. Recorded in 07 § Renderer. Refines D110.
+- ✅ D127 (2026-12-06, Nikos, coding side) **The paper view's drag is capped so the map keeps 240.** The paper view stops at 760, or at the canvas less the list pane and 240, whichever is smaller. The cap only bites while the list pane is open; at the smallest window it equals the panel's 480 minimum. The 240 is now the token `size-map-min` (sitting 5, D132). S1 can revisit the cap at sitting 8. Recorded in 07 § Other screens (the shell grid). Refines D121.
+
+### Design sitting 5 (2026-12-06)
+- ✅ D128 **The UI icon set (A1).** Nikos decided on 2026-12-06 to have a set of BioVault's own, from three sheets and two rounds of review.
+  - **Made up of:** the identity icons drawn for BioVault, and the rest picked one by one by Nikos from Tabler (MIT), Lucide (ISC) and Phosphor (MIT, retraced as strokes): 60 icons in all.
+  - **Nikos's own asks:**
+    - Collapse sidebar: Phosphor's sidebar, squarer;
+    - More: two lines;
+    - Timelapse: a ring of 12 dashes pointing inwards, no clock hands;
+    - Back: the left chevron.
+  - **Round 2** (three proposals each): Map is the **hub** (one node with five around it); Tidy up is the **neat graph** (three nodes set square, with a twinkle); New sketch is the **squiggle and its dot**, without the dash above.
+  - **After the sitting** (Nikos's edits, from a sheet of options):
+    - Settings is a **soft six-tooth gear**: one smooth outline with broad, fully rounded teeth and a round hub, in the spirit of Claude's settings icon (drawn for BioVault, not traced). It replaces the sharp six-tooth gear.
+    - Send is an **arrow up with a short stem and a wide head**. Nikos asked for something cleaner, such as a chevron up; the chevron already means "collapse a section", so an arrow keeps the meanings apart. It replaces the paper plane.
+    - Categories is the **tree drawn in joined lines**: each branch runs straight into its line, with the rows 6 apart.
+  - **Style:**
+    - a 24 grid with a 1.5 px line, round ends and joins, outlines only;
+    - the line is **1.5 px at every size**: each line carries `vector-effect="non-scaling-stroke"`;
+    - icons are drawn in `currentColor` and take the colour of the words around them.
+  - **The selected sidebar row** takes the neutral `selection` tint; its icon stays an outline and turns `text-primary`. No filled variants.
+  - **Empty states:** the icon alone at 48 (`size-icon-empty`) above one line of copy (D105).
+  - **Names:** the file name is the key (`tidy-up.svg` is `tidy-up`), in the Design System's Icons group and in `app/src/assets/icons/`. `theme.gen.ts` doesn't change.
+  - **The link-type glyphs** are drawn now from the decided link styles (supports, extends, contradicts, same mechanism, related); sitting 10 adjusts them with C18.
+
+  🟡 (my call)
+  - **One optical size:** full-size icons were scaled so each fills 18 of the 24 (round ones 19, solid squares 17); small glyphs (chevrons, plus, close, check, minus, more, drag, map options, the link types) keep their drawn size. Nikos asked for the scaling; the keylines are mine.
+  - **The accessible name** of every icon-only button is listed in the Icons group's README.
+  - The spinner, the empty-state icons (no results, finding, lead, offline) and the identity drawings come from me; Nikos reviewed them on the sheets.
+
+  Licences: Tabler MIT, Lucide ISC (`info` and `circle-alert` from Feather, MIT), Phosphor MIT (4 icons, retraced); all allowed by AGENTS rule 4 (D63). Refines D105; settles AS-9.
+- ✅ D129 **Buttons (C1).** Nikos chose on 2026-12-06 from a sheet drawn on the tokens.
+  - **Variants:**
+    - primary, an `accent` fill, one per view;
+    - secondary, outlined in `border-control`;
+    - quiet, words only;
+    - **Delete, a quiet button in crimson words with the trash icon.** Nikos's pick over my outlined version. Delete moves to Trash and can be undone, so it never gets a red fill.
+  - **Dialog footer:** right-aligned, **Cancel first, then the action**. Esc cancels; Enter runs the action.
+  - **Send:** a 32 square in `accent`, radius 6, with the arrow up (D128): the same shape as the + button at the other end of Home's row. It appears after you type.
+
+  🟡 (my call, on the sheet as defaults, kept without objection)
+  - **Sizes:** M 32 everywhere, dialog buttons too; S 28 in rows, chips and filter bars. `size-control-l` 40 is now the docked search bar only, and its usage note says so.
+  - **States:** hover, pressed, focus, disabled and loading, from existing tokens. Delete's pressed state takes `danger-subtle`, so its words keep 4.5:1 on the app ground (`surface-pressed` would give 4.4). Delete never sits on the sidebar.
+  - **Loading:** the spinner takes the icon's place and the words stay. It turns once per `duration-spin` (1000 ms, a new token), linear, and stands still under reduced motion.
+  - **Icon-only buttons:** quiet 32 with a 20 icon, or 28 with 16; always with a tooltip and an accessible name in the same words.
+  - **Toggle buttons** (Layers): when on, the `selection` tint.
+
+  Refines D119, D124.
+- ✅ D130 **Text inputs and form rows (C2).** Nikos chose on 2026-12-06:
+  - **Fields are outlined on every ground:** `surface-raised` inside a `border-control` hairline. To meet 3:1 everywhere, `border-control` darkens one step, `#958d80` → `#8c8477`: 3.6:1 on raised, 3.3 on the app ground, 3.05 on the sidebar. This settles the item carried from sitting 4.
+  - **Help and errors go below the field.** An error replaces the help line, in `error` with the error icon, and says how to fix it.
+
+  🟡 (my call)
+  - **The error pattern:**
+    - check on leaving a field and on submit, never while a first value is being typed;
+    - one sentence that says what to do;
+    - `aria-invalid` and `aria-describedby`;
+    - on submit, focus moves to the first invalid field;
+    - the error clears as soon as the value is valid.
+  - **Labels:** above the field in the `button` style; a required field says "required" in words.
+  - **The identifier field:** a quiet "Looks like a DOI" line with a check in `success`.
+  - **The secret field:** shows 12 dots and the last 4 characters, with Paste and Show/Hide inside.
+  - **The search field's two forms:** Home's box and the docked bar, as D102 and D121 set them. Their placeholders are sample wording until S1 and S2 (sitting 8).
+
+  Refines D99, D102, D112.
+- ✅ D131 **Selection and filter controls (C3).** Nikos chose on 2026-12-06:
+  - **Checked is ink:** checkboxes, radios and switches fill with `text-primary`, never accent; orange stays for actions and focus.
+  - **The scope switch is a segmented control**, its chosen half in the `selection` tint. The same control serves the source chips (All · PubMed · Europe PMC · OpenAlex) and the vault's status filter (All · Inbox · Processed). Map | List is dropped, since the vault list is its own pane (D123).
+  - **Applied filter chips** are in the neutral `selection` tint with no outline, a count ("Study type · 2") and × to remove; Clear all follows them.
+
+  🟡 (my call)
+  - **Sizes:** the switch is 32 × 20 with a 16 knob; checkbox and radio are 16; a chip's × is a 24 hit area; chips stop at 240 wide and end in "…".
+  - **Select and multi-select:** an outlined field with a chevron that opens a menu; the multi-select keeps its name and adds the count.
+  - **Year range:** two 72-wide fields, From – To.
+  - **The vault filter bar at the list pane's 320:**
+    - a search row (search and Sort);
+    - a filter row: "Filters · 3" opens a 280 popover with Category (and its sub-tree), Status, Study type, Species, Year and Peer-reviewed only; the applied chips wrap after it.
+  - **The Find papers filter bar:** sources, Year, Study type, Species and the two switches, wrapping as whole controls. Two rows at the S window, one at M and L. No chips there, since every filter is already visible.
+
+  Refines D122, D123.
+- ✅ D132 **Export 1.1.** The Design System's own `tokens.json`, downloaded unchanged on 2026-12-06, with the 60 icons as the system stores them.
+  - **Tokens:** 128 in 10 families (48 colours, 10 spacing, 5 radii, 3 opacities, 2 border widths, 27 sizes, 5 shadows, 6 layers, 17 durations, 5 easings), 16 type styles and the same 6 fonts.
+  - **Changed since Export 1:**
+    - `size-map-min` 240 (D127);
+    - `duration-spin` 1000 ms;
+    - `border-control` `#8c8477`;
+    - the type style `greeting` (D133), and `panel-title` no longer covers the greeting;
+    - usage notes on `border-control`, `focus-ring`, `selection`, `text-primary`, `danger`, `danger-subtle` and `size-control-s/m/l`.
+  - **Revised after the sitting** with Nikos's edits (D128, D133), before the coding side committed it: same folder, same name.
+  - **Generator check:** `npm run theme` on `feat/Phase-1-3` (09790e8) writes `theme.gen.ts` with no errors. Seven lines are added and one is removed: the four `--type-greeting-*` variables, `--size-map-min`, `--duration-spin`, and the new `--border-control`.
+  - **Design side:**
+    - The Design System has a Components section of 16 cards (static previews on the tokens, with an empty `components/bundle.js` so they render) and an Icons asset group.
+    - The design canvas's installed copy is refreshed, and the grid artboards now carry the real icons.
+
+  Refines D101, D125.
+- ✅ D133 **The Home greeting is set in the reading face.** Nikos asked on 2026-12-06 (after the sitting) for the greeting in Source Serif 4, and chose the size from three: a new type style **`greeting`**, serif, 24/30, weight 500 (the paper view heading's size). The greeting rotation is unchanged (D102). `panel-title` stays in the sans for panel and dialog titles and no longer covers the greeting. Refines D102, D117.
+- ✅ D134 **Panels cover the map; they never rescale it.** Nikos decided on 2026-12-06 (after the sitting). When a side panel opens, only the map's visible area shrinks: the map keeps its zoom, so the panel reduces what you see instead of shrinking the whole map to fit. Opening more panels never makes the map smaller.
+
+  🟡 (my call, the rule carried through)
+  - **Nothing moves on screen.** The map is anchored to the window, not to its container. A pane on the right covers the map's right side. When the list pane opens on the left, the camera shifts by the pane's width, so the map doesn't slide sideways.
+  - **The same holds for folding the sidebar and resizing the window:** only the visible area changes.
+  - **A focused paper stays in view.** If the paper you opened would end up under a panel, the camera pans just enough to show it, without zooming (D33).
+  - **Only Frame all, or your own zoom, changes the scale.** Home ↔ Map keeps it too.
+  - The grid artboards now show this: at each window size the map has one zoom, framed as if no panel were open, and the panels cover it.
+
+  Refines D33, D102, D121, D127.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

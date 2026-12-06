@@ -20,14 +20,12 @@
 
 /* The paper view: a third of the canvas, or the share you dragged it to (--panel-share, stored on
    the device, never synced), held between 480 and 760. That gives 560 at 1920 and 480 at 1280.
-   A drag is also capped so the map keeps 240 beside both panes (Nikos, 2026-12-06): at the
-   smallest window, with the list pane open, that cap is exactly the panel's 480 minimum.
-   shortcut: 240 is written here until sitting 5 adds the size-map-min token (Nikos, 2026-12-06);
-   then use var(--size-map-min). */
+   A drag is also capped so the map keeps 240 (size-map-min) beside both panes (D127): at the
+   smallest window, with the list pane open, that cap is exactly the panel's 480 minimum. */
 .paper-panel {
   width: clamp(
     var(--size-panel-min),
     calc(var(--panel-share, 1 / 3) * 100cqi),
-    min(var(--size-panel-max), 100cqi - var(--list-pane-width) - 240px)
+    min(var(--size-panel-max), 100cqi - var(--list-pane-width) - var(--size-map-min))
   );
 }

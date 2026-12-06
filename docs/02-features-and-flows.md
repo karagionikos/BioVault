@@ -77,6 +77,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 
 **F-13 Trash** *(D53)*
 - Deleted papers, findings, links, leads, categories go to Trash for 30 days, restorable.
+- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)).
 - *Done when:* restore brings back the item with its links; items are purged automatically after 30 days.
 
 **F-14 Manual export** *(D53)*
