@@ -18,10 +18,11 @@ The files that make this folder a Vite + React + TypeScript project (`package.js
 
 ## Scripts CI runs
 
-CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) starts as soon as `package.json` exists and runs `npm ci` followed by these scripts, so `package.json` needs all six:
+CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) starts as soon as `package.json` exists and runs `npm ci` followed by these scripts, so `package.json` needs all seven:
 
 ```json
 "scripts": {
+  "build": "tsc -b && vite build",
   "typecheck": "tsc -b",
   "lint": "eslint .",
   "format:check": "prettier --check .",

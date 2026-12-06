@@ -287,6 +287,95 @@ A personal research vault for life-science and health research, running on deskt
 
   `F2-token-spec.md` §6 is updated. Refines D110, D114.
 
+### Design sitting 4 (2026-12-06)
+- ✅ D119 **Space, size and shape (F6).** Nikos chose each item on 2026-12-06 from a sheet set in BioVault's colours and fonts.
+  - **Spacing:** ten steps on the 4 px base, `space-1` to `space-16` (4, 8, 12, 16, 20, 24, 32, 40, 48, 64).
+  - **Corners, soft:**
+    - `radius-s` 4: badges, tags, keycaps, menu rows;
+    - `radius-m` 6: buttons, inputs, map controls;
+    - `radius-l` 8: cards, menus, toasts, the docked bar;
+    - `radius-xl` 12: the Home box and dialogs;
+    - `radius-round`: toggles and pills.
+  - **Controls:** `size-control-s/m/l` are 28, 32 (the default) and 40 px. On the map, the toolbar and the Legend button are 32 high and the docked search bar is 40 (Nikos's pick over my 40/48).
+  - **Defaults shown on the sheet, kept without objection:**
+    - lines are 1 px (`border-width-hairline`);
+    - the focus ring is 2 px (`border-width-focus`), drawn 2 px outside the control (`size-focus-offset`);
+    - icons are 16, 20 and 24 px, and 48 px above an empty state (D105);
+    - the desktop hit area is at least 24 px (AS-5), with a 48 px token reserved for Android (Phase 2).
+
+  🟡 (my call) I added overlay widths so that C15 and C16 need no new values:
+  - menus at least 200 px (`size-menu-min`);
+  - the open legend, the hover card and the widest tooltip 280 px (`size-popover`);
+  - toasts 360 px (`size-toast`);
+  - dialogs 480 px, or 640 with a form or a list (`size-dialog`, `size-dialog-l`).
+
+  Map geometry stays at sitting 10. Refines D114.
+- ✅ D120 **Depth and layers: a mix.** Nikos chose the mix on 2026-12-06. Things printed on the page have a 1 px `border-subtle` line and no shadow: cards, rows, the sidebar and the panels' edges. Things that float over the map or the page cast a soft, warm shadow made of ink.
+  - **Shadows** (themed, like colours):
+    - `shadow-float`: the Home box, the docked bar, the map toolbar, the Legend button;
+    - `shadow-panel` and `shadow-list-pane`: the two panes' edges over the live map;
+    - `shadow-popover`: menus, popovers, tooltips, the open legend, toasts;
+    - `shadow-dialog`: dialogs, over the scrim.
+  - **Layers, bottom to top:** `z-map` 0, `z-chrome` 10, `z-panel` 20, `z-popover` 30, `z-dialog` 40 (with the scrim), `z-toast` 50.
+
+  Refines D103.
+- ✅ D121 **The shell grid (F7).**
+  - **Window sizes:** designed at 1920 × 1010 (a 1920 × 1080 screen at 100%), checked at 1536 × 800 (125%) and 1280 × 680 (150%). The window can't be made smaller than 1280 × 720.
+  - **Sidebar:** 240 open, 56 collapsed.
+  - **Paper view:** a third of the canvas right of the sidebar, held between 480 and 760, so 560 at full size. Dragging its edge changes its share, and the share is remembered on the device.
+  - **Vault list pane:** a quarter of the canvas, between 320 and 400.
+  - **Home box:** at most 720 wide, centred, never closer than 64 to either side. The map behind Home is blurred by 6 px (`size-home-blur`) and faded to 0.6 (`opacity-home-map`).
+  - **Docked search bar:** 40 high and 360 to 600 wide, centred over the visible map, 24 above the bottom, and never over the Legend button.
+  - **Map toolbar:** 16 from the visible map's top-right corner.
+  - **Legend button:** 16 from the left and 24 from the bottom. It shows its icon alone when the visible map is under 640.
+
+  **Nothing collapses by itself** (Nikos, 2026-12-06): everything narrows together as the window narrows, and only you fold the sidebar. Nikos confirmed my reading: the panel keeps its third, the map takes the rest.
+  - At 1280 with the paper view open, the map keeps 560.
+  - With both panes open at that size, the map keeps 240. The docked bar then spans the map less 16 on each side, and the Legend button sits above it.
+
+  The artboards are on the design canvas, page "Shell grid & motion" (L, M and S, Map and Home, the worst case, and Home with Find papers chosen).
+
+  🟡 (my call) The Home blur and fade are the sitting-1 sketch's values, without its slight desaturation. Refines D102; settles the brief's "minimum window and smaller sizes".
+- ✅ D122 **Find papers is a page of its own.** Nikos decided on 2026-12-06:
+  - Find papers results get a dedicated page that fills the canvas right of the sidebar. The map isn't shown there.
+  - The sidebar gains a **Find papers** row after Map: Home · Map · Find papers · Inbox · Vault · Categories.
+  - On Home, choosing Find papers in the scope switch fades the blurred map away, leaving the empty dotted page, and selects the Find papers row. Of three treatments, Nikos took "the map steps out" (`duration-slow`, `easing-enter`).
+  - The search box and the docked bar keep their behaviour. On the map, the docked bar searches your vault only and highlights the matches; new papers are found from the Find papers row or from Home.
+
+  The page's layout, and how a result opens, are S2's at sitting 8. This settles the open item on the map's search scope (sitting 2). Refines D99, D102.
+- ✅ D123 **The vault list opens as a pane beside the sidebar (Q-4).** The Vault and Categories rows open a list pane between the sidebar and the map: a quarter of the canvas, 320 to 400 px. Filtering it highlights the matches on the map. A paper opens in the paper view as usual, so the map never leaves. Nikos chose this on 2026-12-06. Its contents are S8's (sitting 8 or later). Refines D102.
+- ✅ D124 **Motion (F8).** Nikos chose each item on 2026-12-06 from live, looping demos.
+  - **Tempo: calm.**
+    - `duration-fast` 160: menus, hovers, the Send button.
+    - `duration-base` 240: panels, panes, toasts, dialogs, list items, the sidebar fold.
+    - `duration-slow` 360: Home ↔ Map, the map stepping out.
+    - Exits run a quarter faster: `duration-fast-exit` 120 and `duration-base-exit` 180.
+  - **Easing: soft arrival.** `easing-enter` is `cubic-bezier(0.2, 0, 0, 1)` and `easing-exit` is `cubic-bezier(0.4, 0, 1, 1)`. The map has the same pair, plus `map-easing-settle` `cubic-bezier(0.65, 0, 0.35, 1)`.
+  - **Faint → full: fill and settle.** The fill rises from muted to solid in `map-duration-fill` 480. Meanwhile the dot swells to about 120% and settles, in `map-duration-settle` 720 in all: up for the first 40% with the enter curve, back with the settle curve. The storyboard (4 frames, from the Design System's tokens) is on the canvas.
+  - **Home ↔ Map:** the box and the blur move together, in 360 ms, both ways.
+  - **Reduced motion** follows Windows' Animation effects setting. Fades stay. Slides become a 120 ms cross-fade (`duration-reduced`). The camera and Tidy up become cuts. Faint → full becomes a 200 ms cross-fade (`map-duration-fill-reduced`), with no swell. Nothing loops.
+
+  The full motion table (trigger, property, duration, easing, reduced-motion version) is in the Design System README.
+
+  🟡 (my call) Values not shown on the sheet:
+  - `map-duration-camera` 360;
+  - `map-duration-dim` 240;
+  - `map-duration-appear` 360: a new dot or node fades in and grows from 60%;
+  - `map-duration-tidy` 600;
+  - `duration-hover-delay` 400, for tooltips and the hover card;
+  - `duration-stagger` 30, with only the first 8 items staggering;
+  - `duration-toast` 5 s, which hovering pauses.
+
+  The swell's exact size comes with the node sizes at sitting 10. Refines D33, D73, D96, D115.
+- ✅ D125 **Export 1.** The Design System's own `tokens.json`, downloaded unchanged on 2026-12-06, together with the six fonts and `OFL.txt`.
+  - **Contents:** 126 tokens in 10 families (48 colours, 10 spacing, 5 radii, 3 opacities, 2 border widths, 26 sizes, 5 shadows, 6 layers, 16 durations, 5 easings), 15 type styles and 6 fonts.
+  - **Generator check:** `npm run theme` on `feat/Phase-1-3` (9572c61) writes `theme.gen.ts` with no errors.
+  - **Design side:**
+    - The Design System page writes its own compiled `tokens.css` only when someone saves on the page, so that file is out of date. It doesn't matter, because the app ignores it (D109).
+    - The design canvas carries its own copy, compiled by the app's generator from Export 1, plus the fonts.
+
+  Refines D101.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

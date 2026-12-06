@@ -141,7 +141,7 @@ Snapshotting features at decision time is what makes later training honest (no l
 
 ### Settings
 - **Synced:** contact email, followed items (P3), feed filters, theme choice.
-- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state.
+- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121).
 
 ### Device-local tables (not synced)
 `devices` (paired peers: id, name, public key, last_seen) · `op_log` and `version_vector` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `trash_purge_queue`.

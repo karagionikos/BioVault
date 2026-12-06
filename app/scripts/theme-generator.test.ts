@@ -4,14 +4,16 @@ import { generate } from "./theme-generator.ts";
 
 const theme = (file: string) =>
   readFileSync(new URL(`../src/theme/${file}`, import.meta.url), "utf8");
-const export0 = JSON.parse(theme("tokens.json"));
-// The Design System's tokens.json at the end of sitting 3, downloaded unchanged: the first with type.
+// The committed export (Export 1 since sitting 4, D125).
+const committed = JSON.parse(theme("tokens.json"));
+// The Design System's tokens.json at the end of sitting 3, downloaded unchanged: the first with type,
+// and like every page save it holds empty built-in families (spacing, radius).
 const sitting3 = JSON.parse(
   readFileSync(new URL("fixtures/tokens-sitting-3.json", import.meta.url), "utf8"),
 );
 
 // Every family with a token or two, in the Design System's file shape, with a second theme: the
-// paths Export 0 doesn't reach yet (Export 1 brings them at sitting 4).
+// paths the exports don't reach yet (a second theme, references to map- colours, multi-line notes).
 const allFamilies = {
   name: "BioVault",
   version: 1,
@@ -135,9 +137,9 @@ const ok = (input: unknown) => {
   return code;
 };
 
-describe("Export 0", () => {
+describe("the committed export", () => {
   it("generates without errors, and the committed theme.gen.ts is up to date", () => {
-    expect(ok(export0)).toBe(theme("theme.gen.ts"));
+    expect(ok(committed)).toBe(theme("theme.gen.ts"));
   });
 });
 
@@ -159,9 +161,9 @@ describe("the Design System page's file shape (D114)", () => {
     const code = ok(empty);
     expect(code).toContain("export const css = ``;");
     expect(code).toContain('  "light": {},');
-    // Export 0's type, spacing and radius are empty too.
-    expect(export0.spacing.tokens).toEqual([]);
-    ok(export0);
+    // A real page save: sitting 3's spacing and radius are empty.
+    expect(sitting3.spacing.tokens).toEqual([]);
+    ok(sitting3);
   });
 
   it("treats notes as optional: none, empty or written gives the same output", () => {
@@ -186,7 +188,7 @@ describe("the Design System page's file shape (D114)", () => {
   });
 
   it("doesn't depend on key order: reversing every object's keys gives the same output", () => {
-    expect(ok(reversedKeys(export0))).toBe(ok(export0));
+    expect(ok(reversedKeys(committed))).toBe(ok(committed));
     expect(ok(reversedKeys(allFamilies))).toBe(ok(allFamilies));
     expect(ok(reversedKeys(sitting3))).toBe(ok(sitting3));
   });

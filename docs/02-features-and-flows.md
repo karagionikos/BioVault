@@ -11,6 +11,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Results are merged so each paper appears once; source chips narrow to one source.
 - Each result shows title, authors (first 3 + "et al."), journal, year, and evidence labels.
 - Results already in your vault are marked ("in vault · processed" / "in vault · inbox").
+- On the desktop the results fill a **Find papers** page of their own, from Home's search box or the sidebar's Find papers row; the map isn't shown there (D122).
 - *Done when:* a query that hits the same paper in all three sources shows it once; a source failing (offline, error) shows a non-blocking notice and results from the others; results appear progressively.
 
 **F-02 "Open in Google Scholar"** *(D29)*
@@ -158,7 +159,7 @@ Map → **Timelapse** → the map empties and replays: dots appear as they were 
 
 ## Screens
 
-The desktop sketch below is D58's three-pane layout. D102's shell replaces it: a narrow sidebar and the map, with Home over the blurred map ([07](07-map-and-interface.md#other-screens-p1-unless-noted)).
+The desktop sketch below is D58's three-pane layout. D102's shell replaces it: a narrow sidebar and the map, with Home over the blurred map ([07](07-map-and-interface.md#other-screens-p1-unless-noted)). The sidebar's rows are Home · Map · Find papers · Inbox · Vault · Categories (D122). Find papers results get a page of their own (D122). Vault and Categories open a list pane beside the sidebar, and the paper view opens on the right over the map (D123).
 
 ```
 DESKTOP — home = map

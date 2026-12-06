@@ -2,7 +2,7 @@
 
 BioVault is a personal research vault: one Tauri 2 app (Rust core + React/TypeScript interface) for a Windows desktop and an Android phone, offline-first, with peer-to-peer LAN sync. The full design lives in the blueprint in [`docs/`](docs/README.md).
 
-**Status:** P1 steps 1.1 (D89: the core crates, migrations, op-log recording for every write) and 1.2 (D90: the source clients with recorded fixtures, identity merge, evidence labels) are built. The theme generator (`npm run theme`, D101, D110, D118) is built, type part included, and tested against Export 0 and the sitting 3 `tokens.json`. Next is step 1.3 ([10](docs/10-roadmap.md)), which starts once its design is exported to the repo (D92): start it with the [carry-overs and open questions from 1.2](docs/10-roadmap.md#carried-over-from-step-12). Start each step with its [Spike 0 carry-overs](docs/10-roadmap.md#carried-over-from-spike-0), and check that list whenever you touch code the spike wrote (`ml/specter.rs` and `sync/lan.rs` in `biovault-core` still are).
+**Status:** P1 steps 1.1 (D89: the core crates, migrations, op-log recording for every write) and 1.2 (D90: the source clients with recorded fixtures, identity merge, evidence labels) are built. The theme generator (`npm run theme`, D101, D110, D118) is built, and Export 1 is committed with its fonts (D125). Next is step 1.3 ([10](docs/10-roadmap.md)), which starts once its design is exported to the repo (D92): start it with the [carry-overs and open questions from 1.2](docs/10-roadmap.md#carried-over-from-step-12). Start each step with its [Spike 0 carry-overs](docs/10-roadmap.md#carried-over-from-spike-0), and check that list whenever you touch code the spike wrote (`ml/specter.rs` and `sync/lan.rs` in `biovault-core` still are).
 
 ## The unit of work
 
@@ -56,7 +56,7 @@ cargo deny check licenses
 
 ```powershell
 # app/ (once package.json exists; the scripts are listed in app/README.md)
-npm run typecheck; npm run lint; npm run format:check; npm test; npm run licenses
+npm run typecheck; npm run lint; npm run format:check; npm test; npm run licenses; npm run build
 ```
 
 ## Environment

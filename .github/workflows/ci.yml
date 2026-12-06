@@ -80,3 +80,5 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run licenses
+      # The web build: catches what only bundling resolves, such as the font files theme.gen.ts imports.
+      - run: npm run build

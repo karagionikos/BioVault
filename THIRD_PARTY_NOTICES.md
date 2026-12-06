@@ -37,7 +37,7 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 
 ## Fonts (D116)
 
-Three families chosen at design sitting 3. Their six WOFF2 files arrive in `app/src/assets/fonts/` with Export 1 (sitting 4), with the Design System's `OFL.txt` beside them. Each file is the Google Fonts release (github.com/google/fonts: `ofl/sourcesans3`, `ofl/sourceserif4`, `ofl/sourcecodepro`), unmodified apart from WOFF2 compression; only the file names are BioVault's. Step 1.8 ships these notices and the license text with the app, with the other notices.
+Three families chosen at design sitting 3. Their six WOFF2 files are in `app/src/assets/fonts/` since Export 1 (2026-12-06, D125), with the Design System's `OFL.txt` beside them. The web build bundles them once step 1.3's shell imports the theme file. Each file is the Google Fonts release (github.com/google/fonts: `ofl/sourcesans3`, `ofl/sourceserif4`, `ofl/sourcecodepro`), unmodified apart from WOFF2 compression; only the file names are BioVault's. Step 1.8 ships these notices and the license text with the app, with the other notices.
 
 **Never subset or modify these files.** All three carry the Reserved Font Name "Source". Under the OFL a modified copy, a subset included, may not use that name, so it would have to be renamed. They ship whole (D116).
 
