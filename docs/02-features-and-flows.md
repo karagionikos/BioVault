@@ -11,6 +11,8 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Results are merged so each paper appears once; source chips narrow to one source.
 - Each result shows title, authors (first 3 + "et al."), journal, year, and evidence labels.
 - Results already in your vault are marked ("in vault · processed" / "in vault · inbox").
+- Each source chip shows its own progress: a spinner while the source searches, its count when it answers, a warning mark if it fails. A source that fails gets a notice naming it and saying which results are shown: "Europe PMC didn't respond. Results from PubMed and OpenAlex are below. Retry" (D141, [06](06-sources-and-search.md#search-flow-f-01)).
+- Saving a result that may be a paper already seen ("May be the same as …") asks first, in a dialog showing the two records side by side: Cancel saves nothing, "Different: save it" saves it as its own paper, "Same paper: join" joins the records (D142, [06](06-sources-and-search.md#identity-merge-d71)).
 - On the desktop the results fill a **Find papers** page of their own, from Home's search box or the sidebar's Find papers row; the map isn't shown there (D122).
 - *Done when:* a query that hits the same paper in all three sources shows it once; a source failing (offline, error) shows a non-blocking notice and results from the others; results appear progressively.
 
@@ -27,6 +29,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Saving puts a paper in the Inbox (status `inbox`).
 - Processing = adding ≥1 finding with a non-empty takeaway + choosing ≥1 category → status `processed`.
 - Optional at save: "found via" note or link (e.g. the Reddit thread / podcast episode) as an attachment.
+- On the desktop the Inbox is a page of its own; selecting a paper opens the paper view on the right, where you process it (D135). When a paper becomes processed there, its row's dot fills and a toast offers "See it on the map" (D136).
 - *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone.
 
 **F-05 Paper page** *(D24, D26, D108)*
@@ -77,7 +80,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 
 **F-13 Trash** *(D53)*
 - Deleted papers, findings, links, leads, categories go to Trash for 30 days, restorable.
-- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)).
+- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Deleting shows the toast "Moved to Trash · Undo", and Ctrl Z undoes it while the toast is up (D141). Only an action that can't be undone (emptying Trash) gets a crimson-filled button (D142).
 - *Done when:* restore brings back the item with its links; items are purged automatically after 30 days.
 
 **F-14 Manual export** *(D53)*
@@ -144,6 +147,8 @@ flowchart TD
   J --> K[Status = processed<br/>dot turns full, settles near its links]
 ```
 
+On the desktop, steps D to K happen on the Inbox page, with the paper view on the right (D135). There the completion moment plays on the paper's row, and the toast's "See it on the map" shows the dot settling (D136).
+
 ### Flow 2 — From a lead to a paper
 1. Hear a claim on a podcast → on the phone, **New lead**: "X improves Y — find source", attach the episode link.
 2. Later at the desk, search for it; save the paper; process it.
@@ -160,7 +165,7 @@ Map → **Timelapse** → the map empties and replays: dots appear as they were 
 
 ## Screens
 
-The desktop sketch below is D58's three-pane layout. D102's shell replaces it: a narrow sidebar and the map, with Home over the blurred map ([07](07-map-and-interface.md#other-screens-p1-unless-noted)). The sidebar's rows are Home · Map · Find papers · Inbox · Vault · Categories (D122). Find papers results get a page of their own (D122). Vault and Categories open a list pane beside the sidebar, and the paper view opens on the right over the map (D123).
+The desktop sketch below is D58's three-pane layout. D102's shell replaces it: a narrow sidebar and the map, with Home over the blurred map ([07](07-map-and-interface.md#other-screens-p1-unless-noted)). The sidebar's rows are Home · Map · Find papers · Inbox · Vault · Categories (D122). Find papers results and the Inbox get pages of their own (D122, D135). Vault and Categories open a list pane beside the sidebar, and the paper view opens on the right, over the map or over the Inbox page (D123, D135).
 
 ```
 DESKTOP — home = map

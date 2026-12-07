@@ -96,6 +96,9 @@ export const css = `:root {
   --size-icon-m: 20px;
   --size-icon-l: 24px;
   --size-icon-empty: 48px;
+  --size-badge: 20px;
+  --size-badge-l: 24px;
+  --size-status-dot: 10px;
   --size-focus-offset: 2px;
   --size-sidebar: 240px;
   --size-sidebar-collapsed: 56px;
@@ -105,6 +108,7 @@ export const css = `:root {
   --size-list-pane: 400px;
   --size-list-pane-min: 320px;
   --size-map-min: 240px;
+  --size-resize-hit: 8px;
   --size-home-box: 720px;
   --size-search-docked-max: 600px;
   --size-search-docked-min: 360px;

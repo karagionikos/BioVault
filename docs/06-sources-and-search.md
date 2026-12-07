@@ -32,7 +32,8 @@ flowchart LR
 - Fan-out in parallel; stream each source's results as they arrive; merge incrementally. First 25 per source, then "Load more" (my call; paging arrives with the search screen in 1.3).
 - On save, the full record is fetched from every source that has it, so the paper's details and labels are as complete as possible; a "Refresh details" action repeats this on demand.
 - Ranking (my call): interleave by each source's own rank, boosted when several sources agree (a paper's best position in the interleaved list, divided by the number of sources that returned it, D90); papers already in the vault are marked, not hidden.
-- Source chips: All · PubMed · Europe PMC · OpenAlex.
+- Source chips: All · PubMed · Europe PMC · OpenAlex. Each chip carries its source's state (D141): a spinner while it searches, its count when it answers, a warning mark when it fails or is out of reach. A polite live region says how many sources have answered ("2 of 3 sources answered"); there is no separate progress line. Until the first source answers, three to five still skeleton rows hold the list.
+- A source that fails gets a notice in place that names it and the sources whose results are shown, then the way out: "Europe PMC didn't respond. Results from PubMed and OpenAlex are below. Retry" (D141). OpenAlex's spent allowance (R-08) reads the same way. The notice stays while it's true, with no ×.
 - Filters: year range, study type, species, peer-reviewed only, hide retracted.
 
 ## Identity merge (D71)
@@ -45,7 +46,7 @@ Every record is normalized to one identity before display:
 4. else **OpenAlex ID**
 5. else **fuzzy match**: normalized title (lowercase, punctuation stripped) + year (±1) + first author surname, and no identifier of the same kind that differs (D90)
 
-Records sharing any of 1–4 are the same paper; their fields are combined (prefer PubMed for MeSH/pub types, OpenAlex for topics/references, Europe PMC for preprint status, Crossref for retraction status). Records whose identifiers of one kind differ are different papers, whatever their titles: a preprint and its published version, a reprint in another journal. A lookup that answers with such a record (OpenAlex answers a preprint's DOI with the published version) is set aside, not merged (D90). A fuzzy match (5) is merged only in results display, never automatically inside the vault — on save, a likely duplicate prompts "Is this the same as …?" That holds inside one result too: the results list shows a look-alike as the same paper but keeps its identifiers and fields apart, and saving that result asks first; only a yes joins them (D90).
+Records sharing any of 1–4 are the same paper; their fields are combined (prefer PubMed for MeSH/pub types, OpenAlex for topics/references, Europe PMC for preprint status, Crossref for retraction status). Records whose identifiers of one kind differ are different papers, whatever their titles: a preprint and its published version, a reprint in another journal. A lookup that answers with such a record (OpenAlex answers a preprint's DOI with the published version) is set aside, not merged (D90). A fuzzy match (5) is merged only in results display, never automatically inside the vault — on save, a likely duplicate prompts "Is this the same as …?", in a dialog that shows the two records side by side and marks what really differs: Cancel saves nothing, "Different: save it" saves the result as its own paper, "Same paper: join" joins the records (D142). That holds inside one result too: the results list shows a look-alike as the same paper but keeps its identifiers and fields apart, and saving that result asks first; only a yes joins them (D90).
 
 The same identity rules dedupe **add by identifier** (F-03) against the vault.
 

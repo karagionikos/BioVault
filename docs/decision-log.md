@@ -484,6 +484,146 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D33, D102, D121, D127.
 
+### Design sitting 6 (2026-12-06)
+- ✅ D135 **The Inbox is a page of its own.** Nikos decided on 2026-12-06, at the start of the sitting, in place of my proposal for where the Inbox list opens.
+  - The sidebar's Inbox row opens a page that fills the canvas right of the sidebar, as Find papers does (D122). The map isn't shown there.
+  - The main view lists the papers waiting in the Inbox, as paper rows (D139, the Inbox variant).
+  - Selecting one opens the paper view on the right, as it opens over the map: you read the paper and write its finding and takeaway there.
+
+  🟡 (my call)
+  - The paper view keeps its own sizing (a third of the canvas, 480 to 760, D121). The list then has 512 / 768 / 1072 at the S / M / L windows, and 992 / 1248 / 1632 with no panel open (inside a `space-6` margin). The rows are drawn at these widths (D139).
+  - The page's layout (heading, sort, empty state, a maximum width for the list) is S4's at sitting 8.
+
+  Refines D93, D102, D123; follows D122.
+- ✅ D136 **The completion moment, away from the map.** Nikos chose on 2026-12-06, from three. Processing from the Inbox page happens away from the map, so D93's moment can't play on the dot there:
+  - When the paper becomes processed, **the row's own dot fills**, faint → full, with the map's motion: `map-duration-fill` and `map-easing-enter`, then the swell in `map-duration-settle`. Under reduced motion, `map-duration-fill-reduced` and no swell (D124).
+  - **A toast follows:** "Processed · See it on the map". The paper then leaves the Inbox list.
+  - **See it on the map** opens the map, brings the dot into view and plays the settle on it once.
+  - Processing from the map is unchanged: the moment plays on the dot itself (D93).
+
+  🟡 (my call)
+  - "Brings the dot into view" means a pan only, never a zoom (D134).
+  - Opening the map later from the sidebar plays the settle once on each paper processed away from it since your last visit, without moving the camera.
+  - On the map, no toast link (you're already there). Before step 1.7 there is no map (D111): the toast says "Processed" alone.
+  - The toast's look and timing are C15's (sitting 7); the whole sequence is storyboarded with S6 (sitting 13).
+
+  Refines D93, D124.
+- ✅ D137 **Evidence label badges (C4).** Nikos chose on 2026-12-06 from a sheet of rows drawn on the tokens:
+  - **Outlined:** a `border-subtle` hairline, words in the `badge` style and `text-secondary` (7.8:1). Study type, species and peer review all look alike: no colour per value, no ranking.
+  - **Full words everywhere, one wording** in rows and the panel. Nikos's pick over my short forms in rows. At the close, the three longest values took 3–4 lines in rare rows at 320, so Nikos chose shorter phrasing for them: **"Randomized trial", "Human and other", "Not peer-reviewed"**. Every combination now fits 2 lines in a 400 row, and in a 320 row unless it carries a warning (then 3).
+  - **Unknown is quieter but present:** `text-tertiary` (5.6:1) with a dashed outline ("Species unknown").
+  - **The retraction tiers differ by form, not hue alone:** Retracted and Withdrawn preprint are a `danger` fill with white words (5.9:1) and the error icon; Expression of concern a `caution-subtle` tint with `caution-text` words and the warning icon (5.1:1); Correction issued a `notice` outline with the info icon (7.3:1). This settles "warnings close in lightness" (sitting 4).
+  - **The wording:**
+
+    | Label | Values, as shown |
+    |---|---|
+    | Study type | Randomized trial · Meta-analysis · Systematic review · Clinical trial · Observational study · Case report · Review · Preprint or other · Other study type · Study type unknown |
+    | Species | Human · Animal · In vitro · Human and other · Species unknown |
+    | Peer review | Peer-reviewed · Not peer-reviewed · Peer review unknown |
+    | Retraction | Retracted · Withdrawn preprint · Expression of concern · Correction issued. In rows, none and unknown aren't shown; the panel says "No retraction or correction" or "Retraction status unknown" |
+    | Sample size | "n/a" (Phase 1), in the paper view only |
+
+  🟡 (my call)
+  - **Sizes:** compact `size-badge` (20) in rows, full `size-badge-l` (24) in the paper view; both new tokens.
+  - **An opaque `surface-raised` base,** so a badge reads the same on a hovered or selected row.
+  - **The year shows once in a row,** in the metadata line. The year badge is for places with no metadata line (the map's hover card). This changes the brief's compact variant.
+  - **One tier per row:** `label_retraction` holds one value, the strongest that applies (docs/03), and it always comes first on the label line. The paper view lists each notice with C15 (sitting 7).
+  - **`caution` never carries words or icons** (2.0:1); they take `caution-text`.
+  - **Edited by you:** a corrected label carries the `edit` icon (12, `text-tertiary`), named "Edited by you".
+  - **The source on hover,** after `duration-hover-delay`: "from PubMed's publication types", or for an edited label, when you changed it and what the source says.
+  - **Editing,** in the paper view: hover shows a chevron and a darker outline; click, Enter or Space opens a single-select menu (C3's Select) of the label's values with the current one checked. Once a label is edited, the last item is **Back to <source>'s value**.
+  - The filter menus use the same wording (the Select card now says "Randomized trial" and "Observational study").
+
+  Refines D131 (filter chips stay tinted, labels outlined); settles the sitting-4 item "warnings close in lightness" for C4.
+- ✅ D138 **Status and meta tags (C5).** Nikos chose on 2026-12-06:
+  - **The Inbox / processed mark is the map's dot,** at `size-status-dot` (10, new): the muted fill with a 1.2 outline for the Inbox, solid `map-paper` once processed, and the map's faint retracted ring around a retracted or withdrawn paper (D107). It is an image named "Inbox" or "Processed".
+  - **Category chips are outlined,** the name only (D94), never tinted like an applied filter. A sub-category's chip is one step smaller: 20 in the `caption` size against the parent's 24 in the `metadata` size (Q-8).
+  - **Counts are the bare number** in `text-tertiary`, as the sidebar has it now: no pill, no accent (principle 6).
+
+  🟡 (my call)
+  - **Category chips:** at most 200 wide, then "…"; hover darkens the outline and words and shows the full path ("Neuroscience › Neuroplasticity › BDNF"); removable chips (C9) end in a 24 × named "Remove category: <name>"; a click opens the category in the vault list pane.
+  - **In vault · processed / Inbox:** an outlined badge with an 8 dot, on search results you already have.
+  - **Details unverified:** an outlined badge with the info icon, on papers entered by hand until a lookup confirms them.
+  - **Saved:** the check and "Saved" in `success` (4.7:1 or more, even on a selected row); it fades after `duration-toast`.
+  - **Sources:** plain words in the `caption` style, joined by " · ", never boxed.
+  - **Look-alike:** the `copy` icon and "May be the same as **<first author year>**", with the reason, in the `metadata` style.
+  - **Trial number:** an outlined 24 chip, the number in the identifier face, with `open-external` (ClinicalTrials.gov).
+  - **Truncation:** badges and tags never truncate (their words are short); the look-alike line wraps; category chips truncate at 200.
+
+  Refines D94, D107.
+- ✅ D139 **The paper row (C6).** Nikos chose on 2026-12-06:
+  - **Status first, labels on their own line:** the dot leads, level with the title's first line; the title (`paper-title-row`, 2 lines at most, then "…"); authors (the first 3, then "et al.") · journal · year in `metadata`; the labels on their own line; then the variant's lines in `caption`.
+  - **Actions:** Save stays visible on search results; everything else (Process, More, Restore, Link) appears on hover, focus and the selected row.
+  - **Rows are printed on the list:** `border-subtle` hairlines between them, no cards (D120).
+
+  🟡 (my call)
+  - **Actions sit beside the title only,** so the metadata, labels and variant lines use the row's full width. Hidden actions keep their place, so nothing reflows on hover. (Fixed at the close: the first build kept a strip empty down the whole row.)
+  - **States:** hover `surface-hover`; selected (open in the paper view) the `selection` tint, full width, with `caption` lines stepping up to `text-secondary` (`text-tertiary` is 4.3–4.5:1 on the tint); focus the ring drawn inside the row; loading a still skeleton in `surface-pressed`, no shimmer (C15 adopts it at sitting 7); retracted and unverified put their badge first; saving shows the spinner in Save, which keeps its width. No accent-coloured text in rows (4.1–4.3:1 on the tint).
+  - **Variants:** search result (in-vault tag, look-alike line); Inbox item ("Saved 3 Dec 2026 · found via …"); vault item (category chips, counts of findings and links, and in vault search the matched field with a snippet); Trash item (a type badge, "Deleted … · N days left"); related suggestion (Link, Not related; C12 composes it at sitting 14).
+  - **Trash rows,** one layout for every kind (paper, finding, link, lead, category): a type badge above the item's own text, its leading mark (the dot, or the finding, link-type, lead or categories icon), then the deletion date and the days left of 30 (D53); Restore on hover, focus and selection.
+  - **Interaction:** the list is a `listbox`, each row an `option` named by its title; click or Enter opens the paper view; ↑ ↓ move the selection; actions are buttons reachable with Tab.
+  - **Widths:** drawn at 320, 400, 432, 512, 768 and 992; wider pages only lengthen the title line. A page maximum width for lists is S2's and S4's (sitting 8).
+
+  Refines D120, D123, D53.
+
+### Design sitting 7 (2026-12-07)
+- ✅ D140 **The shell's parts (C7).** Nikos chose on 2026-12-07 from a sheet drawn on the tokens:
+  - **The paper view's actions live in its header:** one sticky row at the top, with the paper's verbs on the left (Process for an Inbox paper, Save for a preview, then Read) and More and Close at the right edge. Everything below scrolls; the header gains a `border-subtle` hairline once content passes under it.
+  - **Section headers** (Findings, Links, Categories, Attachments, Abstract): the chevron first, the label in the `section-header` style (capitals), the count as a bare number (D138). The whole row is the toggle.
+  - **Resizing is the panel's edge itself:** at rest only its hairline; on hover a 2 line in `border-control`, `text-secondary` while dragging. No grip.
+
+  🟡 (my call)
+  - **Paper view header:** 48 high; one primary at most (a processed paper has none); Read says which copy it opens ("Read free copy" or "Read at publisher"); More holds Refresh details, Copy DOI, Link to… and Delete; Close has the tooltip "Close the paper view · Esc". Opening a paper moves focus to its title; closing returns it to what opened it.
+  - **List pane header** (in place of the brief's "left panel container", gone since D123): the title in `panel-title`, a bare count, Close at the right. Opening a category from Categories adds a back link ("‹ Categories") above the title.
+  - **Page header,** shared by the Find papers page (D122) and the Inbox page (D135): the title, a bare count, the page's actions at the right (Inbox: Sort and + Lead; Find papers: Open in Google Scholar); pages have a `space-6` margin.
+  - **Sidebar rail:** the Inbox count stays visible when the sidebar is folded, as a bare number at the icon's corner (F-04); each icon has a tooltip with its label.
+  - **Sections** fold in `duration-fast`; whether a kind of section is folded is remembered on the device. An action (Add finding) sits outside the toggle.
+  - **Resize handle:** a new token, `size-resize-hit` (8), the hit area centred on the edge; focusable as a `separator`; ← → move it 16 (with Shift 64), Home and End go to the limits, a double-click restores the default share.
+  - **Tab order** goes sidebar → list pane → main area → paper view → a toast's action; **F6** and Shift F6 jump between those regions. **Esc** closes the topmost thing first: tooltip, menu or popover, dialog, then focus mode, then the paper view, then the list pane.
+  - The Legend button stays as drawn; its panel is C20's (sitting 11).
+  - The canvas's grid artboards (Map at L, M and S; both panes at S) are rebuilt from these parts.
+
+  Refines D102, D121, D123, D127, D128, D135, D138.
+- ✅ D141 **Feedback (C15).** Nikos chose on 2026-12-07:
+  - **Toasts are paper, bottom centre.** Nikos's pick over my ink toast: `surface-raised`, a hairline, `shadow-popover`. Over the map they sit above the docked bar, centred on what's visible; on a page, at its foot.
+  - **The retraction banner is a solid crimson band** (`danger`, white words, 5.9:1) under the paper view's header, as loud as the Retracted badge.
+  - **Each source chip shows its own progress:** a spinner while the source searches, its count when it answers, a warning mark if it fails. No separate "2 of 3 sources" line.
+  - **Empty states take two forms:** centred with the 48 icon on pages and the map; compact, a 20 icon beside the words, in the list pane and the paper view's sections.
+
+  🟡 (my call)
+  - **Toast:** one at a time, up to `size-toast` (360) wide; leaves after `duration-toast`, held while hovered or focused; at most one action, an S text button in `accent-text`; a leading icon only for success (`check`), warning and failure. `role="status"`; Undo also answers to Ctrl Z while the toast is up. D136's "Processed · See it on the map" uses it.
+  - **Notices** sit in place, and loudness goes by form, as the evidence tiers do (D137): an outline for info (`border-subtle`, with `info`) and success (`success`); a tint for warning (`caution-subtle`) and danger (`danger-subtle`); solid only for the retraction banner. Words stay `text-primary`. No new colour tokens.
+  - **The copy pattern** (brief §9): what failed, what still works, what to do. A source failure names the source and says which results are shown: "Europe PMC didn't respond. Results from PubMed and OpenAlex are below. Retry". Notices stay while they're true, with no ×.
+  - **The banner** says who and when from the source ("The Lancet retracted this paper on 6 Feb 2010.") with "Read the notice"; without a date or notice it says what's known, and points to a published version when there is one. When the core keeps the notices, a Notices section lists them, strongest first (a parked coding-side question). Expression of concern and Correction issued take a quieter inline notice in the same place. The banner is a region named "Retraction", not an alert.
+  - **Progress:** a polite live region says "2 of 3 sources answered"; three to five still skeleton rows until the first source answers; Load more shows the spinner.
+  - **Error blocks** take the empty state's two forms, with the `error` icon in `danger` (or `offline`), Retry first, then a way around it (Open in Google Scholar).
+  - Usage notes rewritten on `surface-raised`, `accent-text`, `danger`, `danger-subtle`, `caution-subtle`, `success`, `info`, `size-popover`, `size-toast` and `duration-toast`.
+
+  Refines D105, D124, D131, D136, D137.
+- ✅ D142 **Overlays (C16).** Nikos chose on 2026-12-07:
+  - **Tooltips are paper.** Nikos's pick over my ink tooltip: `surface-raised`, a hairline, `shadow-popover`, one line of `caption` words. Small and with nothing to click, so they don't read as menus.
+  - **Dialogs have no ×:** Cancel and Esc close them.
+  - **Keycaps show in tooltips and in menus.**
+  - **An action that can't be undone gets the one crimson-filled button, with its icon** (e.g. "Empty Trash" with the trash icon). Nikos added: **Cancel stays the plain quiet button,** no outline, as in the Buttons card. Cancel holds the focus when the dialog opens; like every button, it shows the focus ring to keyboard users only (D129).
+
+  🟡 (my call)
+  - **Dialog:** `size-dialog` (480), or `size-dialog-l` (640) for a comparison, a form or a list; title in `panel-title`; footer Cancel first, then the action (D129); a dialog that only informs has Close in Cancel's place. Long content scrolls between hairlines while the title and buttons stay. Focus starts on the safest choice, is trapped inside, and returns to the opener.
+  - **"Is this the same paper?"** shows the two records side by side (fixture data: Ferracioli-Oda 2013 from PubMed and OpenAlex) and marks only what really differs; fields that match once case, punctuation, initials and date precision are set aside get a ✓. Footer: Cancel · "Different: save it" · "Same paper: join".
+  - **Menu:** the Select menu's surface; items 32 high with a 16 icon; a keycap, a submenu chevron or a check at the end; Delete last, after a separator, in crimson. The keyboard's active item shows the focus ring inside it, because `surface-hover` alone is too faint to see. Context menus open on right-click or Shift F10.
+  - **Popover:** 280 wide, no ×; with controls it's a non-modal dialog and keeps focus inside; a card that only shows (the map's hover card) never takes focus.
+  - **Tooltip:** after 400 ms on hover, at once on keyboard focus; wraps at 280, two lines at most; below its control, above near the bottom edge. An icon button's tooltip repeats its `aria-label`, so it's hidden from screen readers.
+  - **Keycap:** the `keycap` style in a `border-control` outline with a 2 bottom edge; Windows names (Ctrl, Shift, Esc).
+  - The map options menu and the + menu are drawn as samples; the map menu's items and order are C20's (sitting 11).
+
+  Refines D107, D129, D131.
+- ✅ D143 **Export 2.** The Design System's own `tokens.json`, downloaded unchanged on 2026-12-07.
+  - **Tokens:** 132 in 10 families (48 colours, 10 spacing, 5 radii, 3 opacities, 2 border widths, 31 sizes, 5 shadows, 6 layers, 17 durations, 5 easings), the same 16 type styles and 6 fonts; the 60 icons are unchanged.
+  - **New since Export 1.1:** `size-badge` 20, `size-badge-l` 24, `size-status-dot` 10 (sitting 6) and `size-resize-hit` 8 (sitting 7). No value changed. Usage notes rewritten on 13 tokens.
+  - **Generator check:** the generator on `feat/Phase-1-3` (b772c06) writes `theme.gen.ts` with no errors; four lines are added, one per new size, and nothing else changes.
+  - **Design side:** the canvas's installed copy is refreshed (its `tokens.json` and `tokens.css`).
+
+  Refines D101, D109, D132.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 
