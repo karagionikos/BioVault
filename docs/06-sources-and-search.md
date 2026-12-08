@@ -32,7 +32,9 @@ flowchart LR
 - Fan-out in parallel; stream each source's results as they arrive; merge incrementally. First 25 per source, then "Load more", which asks each source for its next 25 (D146; paging arrives with the search screen in 1.3).
 - **Nothing moves under the pointer or the focus (D146).** The list keeps the order rows arrived in: the first source to answer fills it in its own ranking, and later sources' new papers join the end. A later source's copy of a listed paper (`identity::same` says Yes) merges into that row in place; a row on screen waits to grow until it's out of view or the pointer leaves it. Focus, the selection and an open preview stay put. This replaces D90's ranking (each source's rank interleaved, boosted when several sources agree), which re-sorted the list on every answer.
 - **Each source has a time limit** (D146; the design drew 10 s, the coding side sets it): past it, its chip turns to the warning, and a failed source can be retried alone. Under reduced motion new rows enter at once.
-- On save, the full record is fetched from every source that has it, so the paper's details and labels are as complete as possible; a "Refresh details" action repeats this on demand.
+- On save, the full record is fetched from every source that has it, so the paper's details and labels are as complete as possible; a "Refresh details" action repeats this on demand. The paper view names the sources still answering and drops each as it answers (D150), so the lookup reports each answer as it comes, as search does. The sources it asks can grow by one round: a lookup by DOI asks PubMed only once another source has returned the PMID, and a lookup by PMID asks Crossref and Unpaywall only once the DOI turns up (`Sources::details`). A refresh where some sources fail keeps what arrived and names the failed ones; Retry asks only those (D150).
+- **A structured abstract keeps its parts** (D150): each part with its label, as PubMed (`Label`), Europe PMC (`<h4>`) and Crossref (JATS section titles) give them, beside the whole text that search and trial numbers read ([03](03-data-model.md#paper)).
+- **Unpaywall's last answer is dated** (D150): the paper records when Unpaywall last answered for it, found or not, for "No free copy found · Unpaywall, checked <date>". Without a DOI or a contact email Unpaywall isn't asked, and the date stays as it was ([03](03-data-model.md#paper)).
 - Papers already in the vault are marked, not hidden, and offer Open instead of Save (D146).
 - **Recent searches** (D146): the last 8 queries, newest first, each with how many results it found and when. Kept on this device only, never in the op log or synced; remove one, or clear them all (Settings gets "Clear search history" in 1.8). Choosing one runs it again with the filters cleared.
 - **Offline** (D145): searching waits for the internet; a waiting search runs again by itself when the connection returns.
@@ -85,16 +87,16 @@ For a paper being processed:
 
 ## Add by identifier (F-03)
 
-Recognized inputs: bare DOI (`10.…`), `doi.org/…`, PMID (digits), `PMC…`, PubMed/Europe PMC/OpenAlex/publisher URLs containing a DOI. Lookup order: OpenAlex by DOI (free) → PubMed by PMID → Crossref by DOI → Europe PMC. No identifier → manual form, `details_verified = false`.
+Recognized inputs: bare DOI (`10.…`), `doi.org/…`, PMID (digits), `PMC…`, PubMed/Europe PMC/OpenAlex/publisher URLs containing a DOI. **Bare digits (D149):** in Paste DOI they are a PMID; in the search box they search, and count as a PMID only after "PMID" ("PMID 23691095", "PMID:23691095") or inside a PubMed or Europe PMC link. For 5 to 8 bare digits (a PMID's length; a year has 4) the search box offers "Add PMID … instead". Lookup order: OpenAlex by DOI (free) → PubMed by PMID → Crossref by DOI → Europe PMC. No identifier → manual form, `details_verified = false`.
 
 **Where identifiers are recognised (D147):** in the Paste DOI popover under Home's +, and in the search box in either scope, where a hint says "Looks like a DOI · Enter adds it to the Inbox" and Enter adds instead of searching. The outcomes:
-- **found:** the paper goes to the Inbox, and the Inbox page opens with it at the top, selected ("Saved to the Inbox · Undo");
+- **found:** the paper goes to the Inbox, and the Inbox page opens with it at the top, selected ("Saved to the Inbox · Undo"; Undo moves it to Trash, D149);
 - **already in your vault** (`same` says Yes): that paper opens where you are ("Already in your vault");
 - **likely the same** as a paper you have: the comparison dialog (D142);
 - **not found:** "No source has this DOI. Check it, or add the paper by hand.";
 - **offline:** adding waits; adding by hand still works.
 
-**Adding by hand (D147):** the paper view in an edit mode on the Inbox page. Its fields are Title (required), Authors, Journal, Year, DOI, URL and Abstract. A DOI no source found is filled in; a PMID or PMCID no source has is kept as the paper's identifier. On Save the paper is "Details unverified" (`details_verified = false`) with unknown labels, until a lookup confirms it.
+**Adding by hand (D147):** the paper view in an edit mode on the Inbox page. Its fields are Title (required), Authors, Journal, Year, DOI, URL and Abstract. A DOI no source found is filled in; a PMID or PMCID no source has is kept as the paper's identifier. On Save the paper is "Details unverified" (`details_verified = false`) with unknown labels, until a lookup confirms it. The URL goes to the paper's `url`, and typed authors ("Ferracioli-Oda E") are stored in the sources' order ("E Ferracioli-Oda"), so the first-author match reads the surname (D149). A lookup needs an identifier: a paper with a DOI or PMID is confirmed by "Look it up again"; one with neither, by adding one ("Add a DOI or PMID") or by joining it with a source's record when a search finds it (D149, D150). A lookup that finds the paper joins the records (D144).
 
 ## Privacy note (F23)
 Search queries and paper lookups are sent to NCBI, EBI, OpenAlex, Crossref and Unpaywall. They see what you search, never your vault, findings or takeaways. No other network traffic except LAN sync.

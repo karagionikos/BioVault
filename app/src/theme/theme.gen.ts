@@ -68,9 +68,9 @@ export const css = `:root {
   --type-badge-weight: 600;
   --type-badge-tracking: 0.44px;
   --type-greeting-family: var(--font-serif);
-  --type-greeting-size: 24px;
-  --type-greeting-line-height: 30px;
-  --type-greeting-weight: 500;
+  --type-greeting-size: 40px;
+  --type-greeting-line-height: 48px;
+  --type-greeting-weight: 400;
   --type-paper-title-row-family: var(--font-serif);
   --type-paper-title-row-size: 16px;
   --type-paper-title-row-line-height: 22px;
@@ -108,6 +108,7 @@ export const css = `:root {
   --size-list-pane: 400px;
   --size-list-pane-min: 320px;
   --size-map-min: 240px;
+  --size-page-max: 1248px;
   --size-resize-hit: 8px;
   --size-home-box: 720px;
   --size-search-docked-max: 600px;
@@ -160,7 +161,7 @@ export const css = `:root {
   --accent-subtle: #b85a1a1a;
   --accent-text: #a65016;
   --focus-ring: var(--accent);
-  --selection: #d8d2c499;
+  --selection: #d1cbbd;
   --scrim: #1d1b1840;
   --your-words-text: #3b3631;
   --your-words-rule: var(--border-subtle);

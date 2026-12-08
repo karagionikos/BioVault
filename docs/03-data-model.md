@@ -41,8 +41,10 @@ erDiagram
 |---|---|---|
 | id | uuid | |
 | doi, pmid, pmcid, openalex_id | text, nullable | Identity keys, normalized (lowercase DOI, no prefix) — see identity merge in [06](06-sources-and-search.md) |
-| title, abstract | text | |
-| authors | json | `[{name, orcid?}]` |
+| title, abstract | text | `abstract` is the whole text, as now: search, trial numbers and SPECTER2 read it |
+| *abstract parts* | json | **Planned for 1.3 (D150; the coding side's answer, 2026-12-08).** `[{label?, text}]`, the abstract's parts as the source gives them, so the paper view can draw each label as a heading: PubMed's `AbstractText` with its `Label` attribute, Europe PMC's `<h4>` headings, Crossref's JATS section titles (none in the fixtures yet). Empty for an unstructured abstract (OpenAlex has none) and a hand-typed one. Today the labels are lost: PubMed's parts are joined as "LABEL: text" lines (`sources/pubmed.rs`), and `strip_tags` turns Europe PMC's and Crossref's headings into spaces. Parts and `abstract` always come from the same record when records are combined (`identity::combine`), so they never disagree. Column not named yet |
+| authors | json | `[{name, orcid?}]`. `name` in the sources' "Given Family" order: names typed in the manual form as "Surname Initials" are stored that way too ("Ferracioli-Oda E" → "E Ferracioli-Oda"), since `identity::surname` reads the last word, and are shown as typed (D149) |
+| url | text, nullable | **Planned for 1.3 (D149),** in the migration with the label corrections: a hand-entered paper's link, from the manual form. Read opens it ("Open link") when there's neither a free copy nor a DOI (D150) |
 | journal, year, pub_date | text/int | |
 | pub_types | json | Raw publication types from sources |
 | mesh_terms | json | Raw MeSH headings incl. check tags: `[{name, major}]`, `major` when the heading or one of its qualifiers is a major topic (category suggestions use those, D90) |
@@ -56,14 +58,16 @@ erDiagram
 | *your label corrections* | per label, nullable | **Planned for 1.3 (D144).** Beside each of the four `label_*` enums above: your value (empty unless you set one) and when you set it. The `label_*` columns stay the sources' computed values, recomputed by Refresh details; the label shown is yours when there is one. "Back to the sources' value" empties it. Columns not named yet |
 | trial_ids | json | NCT numbers found in metadata |
 | best_oa_url | text, nullable | From Unpaywall |
+| *Unpaywall checked at* | timestamp, nullable | **Planned for 1.3 (D150; the coding side's answer, 2026-12-08),** for "No free copy found · Unpaywall, checked <date>". When Unpaywall last answered for this paper, whether or not it found a copy: written on save and Refresh details, left as it was when Unpaywall fails or isn't asked (no DOI, no contact email). A wall-clock time in Unix milliseconds, not an HLC: it dates a check, not an edit. An answer from `api_cache` keeps the time it was fetched. Synced like `best_oa_url`, so both devices show the same check. Proposed name `oa_checked_at`. Today nothing records it: the paper has `best_oa_url` only, and `api_cache` is device-local and keeps an expiry, not a fetch time |
 | details_verified | bool | false for manual entries (D28), which keep unknown labels until a lookup confirms them (D147). The column defaults to false, so saving a paper found by the sources sets it true |
 | status | enum | `inbox, processed` — **derived** (see below), stored for speed |
+| inbox_since | hlc | **Planned for 1.4 (D149).** Set at the first save and set again when the derived status goes back to `inbox`. The Inbox sorts by it, so a returning paper comes to the top; "Back in the Inbox" means it is later than `created_at` |
 | sources | json | Which sources returned it |
 | created_at / updated_at / deleted_at | hlc | |
 
 **Derived status:** `processed` ⇔ ≥1 live finding with a non-empty takeaway block **and** ≥1 live category membership. Recomputed on every relevant change on each device (deterministic → no sync conflict).
 
-**Entering the Inbox (answered for design sitting 8, 2026-12-08):** no field records when a paper entered or re-entered the Inbox, or why it came back. `created_at` (the save) is the only date, `status` is never written by an op, and nothing derives it yet (step 1.4). The Inbox page sorts newest first by when a paper entered and says "Back in the Inbox · <why>" (D148). Both wait for 1.4, the first step in which a paper can leave the Inbox. Until then `created_at` gives that order exactly.
+**Entering the Inbox (D149):** today no field records when a paper entered or re-entered the Inbox, or why it came back: `created_at` (the save) is the only date, `status` is never written by an op, and nothing derives it yet (step 1.4). Step 1.4 adds `inbox_since` (above). The reason isn't stored: a returning paper's row says what it lacks now, read from the paper itself ("Back in the Inbox · needs a category"). Until 1.4 nothing can leave the Inbox, so the Inbox sorts by `created_at`, which gives the same order.
 
 ### Finding
 | Field | Type | Notes |
@@ -143,7 +147,7 @@ Snapshotting features at decision time is what makes later training honest (no l
 | id, kind (`query, topic, author`), value, filters (json) |
 
 ### Settings
-- **Synced:** contact email, followed items (P3), feed filters, theme choice.
+- **Synced:** contact email, followed items (P3), feed filters, theme choice. Until step 1.8 the contact email is kept on the device with the keys, in the `local` table, by step 1.3's form (D151); it moves to the synced settings at 1.8.
 - **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)

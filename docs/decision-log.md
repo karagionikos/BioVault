@@ -711,6 +711,63 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D127, D135, D136, D138, D140.
 
+### After design sitting 8 (2026-12-08), sent with sitting 9
+- ✅ D149 **The design follows the core again: the Inbox's order, bare digits, Undo after a save, the URL.** The coding side committed D145–D148 and answered sitting 8's two questions: the core keeps only `created_at` (the first save) and records neither when a paper went back to the Inbox nor why; status is never written by an op, and deriving it from findings and categories is step 1.4. Its agent flagged five things. Nikos chose from a sheet on 2026-12-08:
+  - **One field in 1.4, `inbox_since`:** set at the first save and set again when a paper goes back. The Inbox sorts by it, so a returning paper comes to the top. In 1.3 nothing can go back, so the Inbox sorts by `created_at`, which is the same thing until then.
+  - **The reason isn't stored.** A returning paper's row says what it lacks now, read from the paper itself: "Back in the Inbox · needs a category", "· needs a takeaway", or "· needs a takeaway and a category". ("Back" is known from `inbox_since` being later than `created_at`.)
+  - **Bare digits in the search box search.** "PMID 23691095", or a PubMed or Europe PMC link, counts as a PMID and Enter adds it. For 5 to 8 bare digits (a PMID's length; a year has 4) a quiet line under the box offers "Add PMID … instead", a text button; Enter still searches. Paste DOI, which takes only identifiers, keeps bare digits as a PMID.
+  - **Undo after "Saved to the Inbox" moves the paper to Trash,** as any delete does; the core can't take a save back, and erasing it outright would change the sync rules. A second toast, "Moved to Trash · Undo", restores it.
+  - **The paper gets a URL:** the core adds `url` in the same migration as the label corrections (D144). The manual form's URL field goes there; Read opens it when there's no free copy and no DOI.
+
+  🟡 (the coding side's fix, and one point for sitting 9)
+  - **Typed author names** ("Ferracioli-Oda E", as the form asks) are stored in the sources' order ("E Ferracioli-Oda"), so the core's first-author match reads the surname. Nothing changes on screen: the form still asks for "Surname and initials", and rows still show "Ferracioli-Oda E".
+  - **A hand-entered paper with no identifier can't be confirmed by a lookup,** because lookups need one. D147's "Details unverified until a lookup confirms it" holds only with a DOI or PMID; without one, the paper is confirmed by joining it with a source's record (the comparison, when a search finds it) or by adding an identifier. Sitting 9 (S5) draws how.
+  - The Design System (PasteDoiPopover, NewPaperForm, PaperRow, the README) and the canvas (S3's states, the found paper, the Inbox's 128 papers and coming back) follow.
+
+  Refines D144, D147, D148.
+
+### Design sitting 9 (2026-12-08)
+- ✅ D150 **The paper view's contents in 1.3 (S5).** Nikos chose on 2026-12-08 from a sheet drawn on the Design System with real papers (the European Insomnia Guideline 2023 with 45 authors, the Cochrane dementia review with 15 trial numbers and a 5,946-character abstract, Ferracioli-Oda 2013 with all four identifiers, Wakefield 1998 with no free copy):
+  - **Authors:** up to 5 show in full. From 6: the first three, " … ", the last author, and the count as a link ("45 authors"), which opens every name in place, ending with "Show fewer". Names aren't links. Rows keep "the first three, et al." (D139).
+  - **Identifiers keep S1's mono line, and each one copies** (Nikos's follow-up, the same day): "doi:… · PMID … · PMC… · OpenAlex …", all four the paper has, in the `identifier` style, `text-secondary`; with all four it wraps, only between identifiers. Each identifier is a button: hover tints it with `surface-hover` (pressed `surface-pressed`), a click copies the bare value with the toast "Copied the DOI". No tooltip.
+  - **The abstract shows whole.** A structured abstract's labels are small headings (the `button` style, sans 600 14/20) above their parts, in sentence case.
+  - **Trial numbers:** up to three chips under the labels, then "and 12 more", which opens the rest in place. Each opens the trial on ClinicalTrials.gov.
+  - **Details arriving after a save:** one quiet caption line under the state line, with the small spinner, names the sources still answering ("Looking up details in Europe PMC, OpenAlex and Unpaywall…"); an empty section says what it waits for ("Looking for an abstract…"). Fields fill in where they belong and nothing above the reader moves; the line goes when the last source answers.
+  - **A paper entered by hand:** an info notice under the header says why it's unverified, with **Edit details** and the way out: **Add a DOI or PMID** when it has none (it opens Paste DOI's popover for this paper), **Look it up again** when it has one. This settles D149's open point.
+  - **More:** Refresh details · Copy DOI · Open in › (PubMed, Europe PMC, OpenAlex, the publisher's page: only the sites that have the paper) · Delete. A hand-entered paper: Edit details · Look it up again · Delete. Link to… joins with links (step 1.5).
+  - **No free copy:** Read says "Read at publisher", and a caption line under the identifiers says "No free copy found · Unpaywall, checked <date>". No tooltip on the button (Nikos).
+
+  🟡 (my call)
+  - **Order, top to bottom:** notices (under the header, loudest first, D137) · the state line · title · authors · journal and year (their own line) · identifiers · labels · trial numbers · Abstract. Findings, links, attachments and categories join at sitting 13 (steps 1.4–1.5), with the processed state and the rest of S5's worst case (6 findings, 12 links).
+  - **The header in 1.3:** Read, then More and Close. Process is designed and hidden until 1.4, when it comes first again. A search result has Save first (D140).
+  - **Read says where it goes:** "Read free copy" (Unpaywall found one), "Read at publisher" (a DOI), "Open link" (a hand-entered paper's `url`, D149), or no button. It appears once Unpaywall has answered, so its words never change under the pointer.
+  - **No contact email:** Unpaywall can't be asked, so the line under the identifiers says "Free copies need a contact email · Sources and keys", the link opening step 1.3's form (D151).
+  - **Refresh details:** the same quiet line ("Refreshing details from PubMed, Europe PMC, OpenAlex and Unpaywall…"). A source that fails leaves a warning notice under the header naming it ("Couldn't reach OpenAlex. The other details are up to date.") with Retry; what arrived is kept, and so are your corrected labels (D144). All failing: "Couldn't reach the sources. Nothing changed."
+  - **A hand-entered paper:** Edit details turns the paper view into the manual form (D147), filled in. A lookup that finds the paper joins the records (D144): the notice and the "Details unverified" tag go.
+  - **Delete from the paper view:** the paper goes to Trash, the paper view closes and focus moves to the next row; "Moved to Trash · Undo" brings it back, opened again.
+  - **A corrected label's tooltip:** "You changed this on <date>. The sources say <their value>."
+  - **Each identifier's hover box** is 4 wider than its text on each side, with `radius-s`; the line is pulled 4 to the left so its text lines up with the title. A Tab stop each (the " · " isn't); focus draws the ring around the same box. "doi:", "PMID " and "OpenAlex " are labels on screen only.
+  - **No new tokens:** the contents use existing styles (`metadata`, `identifier`, `caption`, `button`, `abstract`) and sizes (`size-badge-l` for the trial chips).
+  - The Design System has a new card, **PaperViewContent** (group "Shell parts"), and updated PaperViewFrame and Menu READMEs and a README section; the screens are on the canvas page "S5 · Paper view (1.3)" (L, S, the worst cases, every state).
+
+  Refines D108, D139, D140, D141, D144, D147, D149.
+- ✅ D151 **Step 1.3's temporary form for the email and API keys.** Nikos accepted the form's shape when the sitting began and chose on 2026-12-08 where its values live (10's open question for 1.3):
+  - **Stored on the device:** the contact email and the keys go in the device-local `local` table in 1.3 (10's proposal). At 1.8 the email moves to the synced settings; the keys stay on the device. A changed value opens the core's `Sources` again (its `Config` is fixed when it opens).
+
+  🟡 (my calls, accepted at the start)
+  - **A Dialog of FormRows** (C2, C16), "Before you search", opens at launch while the contact email or the OpenAlex key is missing; focus starts in the first empty field. Fields: Contact email (required; "Sent only to NCBI, Crossref and Unpaywall, which ask for it."), OpenAlex API key (required; "Free from openalex.org (Get a key). Without it, OpenAlex results are limited."), NCBI API key (optional; "Raises PubMed's limit from 3 to 10 requests a second."). Buttons: Later, Save.
+  - **Save needs a valid email** (FormRow's error pattern, D130). Without an OpenAlex key Save still works, with a caution line under the field; the dialog comes back at the next launch until the key is set.
+  - **Later** closes it for this run. Find papers still works: PubMed and Europe PMC answer, OpenAlex shares a small budget, and Read finds no free copies without an email.
+  - **Until Settings exist** (S11, sitting 16), the sidebar's gear opens the same form as "Sources and keys", filled in, keys masked (Cancel, Save). Saved: "Saved. Searches use your email and keys from now on."
+  - On the canvas page "S5 · Paper view (1.3)": at launch, the errors, no key, from the gear, the keyboard.
+
+  Refines D92.
+- 🟡 D152 **Export 3, and G1 ready for CP-1.**
+  - **Export 3** is the Design System's own `tokens.json`, downloaded unchanged (SHA-256 `68ad592d…7dafd`): 133 tokens, carrying sitting 8's changes (`selection` #d1cbbd, `size-page-max` 1248, the `greeting` style 40/48/400) and their usage notes. Sitting 9 added none; fonts and icons are unchanged. On a fresh clone of `feat/Phase-1-3` (1ca44a9) the generator writes `theme.gen.ts` with no errors and its tests pass (9 of 9): four lines change and `--size-page-max` is added.
+  - **G1:** with S5's 1.3 parts and the temporary form drawn, 1.3's design set is complete (`G1-checklist.md`). CP-1 confirms it with Nikos, together with brief r4; development restarts 1.3 after it.
+
+  Refines D101, D109, D143.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

@@ -26,6 +26,9 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Paste a DOI, PubMed ID, PMC ID or URL containing one → details are fetched and the paper goes to the Inbox.
 - No identifier → manual entry form; paper is marked **"details unverified"**.
 - On the desktop (D147): **Paste DOI** is a popover under Home's +, and the search box recognises identifiers in either scope (Enter adds instead of searching). A paper found goes to the Inbox, and the Inbox page opens with it selected ("Saved to the Inbox · Undo"). One already in your vault opens where you are ("Already in your vault"); a likely match opens the comparison; not found offers adding by hand; offline, adding waits. The manual form is the paper view in an edit mode beside a "New paper" draft row; leaving it with anything typed asks "Discard this paper?" ([06](06-sources-and-search.md#add-by-identifier-f-03), [07](07-map-and-interface.md#other-screens-p1-unless-noted)).
+- Bare digits in the search box search (D149): "PMID 23691095", or a PubMed or Europe PMC link, adds the paper; 5 to 8 bare digits offer "Add PMID … instead" under the box, and Enter still searches. Paste DOI keeps bare digits as a PMID.
+- Undo after "Saved to the Inbox" moves the paper to Trash, as any delete does; "Moved to Trash · Undo" restores it (D149).
+- A hand-entered paper stays "details unverified" until a source confirms it: with a DOI or PMID, a lookup ("Look it up again"); without one, adding one ("Add a DOI or PMID") or joining it with a source's record found by a search (D149, D150).
 - *Done when:* DOI, PMID, PMCID, `doi.org/…` and `pubmed.ncbi.nlm.nih.gov/…` URLs all resolve; duplicates of an existing vault paper open the existing one instead of creating a copy.
 
 **F-04 Save → Inbox → Process** *(D59)*
@@ -33,14 +36,18 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Processing = adding ≥1 finding with a non-empty takeaway + choosing ≥1 category → status `processed`.
 - Optional at save: "found via" note or link (e.g. the Reddit thread / podcast episode) as an attachment.
 - On the desktop the Inbox is a page of its own; selecting a paper opens the paper view on the right, where you process it (D135). When a paper becomes processed there, its row's dot fills and a toast offers "See it on the map" (D136).
-- The Inbox page lists papers newest first by when they entered the Inbox, so one that comes back goes to the top with "Back in the Inbox · <why>"; a processed row stays, "Processed just now", until the selection moves on, then folds away (D148). Entering and coming back wait for 1.4, when papers can first leave the Inbox ([03](03-data-model.md#paper)).
+- The Inbox page lists papers newest first by when they entered the Inbox, so one that comes back goes to the top saying what it lacks now ("Back in the Inbox · needs a category"); a processed row stays, "Processed just now", until the selection moves on, then folds away (D148, D149). Entering and coming back wait for 1.4, when papers can first leave the Inbox and `inbox_since` records when one entered ([03](03-data-model.md#paper)).
 - *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone, 0 included (D145).
 
 **F-05 Paper page** *(D24, D26, D108)*
 - Abstract, full details, evidence labels, identifiers, categories, findings, links, attachments.
 - Order: a processed paper shows its findings right after its labels and actions, above its categories and abstract. Previews and Inbox papers lead with the abstract; once processing starts, the finding editor appears above it (D108).
-- **Read** button: opens the best free copy (Unpaywall) if one exists, otherwise the publisher/DOI page, in the system browser.
-- Trial registration numbers mentioned in metadata are shown with a link out to ClinicalTrials.gov (D23).
+- **Read** button: opens the best free copy (Unpaywall) if one exists, otherwise the publisher/DOI page, in the system browser. Its words say which: "Read free copy", "Read at publisher", or "Open link" for a hand-entered paper's URL; with none of them there's no button (D150). With no free copy, a line says "No free copy found · Unpaywall, checked <date>".
+- Each identifier copies its bare value on click ("Copied the DOI"); More's **Open in ›** opens the paper on PubMed, Europe PMC, OpenAlex or the publisher's page, only those that have it (D150).
+- Authors: up to 5 in full; from 6, the first three, " … ", the last, and the count, which opens every name (D150).
+- A structured abstract keeps its labels, drawn as small headings (D150).
+- Trial registration numbers mentioned in metadata are shown with a link out to ClinicalTrials.gov (D23): three chips, then "and N more" (D150).
+- In 1.3 the paper view shows the paper's details, labels, trial numbers and abstract, with Read, More and Close; Process appears with step 1.4. Details arriving after a save or a refresh, a refresh that failed, a hand-entered paper and Delete are in [07](07-map-and-interface.md#other-screens-p1-unless-noted) (D150).
 - You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong). Your value is kept beside the sources' value: Refresh details keeps your correction, and "Back to the sources' value" clears it (D144).
 - *Done when:* every label shows a value or an explicit "unknown"/"n/a"; Read never opens a paywalled page when a free legal copy is known.
 
@@ -96,6 +103,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 
 **F-16 Settings & first run** *(D49, D65, D102)* — my call
 - First launch: research-only notice; enter contact email (used for NCBI/Crossref/Unpaywall etiquette) and API keys (OpenAlex required, NCBI optional). Keys stored in settings, never in code.
+- Until first run and Settings exist (step 1.8), step 1.3's form asks for the email and keys: a dialog, "Before you search", at launch while the email or the OpenAlex key is missing (Later, Save), and the sidebar's gear opens it as "Sources and keys". Its values are kept on the device (D151, [07](07-map-and-interface.md#other-screens-p1-unless-noted)).
 - The name for Home's greeting and the sidebar arrives here; until then Home shows general prompts only and the sidebar reads "Your vault" (D102). Whether it is one name or a separate vault name, synced or device-local, is designed with first run and Settings.
 
 ### Phase 2 — Android + sync (Milestone M2 "one vault, two devices")
