@@ -624,6 +624,93 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D101, D109, D132.
 
+### After the sitting (2026-12-07)
+- ✅ D144 **The design follows what the core keeps.** The coding side reported what the core stores (2026-12-07), and Nikos chose from a sheet:
+  - **Retraction details: the label only, in Phase 1.** The core keeps a paper's strongest retraction label, with no date, link or source. The banner says "A source BioVault checks lists this paper as retracted" (or "this preprint as withdrawn") and links to the publisher's page, from the DOI; without a DOI, the paper's PubMed or Europe PMC page; with neither, no link. There's no Notices section. Keeping each notice (kind, date, link, source) moves to Phase 3's retraction alerts (F-32), which re-query Crossref and PubMed anyway.
+  - **Labels you correct: the core keeps your value beside the sources'.** Per label: your value (empty unless you set one) and when you set it. The sources' value stays computed, and the label shows yours when there is one. This gives "Edited by you" and "Back to the sources' value", and Refresh details keeps your correction. It's a core change for 1.3, and it settles the docs/10 question on how corrected labels are stored.
+
+  🟡 (my call)
+  - **The hover** on a label you haven't edited gives one line per kind of label, the same on every paper, because the core doesn't record which source set a label: study type "from the publication types the sources list; the strongest design wins"; species "from the MeSH check tags (Humans, Animals) and cell-culture terms"; peer review "from whether the sources list it as a preprint"; retraction "from the notices PubMed, Europe PMC and Crossref report". On an edited label it says when you changed it and what the sources say.
+  - "Back to <source>'s value" becomes **"Back to the sources' value"**.
+  - **Duplicate detection** gives a verdict only, and "likely" always means the same thing: the same title once case and punctuation are set aside, the same first author, years at most one apart, and no identifier on both records. So the look-alike line's reason is always that one: "same title, first author and year, and no identifier to tell them apart". "Same title, different DOI" can't happen: the core treats that pair as two papers.
+  - **The comparison dialog** appears only for "likely". Its sample is now a paper entered by hand against PubMed's record for Ferracioli-Oda 2013. The earlier pair shared a DOI, so the core would have joined it without asking. An identifier only one record has shows "—".
+  - **The quieter notices** read "A source lists an expression of concern for this paper" / "a correction to this paper", with the same link to the publisher's page.
+  - Sitting 6's cards now draw their tooltips in paper, as D142 set.
+
+  Refines D137, D138, D141, D142.
+
+### Design sitting 8 (2026-12-07)
+- ✅ D145 **The shell (S1).** Nikos chose on 2026-12-07 from sheets drawn on the tokens:
+  - **The selected row keeps the tint and the 600 label, with a darker tint.** `selection` becomes solid **#d1cbbd** (it was `border-subtle` at 60%): 1.20:1 from a hovered row on the sidebar (was 1.03:1), 1.30:1 in lists (was 1.08:1). It changes the token, so selected list rows, the scope switch's chosen part and applied filter chips follow.
+  - **The focus ring stays `accent`.** Rows draw it 2 inside themselves, and on the new tint that is 2.88:1, under the 3:1 a focus indicator needs (WCAG 2.2, 1.4.11). Nikos kept it over a darker ring (`accent-pressed`, 3.78:1). Recorded as a known exception.
+  - **"Saved" on a selected row steps up to `text-primary`;** its check stays `success` (3.9:1 on the tint, enough for an icon), as captions already step up there.
+  - **Offline shows as a small notice card in the sidebar's foot:** "You're offline · Your vault works. Searching waits for the internet." Folded: the `offline` icon above Settings, its tooltip saying the same.
+  - **Placeholders:** "Search your vault" (Home in My vault, and the docked bar) · "Search PubMed, Europe PMC and OpenAlex" (Find papers).
+  - **The Home greeting is bigger and closer to the box** (Nikos, after the sitting, with Claude's home screen as the reference): the `greeting` style becomes 40/48 regular (it was 24/30 medium), `space-6` (24) above the box (it was 40). The box and the stats line stay where they were, so the Home ↔ Map move doesn't change. `space-10` loses its only use.
+
+  🟡 (my call)
+  - **Before step 1.7** (D111): Home's box on the plain dotted ground, no blur, nothing to click through to, and no Map row. D136's toast says "Processed" with no map link.
+  - **First launch** (an empty vault): general prompts only (no name before 1.8); the stats line reads "Your vault is empty. Find papers, or paste a DOI with +."; the Inbox count shows 0. After 1.7 the empty map is the dotted ground behind Home.
+  - **The Inbox count shows 0 too,** on the row and the rail (F-04: visible at all times).
+  - **The offline card** appears when the connection drops and leaves by itself when it's back, with no toast; `role="status"`, announced once. A search waiting on Find papers runs again by itself when the connection returns.
+  - **Home ↔ Map** (F8): one move in `duration-slow` (360) with `easing-enter`. The blurred snapshot cross-fades into the live map (blur 6 → 0, opacity 0.6 → 1; drawn once, never re-blurred per frame); the box glides and shrinks to the docked bar (720 × 116 → 600 × 40, `radius-xl` → `radius-l`); the heading and stats line fade in the first 40%; the map controls and the Legend fade in over the last half; focus stays in the field. The Home row plays it backwards; the map keeps its zoom and position. Reduced motion: a cross-fade in `duration-reduced` (120).
+  - **Focus order:** Home: the search field takes focus on arrival, then +, the scope switch (one stop, ← → choose), Send once there's text. Map: map options, Legend, the docked bar; the map itself becomes a stop with its keyboard model (sitting 10). The paper view: its title first (D140), then its header's actions, More, Close, then the sections.
+  - The selected-row fix and the offline card are in the Design System (Sidebar, the README); the L states, the storyboard and the focus order are on the canvas, page "S1 · Shell".
+
+  Refines D102, D111, D121, D128, D129, D140.
+- ✅ D146 **Find papers (S2).** Nikos chose on 2026-12-07:
+  - **The page's content is held to 1248 and centred:** a new size token, `size-page-max` (1248), the width where the filter bar fits one row. Only L gets margins; at M it's exactly the room there is; at S the column is 992.
+  - **A result opens in the paper view beside the list,** as on the Inbox page (D135); ↑ ↓ move the selection and the preview follows.
+  - **Before a query, your recent searches as a list** at the top of the column, with the tip as one line under it. Before your first search, the centred tip alone.
+
+  🟡 (my call)
+  - **Recent searches:** the last 8, newest first, kept on this device only (not synced). Each row shows how many results it found and when; × removes one (on hover and focus); Clear removes all; Settings gets "Clear search history". Choosing one fills the box and runs it with the filters cleared.
+  - **The page opens with focus in its search box;** `/` from anywhere does the same.
+  - **Streaming, specified** (the brief's rule: nothing moves under the pointer or the focus):
+    - the list keeps the order rows arrived in: the first source to answer fills it in its own ranking, later sources' new papers join the end;
+    - a later copy of a listed paper (the core's "same") merges into that row in place; a row on screen waits to grow until it's out of view or the pointer leaves it;
+    - the source chips count up; a status line says what's still searching, announced when the search starts and ends;
+    - focus, the selection and an open preview stay put; filters apply to everything loaded;
+    - Load more asks each source for its next 25; a failed source can be retried alone;
+    - each source gets a time limit before its chip turns to the warning (10 s drawn; the coding side sets it); new rows enter with `duration-base` and `duration-stagger`, at once under reduced motion.
+  - **States:** pending (skeleton rows, every chip spinning); partial ("25 so far · still searching Europe PMC and OpenAlex"); one source failed (its chip warns; a warning notice names it, Retry asks it alone); all failed (the error block, Retry, Google Scholar); offline (the offline block; the search waits); no results (with Google Scholar); filtered to zero ("No results match your filters", Clear filters).
+  - **Rows:** a paper you have shows its dot, the in-vault tag and **Open instead of Save**; a "likely" match shows the look-alike line with Compare, and Save on it opens the comparison (D142, D144); Saving keeps the row still; Saved shows "Saved" with the check.
+  - **The paper view on a page** sits beside the list (no shadow, nothing covered) at a third of the canvas, like over the map. Under 400 wide, the filter bar's source switch becomes a Select ("All sources · 67") with the same choices and counts.
+  - The cards: PageLayout and RecentSearches (new), FindPapersFilterBar, EmptyState and PaperRow (updated). The screens: canvas page "S2 · Find papers".
+
+  Refines D99, D122, D135, D138, D141, D142, D144.
+- ✅ D147 **Adding by identifier and by hand (S3).** Nikos chose on 2026-12-07:
+  - **Paste DOI is a popover under Home's + button.**
+  - **A paper found by its identifier opens on the Inbox page,** at the top, selected and open, with the toast "Saved to the Inbox · Undo".
+  - **The manual form is the paper view in an edit mode,** on the Inbox page, beside a "New paper" draft row that is selected, so the paper view still shows the selected row. Save turns the draft into the paper; Cancel removes it.
+
+  🟡 (my call)
+  - **The popover:** 360 wide (a DOI doesn't fit 280), with one IdentifierField ("DOI, PMID or PMCID") and Add to Inbox, disabled until something is recognised. It recognises a DOI, a doi.org link, a PMID, a PMCID, and PubMed, Europe PMC, OpenAlex or publisher links with a DOI in them. Enter adds; Esc closes and returns focus to +.
+  - **The search box** recognises the same in either scope; a hint under it says "Looks like a DOI · Enter adds it to the Inbox", and Enter adds instead of searching.
+  - **States:** not an identifier (the field's error: "That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box."); resolving ("Adding…", and where it's looking); **already in your vault** (that paper opens where you are, with the toast "Already in your vault"); **likely the same** as one you have (the comparison); **not found** ("No source has this DOI. Check it, or add the paper by hand.", with Add by hand and Try again); **offline** (Add waits; Add by hand still works).
+  - **The form's fields are final:** Title (required), Authors ("Surname and initials, separated by commas"), Journal, Year, DOI, URL, Abstract. A DOI that wasn't found is filled in; a PMID or PMCID no source has is kept as the paper's identifier, shown above the fields.
+  - **Validation on Save:** an error under each field, a danger notice above the form saying how many need a look, focus to the first. Title can't be empty; Year is four digits; a DOI starts "10." and has a "/"; a URL starts http(s). Errors clear as you type.
+  - **Leaving the form** (Cancel, Esc, ×, or leaving the page) with anything typed asks "Discard this paper?", with Cancel and the crimson Discard (D142).
+  - **Saved:** the paper is "Details unverified" (D138) with unknown labels until a lookup confirms it; the toast offers Undo.
+  - The cards: PasteDoiPopover and NewPaperForm (new), PaperRow (the draft row). The screens: canvas page "S3 · Add by identifier".
+
+  Refines D102, D138, D142, D144.
+- ✅ D148 **The Inbox page (S4).** Nikos chose on 2026-12-07:
+  - **Two empty states.** Before your first save: "Nothing waiting yet · Papers you save from Find papers, or add by their DOI, wait here until you process them." All processed: "Inbox zero · Every paper you've saved is processed. New saves will wait here." Both offer Find papers.
+  - **The paper view drags as on the map, with the list keeping 320** where the map kept 240 (D127's rule). At S that stops it at 672; at M and L its own 760 comes first.
+
+  🟡 (my call)
+  - **The column** follows Find papers: at most `size-page-max`, centred.
+  - **Order:** newest first by when a paper entered the Inbox, so a paper that comes back goes to the top. Sort also offers Oldest first and Year.
+  - **Leaving once processed:** the row's dot fills (D136) and the count drops at once; the row stays, "Processed just now", with More only, while it's selected, so the paper view never shows a paper the list has lost. When the selection moves on or you leave the page, it folds (height and opacity to 0 in `duration-base-exit`, `easing-exit`) and the rows below slide up; at once under reduced motion.
+  - **Coming back:** a paper that loses its takeaway or its last category returns to the top, faint, with "Back in the Inbox · <why>" in `text-secondary`. The notice where you removed it says the same (S6, sitting 13).
+  - **128 papers:** the list draws only what's on screen; ↑ ↓, Home, End, Page Up and Page Down move the selection.
+  - **+ Lead** (D140) is drawn in the header and hidden until leads exist (step 1.5).
+  - **The count** stays in the sidebar on every page, 0 included (F-04).
+  - The screens: canvas page "S4 · Inbox".
+
+  Refines D127, D135, D136, D138, D140.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

@@ -10,7 +10,9 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - One search box queries PubMed, Europe PMC and OpenAlex in parallel.
 - Results are merged so each paper appears once; source chips narrow to one source.
 - Each result shows title, authors (first 3 + "et al."), journal, year, and evidence labels.
-- Results already in your vault are marked ("in vault · processed" / "in vault · inbox").
+- Results already in your vault are marked ("in vault · processed" / "in vault · inbox") and offer **Open** instead of Save (D146).
+- Results stream in without moving: rows keep their order of arrival, a later source's copy merges into its row in place, and focus, the selection and an open preview stay put. Load more asks each source for its next 25 (D146, [06](06-sources-and-search.md#search-flow-f-01)).
+- The page's states (D146): before a query (your recent searches, or a tip before your first), pending, partial ("25 so far · still searching …"), one source failed, all failed (Retry, Google Scholar), offline (the search waits and runs by itself when the connection returns), no results, filtered to zero (Clear filters). A result opens in the paper view beside the list; ↑ ↓ move the selection and the preview follows.
 - Each source chip shows its own progress: a spinner while the source searches, its count when it answers, a warning mark if it fails. A source that fails gets a notice naming it and saying which results are shown: "Europe PMC didn't respond. Results from PubMed and OpenAlex are below. Retry" (D141, [06](06-sources-and-search.md#search-flow-f-01)).
 - Saving a result that may be a paper already seen ("May be the same as …") asks first, in a dialog showing the two records side by side: Cancel saves nothing, "Different: save it" saves it as its own paper, "Same paper: join" joins the records (D142, [06](06-sources-and-search.md#identity-merge-d71)).
 - On the desktop the results fill a **Find papers** page of their own, from Home's search box or the sidebar's Find papers row; the map isn't shown there (D122).
@@ -23,6 +25,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 **F-03 Add by identifier / manual entry** *(D28)*
 - Paste a DOI, PubMed ID, PMC ID or URL containing one → details are fetched and the paper goes to the Inbox.
 - No identifier → manual entry form; paper is marked **"details unverified"**.
+- On the desktop (D147): **Paste DOI** is a popover under Home's +, and the search box recognises identifiers in either scope (Enter adds instead of searching). A paper found goes to the Inbox, and the Inbox page opens with it selected ("Saved to the Inbox · Undo"). One already in your vault opens where you are ("Already in your vault"); a likely match opens the comparison; not found offers adding by hand; offline, adding waits. The manual form is the paper view in an edit mode beside a "New paper" draft row; leaving it with anything typed asks "Discard this paper?" ([06](06-sources-and-search.md#add-by-identifier-f-03), [07](07-map-and-interface.md#other-screens-p1-unless-noted)).
 - *Done when:* DOI, PMID, PMCID, `doi.org/…` and `pubmed.ncbi.nlm.nih.gov/…` URLs all resolve; duplicates of an existing vault paper open the existing one instead of creating a copy.
 
 **F-04 Save → Inbox → Process** *(D59)*
@@ -30,14 +33,15 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Processing = adding ≥1 finding with a non-empty takeaway + choosing ≥1 category → status `processed`.
 - Optional at save: "found via" note or link (e.g. the Reddit thread / podcast episode) as an attachment.
 - On the desktop the Inbox is a page of its own; selecting a paper opens the paper view on the right, where you process it (D135). When a paper becomes processed there, its row's dot fills and a toast offers "See it on the map" (D136).
-- *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone.
+- The Inbox page lists papers newest first by when they entered the Inbox, so one that comes back goes to the top with "Back in the Inbox · <why>"; a processed row stays, "Processed just now", until the selection moves on, then folds away (D148). Entering and coming back wait for 1.4, when papers can first leave the Inbox ([03](03-data-model.md#paper)).
+- *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone, 0 included (D145).
 
 **F-05 Paper page** *(D24, D26, D108)*
 - Abstract, full details, evidence labels, identifiers, categories, findings, links, attachments.
 - Order: a processed paper shows its findings right after its labels and actions, above its categories and abstract. Previews and Inbox papers lead with the abstract; once processing starts, the finding editor appears above it (D108).
 - **Read** button: opens the best free copy (Unpaywall) if one exists, otherwise the publisher/DOI page, in the system browser.
 - Trial registration numbers mentioned in metadata are shown with a link out to ClinicalTrials.gov (D23).
-- You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong).
+- You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong). Your value is kept beside the sources' value: Refresh details keeps your correction, and "Back to the sources' value" clears it (D144).
 - *Done when:* every label shows a value or an explicit "unknown"/"n/a"; Read never opens a paywalled page when a free legal copy is known.
 
 **F-06 Findings & takeaways** *(D21, D41, D67, D96)*

@@ -29,12 +29,16 @@ flowchart LR
   V --> R[Stream results to UI]
 ```
 
-- Fan-out in parallel; stream each source's results as they arrive; merge incrementally. First 25 per source, then "Load more" (my call; paging arrives with the search screen in 1.3).
+- Fan-out in parallel; stream each source's results as they arrive; merge incrementally. First 25 per source, then "Load more", which asks each source for its next 25 (D146; paging arrives with the search screen in 1.3).
+- **Nothing moves under the pointer or the focus (D146).** The list keeps the order rows arrived in: the first source to answer fills it in its own ranking, and later sources' new papers join the end. A later source's copy of a listed paper (`identity::same` says Yes) merges into that row in place; a row on screen waits to grow until it's out of view or the pointer leaves it. Focus, the selection and an open preview stay put. This replaces D90's ranking (each source's rank interleaved, boosted when several sources agree), which re-sorted the list on every answer.
+- **Each source has a time limit** (D146; the design drew 10 s, the coding side sets it): past it, its chip turns to the warning, and a failed source can be retried alone. Under reduced motion new rows enter at once.
 - On save, the full record is fetched from every source that has it, so the paper's details and labels are as complete as possible; a "Refresh details" action repeats this on demand.
-- Ranking (my call): interleave by each source's own rank, boosted when several sources agree (a paper's best position in the interleaved list, divided by the number of sources that returned it, D90); papers already in the vault are marked, not hidden.
+- Papers already in the vault are marked, not hidden, and offer Open instead of Save (D146).
+- **Recent searches** (D146): the last 8 queries, newest first, each with how many results it found and when. Kept on this device only, never in the op log or synced; remove one, or clear them all (Settings gets "Clear search history" in 1.8). Choosing one runs it again with the filters cleared.
+- **Offline** (D145): searching waits for the internet; a waiting search runs again by itself when the connection returns.
 - Source chips: All · PubMed · Europe PMC · OpenAlex. Each chip carries its source's state (D141): a spinner while it searches, its count when it answers, a warning mark when it fails or is out of reach. A polite live region says how many sources have answered ("2 of 3 sources answered"); there is no separate progress line. Until the first source answers, three to five still skeleton rows hold the list.
 - A source that fails gets a notice in place that names it and the sources whose results are shown, then the way out: "Europe PMC didn't respond. Results from PubMed and OpenAlex are below. Retry" (D141). OpenAlex's spent allowance (R-08) reads the same way. The notice stays while it's true, with no ×.
-- Filters: year range, study type, species, peer-reviewed only, hide retracted.
+- Filters: year range, study type, species, peer-reviewed only, hide retracted. They apply to everything loaded (D146).
 
 ## Identity merge (D71)
 
@@ -47,6 +51,8 @@ Every record is normalized to one identity before display:
 5. else **fuzzy match**: normalized title (lowercase, punctuation stripped) + year (±1) + first author surname, and no identifier of the same kind that differs (D90)
 
 Records sharing any of 1–4 are the same paper; their fields are combined (prefer PubMed for MeSH/pub types, OpenAlex for topics/references, Europe PMC for preprint status, Crossref for retraction status). Records whose identifiers of one kind differ are different papers, whatever their titles: a preprint and its published version, a reprint in another journal. A lookup that answers with such a record (OpenAlex answers a preprint's DOI with the published version) is set aside, not merged (D90). A fuzzy match (5) is merged only in results display, never automatically inside the vault — on save, a likely duplicate prompts "Is this the same as …?", in a dialog that shows the two records side by side and marks what really differs: Cancel saves nothing, "Different: save it" saves the result as its own paper, "Same paper: join" joins the records (D142). That holds inside one result too: the results list shows a look-alike as the same paper but keeps its identifiers and fields apart, and saving that result asks first; only a yes joins them (D90).
+
+`identity::same` gives a verdict only, never a reason or per-field results (D144). "Likely" always means the same title once case and punctuation are set aside, the same first author's surname, years at most one apart, and no identifier on both records, so the look-alike line's reason is always that one. The comparison dialog appears only for "likely": a shared identifier joins without asking.
 
 The same identity rules dedupe **add by identifier** (F-03) against the vault.
 
@@ -65,6 +71,8 @@ Derived in the core's `labels` module; anything uncertain shows **unknown**, nev
 
 Feed defaults (P3) are stricter (peer-reviewed only) than search (everything, labeled) (D24).
 
+**What a paper keeps (D144):** the four labels as the sources give them, computed again on every Refresh details, and beside each your own value, if you set one, with when you set it. The label shown is yours when there is one; Refresh never touches it, and "Back to the sources' value" clears it. Of retractions, a paper keeps only `label_retraction`, the strongest notice, with no date, link or source. The banner links to the publisher's page from the DOI; without a DOI, the paper's PubMed page, else its Europe PMC page; with none of those, no link. Keeping each notice (kind, date, link, source) waits for the retraction alerts below. The core doesn't record which source set a label, so a label's hover explains each kind of label in one fixed line.
+
 **Retraction alerts (P3, F-32):** a background check, at most weekly per paper (my call), re-queries Crossref (DOI lookup) and PubMed for saved papers; a status change shows a banner on the paper and a note in the Inbox.
 
 ## Category suggestions (D31)
@@ -78,6 +86,15 @@ For a paper being processed:
 ## Add by identifier (F-03)
 
 Recognized inputs: bare DOI (`10.…`), `doi.org/…`, PMID (digits), `PMC…`, PubMed/Europe PMC/OpenAlex/publisher URLs containing a DOI. Lookup order: OpenAlex by DOI (free) → PubMed by PMID → Crossref by DOI → Europe PMC. No identifier → manual form, `details_verified = false`.
+
+**Where identifiers are recognised (D147):** in the Paste DOI popover under Home's +, and in the search box in either scope, where a hint says "Looks like a DOI · Enter adds it to the Inbox" and Enter adds instead of searching. The outcomes:
+- **found:** the paper goes to the Inbox, and the Inbox page opens with it at the top, selected ("Saved to the Inbox · Undo");
+- **already in your vault** (`same` says Yes): that paper opens where you are ("Already in your vault");
+- **likely the same** as a paper you have: the comparison dialog (D142);
+- **not found:** "No source has this DOI. Check it, or add the paper by hand.";
+- **offline:** adding waits; adding by hand still works.
+
+**Adding by hand (D147):** the paper view in an edit mode on the Inbox page. Its fields are Title (required), Authors, Journal, Year, DOI, URL and Abstract. A DOI no source found is filled in; a PMID or PMCID no source has is kept as the paper's identifier. On Save the paper is "Details unverified" (`details_verified = false`) with unknown labels, until a lookup confirms it.
 
 ## Privacy note (F23)
 Search queries and paper lookups are sent to NCBI, EBI, OpenAlex, Crossref and Unpaywall. They see what you search, never your vault, findings or takeaways. No other network traffic except LAN sync.

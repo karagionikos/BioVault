@@ -53,14 +53,17 @@ erDiagram
 | label_peer_review | enum | `peer_reviewed, preprint, unknown` |
 | label_retraction | enum | `none, retracted, correction, expression_of_concern, withdrawn_preprint, unknown` |
 | label_sample_size | int, nullable | Only via BYO model (P3); else shown "n/a" (F11) |
+| *your label corrections* | per label, nullable | **Planned for 1.3 (D144).** Beside each of the four `label_*` enums above: your value (empty unless you set one) and when you set it. The `label_*` columns stay the sources' computed values, recomputed by Refresh details; the label shown is yours when there is one. "Back to the sources' value" empties it. Columns not named yet |
 | trial_ids | json | NCT numbers found in metadata |
 | best_oa_url | text, nullable | From Unpaywall |
-| details_verified | bool | false for manual entries (D28) |
+| details_verified | bool | false for manual entries (D28), which keep unknown labels until a lookup confirms them (D147). The column defaults to false, so saving a paper found by the sources sets it true |
 | status | enum | `inbox, processed` — **derived** (see below), stored for speed |
 | sources | json | Which sources returned it |
 | created_at / updated_at / deleted_at | hlc | |
 
 **Derived status:** `processed` ⇔ ≥1 live finding with a non-empty takeaway block **and** ≥1 live category membership. Recomputed on every relevant change on each device (deterministic → no sync conflict).
+
+**Entering the Inbox (answered for design sitting 8, 2026-12-08):** no field records when a paper entered or re-entered the Inbox, or why it came back. `created_at` (the save) is the only date, `status` is never written by an op, and nothing derives it yet (step 1.4). The Inbox page sorts newest first by when a paper entered and says "Back in the Inbox · <why>" (D148). Both wait for 1.4, the first step in which a paper can leave the Inbox. Until then `created_at` gives that order exactly.
 
 ### Finding
 | Field | Type | Notes |
@@ -141,7 +144,7 @@ Snapshotting features at decision time is what makes later training honest (no l
 
 ### Settings
 - **Synced:** contact email, followed items (P3), feed filters, theme choice.
-- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140).
+- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)
 `devices` (paired peers: id, name, public key, last_seen) · `op_log` and `version_vector` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `trash_purge_queue`.
