@@ -848,6 +848,46 @@ A personal research vault for life-science and health research, running on deskt
   - **Search results keep their stagger** (MO-2, D124), after playing the versions.
   - **Home ↔ Map keeps its spec** (MO-4, D124).
 
+### After the coding side's answers (2026-12-09)
+- ✅ D164 **The coding side's answers to the audit's four questions, and Nikos's three decisions.** The coding side answered after committing Export 3.2 and D153–D163 (2dc0e7b); Nikos decided on 2026-12-09.
+  - **Trial numbers (D160):** the core kept NCT numbers only. Nikos accepted the coding side's proposal: keep every registry PubMed names for a paper (20), and also find ISRCTN, ACTRN, DRKS and ChiCTR numbers in abstracts; an EudraCT number counts in an abstract only after the word "EudraCT", since its bare form is ambiguous. The chips open:
+
+    | Registry | Address | Tooltip |
+    |---|---|---|
+    | NCT | `https://clinicaltrials.gov/study/<id>` | Open on ClinicalTrials.gov |
+    | ISRCTN | `https://www.isrctn.com/<id>` | Open on ISRCTN |
+    | EudraCT | `https://www.clinicaltrialsregister.eu/ctr-search/search?query=<id>` (a trial page needs a country code the number doesn't carry) | Search the EU Clinical Trials Register |
+    | DRKS | `https://drks.de/search/en/trial/<id>` | Open on DRKS |
+    | Any other | `https://trialsearch.who.int/Trial2.aspx?TrialID=<id>` | Open on the WHO trial registry platform |
+
+    The DRKS, EU register and WHO addresses loaded real trials; ClinicalTrials.gov and ISRCTN are to be checked in the app.
+  - **Not found or an error (D159):** not found means no source found the paper and none failed; if any source failed, it is "Couldn't reach …", since the failed one might have had it. Nikos chose to name the failed sources when only some failed: "Couldn't reach Europe PMC, and the other sources don't have this DOI. It may still be fine. · Retry". When all failed it stays "Couldn't reach the sources. Your DOI may be fine. · Retry".
+  - **Kinds of failure (D159):** a timeout, a server error and no connection aren't told apart yet; 1.3 keeps the kind (already planned for the offline card). A rejected key, a used-up budget and a rejected email aren't either, and the status code alone may not be enough (OpenAlex may answer a spent budget and its per-second limit alike): 1.3 first records one real answer of each from OpenAlex and Unpaywall, and until then each shows as "Couldn't reach <source>". A missing Unpaywall email is already told apart.
+  - **Counts (D160):** no core change. The search update holds the merged list, whose length is the "67"; each result lists the sources that found it, so "found by more than one source" is counted by the interface. Look-alikes fold into the paper they resemble and count with it, as the source chips already do.
+  - **A true undo of a fresh save (D161):** possible, as a delete followed at once by a permanent removal; with one device it leaves nothing behind, but once devices pair a device that already received the paper keeps it in Trash for 30 days, which changes the sync spec's purge rule (05). Nikos chose to keep D149's move-to-Trash for Phase 1 and decide the true undo with sync in Phase 2.
+
+  Refines D159, D160, D161.
+
+### Brief r4 (2026-12-09)
+- ✅ D165 **Brief r4, and the usability test on the 1.3 build.** Nikos decided on 2026-12-09, at the start of brief r4:
+  - **Brief r4** folds in D112–D165: the rest of sitting 2, sittings 3–9, the Post-Sitting 9 audit and the coding side's answers. Items that are done are updated in place: each keeps its Purpose and Done when, gains a status line, and says what was decided, pointing to its Design System card. r3 is archived. CP-1 reads r4 together with G1.
+  - **The usability test** (the audit's plan, its report §4) runs on the 1.3 build once step 1.3 is done, not on a clickable prototype at CP-1. Its findings feed CP-2 (sitting 15) and the plan for sittings 16–18. The restart doesn't wait for it.
+
+  🟡 (my call, kept as defaults on the plan sheet) Decisions run D112–D165 in r4 (the dev map's "D115–D163" had left out D112–D114 and D164); r4 keeps r3's shape (two parts in the project, one file on the owner's machine); the brief's prose is in British spelling, the interface's copy stays US (AS-8); the audit's entry brief stays a separate page; the order of sittings 10–18 is unchanged.
+
+  Settles the timing left open by D154–D163 (`docs/09`, `docs/10`).
+
+### CP-1 (2026-12-09)
+- ✅ D166 **CP-1: G1 is confirmed and development restarts step 1.3.** Nikos confirmed on 2026-12-09, from a review sheet with that day's re-checks:
+  - **The four groups of G1:** foundations, theme and icons (F2–F8, A1, Export 3.2); the shell, the window, feedback and overlays (S1, C7, C15, C16); Find papers and adding papers (S2, S3, C2, C3, C6); the Inbox page and the paper view (S4, S5's 1.3 parts, C4, C5, step 1.3's form). Every row of G1 is designed, on the canvas and in the Design System.
+  - **G1's checks,** re-run that day: the branch's `app/src/theme/tokens.json` is the Design System's own file (Export 3.2, 135 tokens); the window's 1280 × 640 minimum and the overlay rule are in; the generator ran on 2dc0e7b with no errors and its tests passing (9 of 9), and the branch hadn't moved since.
+  - **Brief r4** (D165) is the handoff for sittings 10–18.
+  - **D164 and D165** are on Nikos's local branch and go in with this entry in one commit, before 1.3 restarts, so the coding side reads one consistent log.
+
+  **What follows:** step 1.3 restarts on Export 3.2 (D92, D152). The coding side starts from the audit's entry brief, G1 and brief r4. Design moves on to sitting 10 (C17, C18; period B, ending at G2 with sitting 13). The usability test runs once 1.3 is built, before CP-2 (D165).
+
+  Refines D92, D152.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

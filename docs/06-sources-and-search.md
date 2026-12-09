@@ -10,10 +10,24 @@
 | **Crossref** | DOI metadata fallback; **retraction/correction status** (includes Retraction Watch data) | Free | Use the "polite pool" with a `mailto` |
 | **Unpaywall** | Best legal free copy for a DOI (`Read` button) | Free | `email` parameter |
 | Google Scholar | **Not an in-app source** — no official API, terms forbid automated access | — | "Open in Google Scholar" button only (D29) |
-| ClinicalTrials.gov | Link-out from trial numbers on papers (P1); searchable source parked (P4). Numbers from other registries open their own registry (ISRCTN, the EU register, DRKS), else WHO ICTRP (D160; the patterns are in [10](10-roadmap.md#carried-over-from-step-12)) | — | — |
+| ClinicalTrials.gov | Link-out from trial numbers on papers (P1); searchable source parked (P4). Numbers from other registries open their own registry (ISRCTN, the EU register, DRKS), else WHO ICTRP ([trial numbers](#trial-numbers-d160-d164), D160, D164) | — | — |
 | OpenFDA | Not searchable; save pages as user-added links (D23) | — | — |
 
 All clients live in the core's `sources` module: rate-limited per source, retried with backoff, and cached in `api_cache` (my call: search results 1 h, as one search stores about 1.2 MB and SQLite never shrinks its file; record lookups 30 days, Unpaywall 7 days; D90).
+
+### Trial numbers (D160, D164)
+
+Today the core keeps ClinicalTrials.gov numbers only: "NCT" and 8 digits in an abstract, and the ClinicalTrials.gov numbers in PubMed's `DataBankList`. From 1.3 it keeps every registry number PubMed's `DataBankList` names for a paper (20 registries, each number with its registry's name: ANZCTR, ChiCTR, CRiS, ClinicalTrials.gov, CTRI, DRKS, EudraCT, IRCT, ISRCTN, JapicCTI, JMACCT, JPRN, NTR, PACTR, ReBec, REPEC, RPCEC, SLCTR, TCTR, UMIN CTR), and finds in abstracts, beside NCT, the numbers with a prefix of their own: ISRCTN and 8 digits, ACTRN and 14, DRKS and 8, ChiCTR. An EudraCT number ("2004-000123-45") counts in an abstract only after the word "EudraCT", since its bare form is ambiguous. `trial_ids` stays a list of strings, and a chip reads its registry from the number's form:
+
+| Registry | The chip opens | Its tooltip |
+|---|---|---|
+| NCT | `https://clinicaltrials.gov/study/<id>` | Open on ClinicalTrials.gov |
+| ISRCTN | `https://www.isrctn.com/<id>` | Open on ISRCTN |
+| EudraCT | `https://www.clinicaltrialsregister.eu/ctr-search/search?query=<id>` (the register's trial pages need a country code the number doesn't carry) | Search the EU Clinical Trials Register |
+| DRKS | `https://drks.de/search/en/trial/<id>` | Open on DRKS |
+| Any other | `https://trialsearch.who.int/Trial2.aspx?TrialID=<id>` | Open on the WHO trial registry platform |
+
+The DRKS, EU register and WHO addresses loaded real trials on 2026-12-09; ClinicalTrials.gov's and ISRCTN's are checked in the app. The recorded fixtures hold NCT numbers only, so 1.3 records a paper with another registry's.
 
 ## Search flow (F-01)
 
@@ -41,7 +55,7 @@ flowchart LR
 - **Offline** (D145): searching waits for the internet; a waiting search runs again by itself when the connection returns.
 - Source chips: All · PubMed · Europe PMC · OpenAlex. Each chip carries its source's state (D141): a spinner while it searches, its count when it answers, a warning mark when it fails or is out of reach. A polite live region says how many sources have answered ("2 of 3 sources answered"); there is no separate progress line. When they have all answered it says the merged count, the one the All chip shows ("67 papers from 3 sources"), and the All chip's tooltip explains the overlap ("67 papers · 8 found by more than one source"); the source chips keep their own counts (D160). Every count uses English grouping ("1,284"). Until the first source answers, three to five still skeleton rows hold the list.
 - A source that fails gets a notice in place that names it and the sources whose results are shown, then the way out: "Couldn't reach Europe PMC. Results from PubMed and OpenAlex are below. Retry" (D141; "Couldn't reach <source>" and "Retry" everywhere, D159). The notice stays while it's true, with no ×.
-- **Failures are told apart** (D159): a source that didn't answer (no connection, a timeout, a server error) is "Couldn't reach <source>"; a source that needs you to act gets a notice naming the fix: "OpenAlex didn't accept your key · Sources and keys", and the same for OpenAlex's spent daily budget (R-08) and a rejected Unpaywall email. The core keeps each failure's kind for this; telling a spent budget and a rejected key or email apart needs those sources' real answers recorded first ([10](10-roadmap.md#carried-over-from-step-12)).
+- **Failures are told apart** (D159): a source that didn't answer (no connection, a timeout, a server error) is "Couldn't reach <source>"; a source that needs you to act gets a notice naming the fix: "OpenAlex didn't accept your key · Sources and keys", and the same for OpenAlex's spent daily budget (R-08) and a rejected Unpaywall email. The core keeps each failure's kind for this (D164): today a timeout, a server error and no connection aren't told apart, and 1.3 keeps the kind. A rejected key, a spent budget and a rejected email need more than the status code (OpenAlex may answer a spent budget and its per-second limit alike), so 1.3 first records one real answer of each from OpenAlex and Unpaywall; until then each shows as "Couldn't reach <source>". A missing Unpaywall email is told apart already.
 - Filters: year range, study type, species, peer-reviewed only, hide retracted. They apply to everything loaded (D146).
 
 ## Identity merge (D71)
@@ -96,7 +110,7 @@ Recognized inputs: bare DOI (`10.…`), `doi.org/…`, PMID (digits), `PMC…`, 
 - **already in your vault** (`same` says Yes): that paper opens where you are ("Already in your vault");
 - **likely the same** as a paper you have: the comparison dialog (D142);
 - **not found:** no source has it and none failed. The line names what was pasted ("No source has PMID 4123456."), **Add by hand** is the primary button, and editing the field and pressing Enter tries again (D159);
-- **couldn't look it up:** no source found it and at least one failed (a timeout, a server error), so the identifier may be fine: "Couldn't reach the sources. Your DOI may be fine." with Retry as the primary button and Add by hand beside it (D159);
+- **couldn't look it up:** no source found it and at least one failed (a timeout, a server error), so the identifier may be fine, since the failed one might have had it. All failed: "Couldn't reach the sources. Your DOI may be fine."; some failed and the rest found nothing: the failed ones are named, "Couldn't reach Europe PMC, and the other sources don't have this DOI. It may still be fine." (D164). Retry is the primary button, Add by hand beside it (D159);
 - **a save that fails:** the row says "Couldn't save · Retry" (D159);
 - **offline:** adding waits; adding by hand still works.
 
