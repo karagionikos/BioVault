@@ -13,9 +13,9 @@
       {
         "title": "BioVault",
         "width": 1280,
-        "height": 720,
+        "height": 640,
         "minWidth": 1280,
-        "minHeight": 720
+        "minHeight": 640
       }
     ],
     "security": {

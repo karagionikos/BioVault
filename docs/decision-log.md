@@ -768,6 +768,86 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D101, D109, D143.
 
+### After design sitting 9 (2026-12-08)
+- ✅ D153 **The paper view follows the core: labelled parts, Unpaywall's date, the details line, Read without a DOI.** The coding side committed D149–D152 and Export 3, and settled sitting 9's two questions with the proposals:
+  - **An abstract's labelled parts:** the core keeps a list of `{label?, text}` parts beside the full text: PubMed's `Label` attribute, Europe PMC's `<h4>` headings, Crossref's section titles. The full text stays as it is, so search, trial numbers and SPECTER2 don't change. When records are combined, the parts and the text always come from the same source's record. The Europe PMC fixtures already hold `<h4>` headings to test against.
+  - **When Unpaywall was last asked:** a synced paper field, `oa_checked_at` (Unix milliseconds; not the clock the sync uses for edits), written whenever Unpaywall answers on a save or refresh, whether or not it finds a copy; left as it was when Unpaywall fails or isn't asked; a cached answer is dated when it was fetched, so the line never claims a check that didn't happen.
+
+  It also flagged three things for CP-1 or sitting 10. Nikos chose from a sheet on 2026-12-08 (all recommended):
+  - **The details line names whoever is being asked now.** `Sources::details` answers once at the end, so 1.3 adds per-source updates; and lookups chain (a DOI found by PubMed brings in Crossref and Unpaywall; a PMID found by another source brings in PubMed). So a source joins the line when its lookup starts and leaves when it answers. It stays one caption line; screen readers hear it once when it appears and once when it goes.
+  - **No DOI, no line.** Unpaywall works only from a DOI, so a paper without one never gets a "checked" date; nothing shows under its identifiers.
+  - **No DOI but a PMCID: "Read free copy" opens PubMed Central** (my proposal). With a DOI, Unpaywall still decides. A small core change: Read's address from the PMCID.
+  - **Unpaywall failing on the first save** (the coding side's proposal): Read appears when the lookup ends, as "Read at publisher", and the warning notice names Unpaywall: "Couldn't reach Unpaywall, so free copies weren't checked. The other details are up to date.", with Retry. No "checked" line, since no check happened. A Retry that finds a free copy turns Read into "Read free copy": you asked, so the change is expected.
+
+  🟡 (my call)
+  - **Read appears once Unpaywall has answered, or when the lookup ends** if Unpaywall failed or couldn't be asked (no DOI, no email). D150's rule otherwise stands.
+  - The Design System (PaperViewContent, the README) and the canvas (four more states on "S5 · The paper view's other states"; the just-saved board's note) follow.
+
+  Refines D150.
+
+### Post-Sitting 9 audit (2026-12-08)
+- ✅ D154 **Text and focus on tints (A11Y-1, A11Y-2).** Nikos accepted both on 2026-12-08.
+  - **One rule for every tint:** on `selection` and on hover tints, `text-tertiary` steps up to `text-secondary` (4.93:1 on selection, 5.94 on sidebar + hover) and `accent-text` steps up to `text-primary` with an underline (10.6:1). This covers the chosen segment's count ("All 67"), Compare on a selected look-alike row, and the sidebar's counts on hover. PaperRow's caption lines already did this (D145).
+  - **The ring inside a selected row:** a control's focus ring inside a selected row gets a 2 px `surface-raised` gap between the ring and the control, so the ring sits on the raised colour (4.53:1) and stays the same orange.
+
+  Refines D145 (the 2.88:1 exception is retired).
+- ✅ D155 **The smallest window, and below it (US-2, A11Y-8).** Nikos accepted both on 2026-12-08.
+  - **Minimum window 1280 × 640** (was 1280 × 720), so the window fits a 1920 × 1080 screen at 150% with the taskbar. The S artboards (1280 × 680) stand.
+  - **Below the S canvas** (175–200% scaling, or app zoom): when the list would fall under 320, the paper view overlays the list, as it does the map, instead of squeezing it. Close returns the list. The sidebar still folds only when you fold it.
+
+  Refines D121 ("Nothing collapses by itself" still holds for the sidebar).
+- ✅ D156 **Paper lists are grids, and browsing them with the paper view open (A11Y-3, IX-1).** Nikos chose option A for A11Y-3 and accepted IX-1 on 2026-12-08.
+  - **Grid:** results, the Inbox and the Vault list are `role="grid"`, one row per paper. ↑ ↓ move between papers, → and Tab reach the row's actions (Save, More, Restore), ← and Shift Tab go back to the row, Enter opens the paper, Home and End go to the first and last paper. Replaces the listbox in PaperRow's keyboard rule.
+  - **With the paper view open,** ↑ ↓ swap its content at once (no slide, no fade), scroll it to the top, and keep focus in the list. Enter or F6 moves focus into the panel. Opening a paper from a click still moves focus to its title (PaperViewFrame).
+- ✅ D157 **The paper view's structure and fit (A11Y-4, A11Y-6, ST-1, ST-2, VIS-4, MO-6).** Nikos decided on 2026-12-08 (A11Y-4 option A; the rest as recommended).
+  - **Headings throughout:** the title is an `h2`; each SectionHeader's button sits inside an `h3`; each abstract label is an `h4`. Nothing changes visually.
+  - **Identifier hit area:** each identifier button is 24 tall (3 px padding top and bottom, the tint unchanged), and wrapped lines are 24 apart (D119).
+  - **A long DOI** that can't fit its line may break after "/", ".", "(" or ":"; every other identifier still never breaks.
+  - **Missing metadata:** a missing journal or year drops out with its separator; with neither, no line. With no authors: "No authors listed" in `caption`.
+  - **The abstract's measure:** its text is capped at 64ch (about 69 characters a line, measured); the rest of the panel keeps the full width.
+  - **A late failure notice** doesn't move what you're reading: the scroll position is anchored to the text in view, and the notice expands in `duration-base` only when you're at the top.
+
+  Refines D150, D153.
+- ✅ D158 **Evidence labels in sentence case (VIS-1).** Nikos chose option A on 2026-12-08 from a sheet of four styles on real rows. The `badge` style becomes sans 600, **12/16, sentence case, no extra tracking**. Outlines, tints, icons and the wording (D137) are unchanged. Measured: the worst row at 320 keeps 3 label lines and typical rows 1, as before. Section headers keep their capitals.
+
+  Refines D117 (the 11 px floor for badges goes: interface text is at least 12 px; only the map's category label and the folded sidebar's Inbox count stay at 11), D137.
+- ✅ D159 **Failure states and their words (JR-1, JR-2, CP-1, CP-2, CP-3).** Nikos accepted all five on 2026-12-08.
+  - **Drawn before the build:**
+    - a save that fails: the row says "Couldn't save · Retry";
+    - a lookup that errors (timeout, server error), apart from not found: "Couldn't reach the sources. Your DOI may be fine. · Retry";
+    - a source that needs you to act: a notice naming the fix ("OpenAlex didn't accept your key · Sources and keys"; the same for a used-up budget and a rejected Unpaywall email);
+    - Refresh details while offline: the offline notice;
+    - the vault itself: an S1 state with the ErrorBlock, "Your vault couldn't be opened", with the reason, Try again and Show the vault's folder; a write that fails is a toast with Retry.
+  - **Add by DOI or PMID:** Home's + menu item and the popover's title become "Add by DOI or PMID". Not found names what was pasted ("No source has PMID 4123456."), and **Add by hand** is the primary button; editing the field and pressing Enter tries again.
+  - **One wording per failure:** "Retry" everywhere; "Couldn't reach <source>" everywhere; one offline sentence, "Your vault works. Searching waits for the internet."
+  - **The year filter** has two messages: "Use a year from 1800 to 2027." and "From must come before To."
+
+  Refines D147.
+- ✅ D160 **Counts and metadata in lists (DD-1, DD-2, ST-3, ST-4).** Nikos decided on 2026-12-08 (DD-2, ST-3 and ST-4 option A; DD-1 as recommended).
+  - **The merged total:** screen readers hear the merged count ("67 papers from 3 sources"); the All chip's tooltip says "67 papers · 8 found by more than one source". The source chips keep their own counts.
+  - **Numbers:** every count uses English grouping ("1,284", "1,024 authors").
+  - **A row's metadata line** is clamped to 2 lines, the journal truncating first; the full line is in the tooltip and the paper view.
+  - **Trial numbers:** each number opens its own registry where a direct link exists (ClinicalTrials.gov, ISRCTN, the EU register, DRKS); the rest open WHO ICTRP. The chip's tooltip names where it goes. The coding side confirms which numbers the core keeps and the URL patterns.
+- ✅ D161 **Smaller items (A11Y-5, A11Y-9, JR-3, DS-1, IX-2, US-1, US-3).** Nikos decided on 2026-12-08.
+  - **Resizing without a drag** (A11Y-5, option C, modified from my double-click proposal): Settings gets a width preference for the paper view and the list pane (Narrow, Default, Wide) at step 1.8. The drag and the keyboard stay. The 8 px edge remains a known 2.5.8 exception, since Settings isn't on the same screen.
+  - **Tooltips are hoverable:** a tooltip stays while the pointer is on its control or on the tooltip, and goes on Esc, on click, or when the pointer leaves both.
+  - **The temporary form's Later** keeps what you typed as a draft on the device and fills it in next time; it becomes a setting only on Save (D151).
+  - **Two new tokens:** `danger-hover` and `danger-pressed`, 8% and 16% darker than `danger`, for the one crimson button.
+  - **Undo of a fresh save:** the coding side is asked for a true undo (the paper removed for good) of a save made seconds ago; D149's Trash route stays until then.
+  - **The canvas:** the ten sitting-8 boards that still show Process and the old paper view are redrawn on S5's paper view (D150), and the leaving-the-Inbox boards are marked "step 1.4"; one S2 board shows the end of the results ("Load 25 more", then "That's everything the sources found").
+- ✅ D162 **Motion changes (MO-1, MO-3, MO-5).** Nikos accepted on 2026-12-08 (MO-3 option A, after playing the versions).
+  - **`easing-exit`** becomes an ease-out curve, cubic-bezier(0.23, 1, 0.32, 1); exit durations are unchanged.
+  - **The sidebar folds with transform:** it slides over the page during the fold, and the page reflows once at the end.
+  - **Details:** once a tooltip has shown, the next opens at once (no delay, no fade); menus and popovers scale from their trigger; buttons scale to 0.97 while pressed; the spinner turns in 700 ms (`duration-spin`).
+
+  Refines D124.
+- ✅ D163 **Kept as decided (A11Y-7, VIS-2, VIS-3, MO-2, MO-4).** Nikos decided on 2026-12-08 to keep these:
+  - **No rules for Windows contrast themes** (A11Y-7): "I find no need for it."
+  - **The visual system stays as it is** (VIS-2): it was built from Nikos's design choices, and it doesn't change unless he says so (D112, D117).
+  - **More stays two lines** (VIS-3, D128).
+  - **Search results keep their stagger** (MO-2, D124), after playing the versions.
+  - **Home ↔ Map keeps its spec** (MO-4, D124).
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

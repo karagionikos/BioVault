@@ -63,10 +63,10 @@ export const css = `:root {
   --type-keycap-line-height: 16px;
   --type-keycap-weight: 600;
   --type-badge-family: var(--font-sans);
-  --type-badge-size: 11px;
-  --type-badge-line-height: 14px;
+  --type-badge-size: 12px;
+  --type-badge-line-height: 16px;
   --type-badge-weight: 600;
-  --type-badge-tracking: 0.44px;
+  --type-badge-tracking: 0px;
   --type-greeting-family: var(--font-serif);
   --type-greeting-size: 40px;
   --type-greeting-line-height: 48px;
@@ -137,9 +137,9 @@ export const css = `:root {
   --duration-hover-delay: 400ms;
   --duration-stagger: 30ms;
   --duration-toast: 5000ms;
-  --duration-spin: 1000ms;
+  --duration-spin: 700ms;
   --easing-enter: cubic-bezier(0.2, 0, 0, 1);
-  --easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --easing-exit: cubic-bezier(0.23, 1, 0.32, 1);
 }
 :root, [data-theme="light"] {
   --surface-app: #f4f1e9;
@@ -167,6 +167,8 @@ export const css = `:root {
   --your-words-rule: var(--border-subtle);
   --danger: #b8323f;
   --danger-subtle: #b8323f14;
+  --danger-hover: #a92e3a;
+  --danger-pressed: #9b2a35;
   --caution: #b8a81a;
   --caution-subtle: #b8a81a2e;
   --caution-text: #6e6410;
