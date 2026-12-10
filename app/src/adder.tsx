@@ -1,0 +1,163 @@
+// Adding by identifier (S3, D147, D149, D159, D164): looking an identifier up and saving the
+// paper, for the Add by DOI or PMID popover and the search box (adding.tsx).
+
+import { useEffect, useRef, useState } from "react";
+import {
+  commands,
+  events,
+  type Identifier,
+  type ManualPaper_Deserialize,
+  type Source,
+  type SourceError,
+  type SourceRecord,
+} from "./bindings.gen";
+import { CompareDialog } from "./dialogs/CompareDialog";
+import { allOffline } from "./lib/format";
+import { useShell, type Shell } from "./state";
+
+export const idNames: Record<Identifier["kind"], string> = {
+  Doi: "DOI",
+  Pmid: "PMID",
+  Pmcid: "PMCID",
+  OpenAlex: "OpenAlex ID",
+};
+
+export type AddState =
+  | { kind: "idle" }
+  | { kind: "adding"; pending: Source[] }
+  | { kind: "notFound"; id: Identifier }
+  | { kind: "failed"; id: Identifier; failed: SourceError[]; asked: Source[] }
+  | { kind: "waiting"; id: Identifier };
+
+/** What the manual form starts with when you add by hand after a lookup (D147). */
+export function manualFrom(id: Identifier | null): Partial<ManualPaper_Deserialize> {
+  if (!id) return {};
+  if (id.kind === "Doi") return { doi: id.value };
+  if (id.kind === "Pmid") return { pmid: id.value };
+  if (id.kind === "Pmcid") return { pmcid: id.value };
+  return {};
+}
+
+/** "Saved to the Inbox · Undo": Undo moves the paper to Trash, and that toast's Undo restores it (D149). */
+export function savedToast(shell: Shell, id: string, text = "Saved to the Inbox") {
+  shell.toast({
+    text,
+    icon: "check",
+    action: {
+      label: "Undo",
+      undo: true,
+      run: () =>
+        void commands.deletePaper(id).then(() =>
+          shell.toast({
+            text: "Moved to Trash",
+            action: {
+              label: "Undo",
+              undo: true,
+              run: () =>
+                void commands.restorePaper(id).then(() => shell.go("inbox", { paper: id })),
+            },
+          }),
+        ),
+    },
+  });
+}
+
+let lookups = 0;
+
+/**
+ * Looks an identifier up and saves the paper. A found paper opens on the Inbox page (D147); one
+ * you have opens there too ("Already in your vault"); a likely one asks first.
+ */
+export function useAdder(onSaved?: () => void) {
+  const shell = useShell();
+  const [state, setState] = useState<AddState>({ kind: "idle" });
+  const [compare, setCompare] = useState<{
+    id: string;
+    mine: SourceRecord;
+    record: SourceRecord;
+  } | null>(null);
+  const waiting = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      if (waiting.current) window.removeEventListener("online", waiting.current);
+    },
+    [],
+  );
+
+  const add = async (id: Identifier) => {
+    if (!navigator.onLine) {
+      // Offline, adding waits and runs when the connection is back (D147).
+      setState({ kind: "waiting", id });
+      waiting.current = () => void add(id);
+      window.addEventListener("online", waiting.current, { once: true });
+      return;
+    }
+    const lookup = ++lookups;
+    const asked = new Set<Source>();
+    setState({ kind: "adding", pending: [] });
+    const off = await events.lookupEvent.listen(({ payload }) => {
+      if (payload.lookup !== lookup) return;
+      payload.pending.forEach((s) => asked.add(s));
+      setState({ kind: "adding", pending: payload.pending });
+    });
+    try {
+      const added = await commands.addByIdentifier(id, lookup);
+      if (added.kind === "Saved") {
+        setState({ kind: "idle" });
+        onSaved?.();
+        shell.reportOffline(false);
+        savedToast(shell, added.id);
+        shell.go("inbox", { paper: added.id });
+      } else if (added.kind === "Existing") {
+        setState({ kind: "idle" });
+        onSaved?.();
+        shell.toast({ text: "Already in your vault" });
+        shell.go("inbox", { paper: added.id });
+      } else if (added.kind === "Likely") {
+        setState({ kind: "idle" });
+        const mine = await commands.paper(added.id);
+        setCompare({ id: added.id, mine: mine.record, record: added.record });
+      } else if (added.kind === "NotFound") {
+        setState({ kind: "notFound", id });
+      } else if (allOffline(added.failed)) {
+        shell.reportOffline(true);
+        setState({ kind: "waiting", id });
+        waiting.current = () => void add(id);
+        window.addEventListener("online", waiting.current, { once: true });
+      } else {
+        setState({ kind: "failed", id, failed: added.failed, asked: [...asked] });
+      }
+    } catch {
+      setState({ kind: "failed", id, failed: [], asked: [] });
+    } finally {
+      off();
+    }
+  };
+
+  const dialog = compare && (
+    <CompareDialog
+      left={compare.mine}
+      right={compare.record}
+      leftLabel="In your vault"
+      rightLabel="Found by its identifier"
+      onCancel={() => setCompare(null)}
+      onDifferent={() => {
+        setCompare(null);
+        void commands.saveResult(compare.record, false).then((saved) => {
+          onSaved?.();
+          savedToast(shell, saved);
+          shell.go("inbox", { paper: saved });
+        });
+      }}
+      onSame={() => {
+        setCompare(null);
+        void commands.joinResult(compare.id, compare.record).then(() => {
+          onSaved?.();
+          shell.toast({ text: "Joined with the paper in your vault", icon: "check" });
+          shell.go("inbox", { paper: compare.id });
+        });
+      }}
+    />
+  );
+  return { state, add, reset: () => setState({ kind: "idle" }), dialog };
+}

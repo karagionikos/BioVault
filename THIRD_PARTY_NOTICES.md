@@ -21,15 +21,18 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 
 | Component | Version | License | Used for | Attribution / notice |
 |---|---|---|---|---|
-| Tauri (`tauri`, `tauri-build`), incl. its placeholder app icons | 2.12.7 · 2.7.6 | Apache-2.0 OR MIT | App shell | Tauri Programme within The Commons Conservancy |
-| `@tauri-apps/api` | 2.12.5 | Apache-2.0 OR MIT | Interface ↔ Rust calls | Tauri Programme within The Commons Conservancy |
+| Tauri (`tauri`, `tauri-build`), incl. its placeholder app icons | 2.13.0 · 2.8.0 | Apache-2.0 OR MIT | App shell | Tauri Programme within The Commons Conservancy |
+| `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | Interface ↔ Rust calls | Tauri Programme within The Commons Conservancy |
 | React + react-dom | 19.3.1 | MIT | Interface | Meta Platforms, Inc. and affiliates |
 | `ort` + ONNX Runtime (prebuilt static library, downloaded at build time by `ort-sys`) | 2.0.0-rc.15 · 1.31.0 | ort: MIT OR Apache-2.0 · ONNX Runtime: MIT | Model inference (Spike 0 pick) | pyke.io (ort); Microsoft Corporation (ONNX Runtime). ONNX Runtime bundles further components (protobuf, abseil, re2, …) listed in its `ThirdPartyNotices.txt`: ship that file with the app |
 | `tokenizers` | 0.22.2 | Apache-2.0 | WordPiece tokenization | Hugging Face, Inc. |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | Op values in the op log; the sources' JSON answers; the sample-abstract fixture | Erick Tryzelaar, David Tolnay |
 | `rusqlite` + `libsqlite3-sys` (feature `bundled`) with **SQLite** compiled in | 0.43.0 · 0.40.0 · SQLite 3.54.1 | rusqlite, libsqlite3-sys: MIT · SQLite: public domain | The vault database | The rusqlite developers; SQLite needs no attribution (public domain) |
-| `uuid` (feature `v7`) | 1.29.3 | Apache-2.0 OR MIT | UUIDv7 identifiers | The uuid-rs developers |
+| `uuid` (features `v7`, `serde`) | 1.29.3 | Apache-2.0 OR MIT | UUIDv7 identifiers | The uuid-rs developers |
 | `ureq` with `rustls`, `ring`, `rustls-webpki`, `untrusted`, `webpki-roots`, `flate2`, … | 3.5.2 · rustls 0.23.46 · ring 0.17.14 · webpki-roots 1.0.12 | ureq, flate2: MIT OR Apache-2.0 · rustls: Apache-2.0 OR ISC OR MIT · **ring: Apache-2.0 AND ISC** · **rustls-webpki, untrusted: ISC** · **webpki-roots: CDLA-Permissive-2.0** | HTTPS to the paper sources (step 1.2) | Martin Algesten (ureq); the rustls developers (rustls, rustls-webpki, webpki-roots); Brian Smith (ring, untrusted). ISC requires shipping the copyright notices of ring, rustls-webpki and untrusted; ring's LICENSE also carries notices for the BoringSSL code it contains. webpki-roots holds Mozilla's root certificates under CDLA-Permissive-2.0: ship the agreement's text |
+| `tauri-plugin-opener` with `open` | 2.7.3 · 5.4.5 | plugin: Apache-2.0 OR MIT · open: MIT | Opening Read, Open in, Google Scholar and trial registry links in the system browser (step 1.3) | Tauri Programme within The Commons Conservancy; Sebastian Thiel (open) |
+| `tauri-specta`, `specta` and their macros, `specta-serde`, `specta-typescript` (release candidates, pinned exactly) | 2.0.0-rc.30 · 2.0.0-rc.29 · 0.0.16 · 0.0.16 | MIT | Typed commands and events between the core and the interface (step 1.3, docs/04) | Oscar Beaumont, Brendan Allan and the Specta contributors |
+| `serde` (feature `derive`) | 1.0.229 | MIT OR Apache-2.0 | Sending the core's types to the interface | Erick Tryzelaar, David Tolnay |
 | `roxmltree` | 0.21.1 | MIT OR Apache-2.0 | Reading PubMed's XML (step 1.2) | Yevhenii Reizner |
 | `mdns-sd` | 0.22.0 | Apache-2.0 OR MIT | LAN discovery (`_biovault._tcp.local`) | Han Xu |
 | `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |
@@ -291,12 +294,10 @@ Licenses as published on crates.io, npm and Hugging Face on 2026-11-24. Re-check
 
 | Component | Ecosystem | License | Role | Blueprint |
 |---|---|---|---|---|
-| `tauri-plugin-opener` · `@tauri-apps/plugin-opener` | Rust · npm | Apache-2.0 OR MIT | Open links in the system browser | [04](docs/04-architecture.md#platform-specifics) |
 | `tauri-plugin-barcode-scanner` · `@tauri-apps/plugin-barcode-scanner` | Rust · npm | Apache-2.0 OR MIT | QR pairing (phone scans) | [05](docs/05-sync-spec.md#discovery--pairing) |
 | d3-force 3 | npm | **ISC** | Map layout | [07](docs/07-map-and-interface.md#renderer-d72) |
 | perfect-freehand 1 | npm | MIT | Sketch strokes (P3) | [07](docs/07-map-and-interface.md#sketch-canvas-p3-d67-d75) |
 | PixiJS (`pixi.js`) 8 and the packages it bundles: `earcut` (ISC), `tiny-lru` (**BSD-3-Clause**), `eventemitter3`, `colord`, `@xmldom/xmldom`, `gifuct-js`, `js-binary-schema-parser`, `ismobilejs`, `parse-svg-path` (MIT). Used in Spike 0 (8.23.0), removed with the map test in step 1.1, back in 1.7 | npm | pixi.js: MIT · see each package. tiny-lru: ship its copyright notice and license text | Map drawing | [07](docs/07-map-and-interface.md#renderer-d72) |
-| `ts-rs` 12 **or** `specta` 2 (rc) | Rust | MIT | TypeScript types generated from Rust | [04](docs/04-architecture.md#core--interface-boundary) |
 
 Note: crates.io's newest `tauri` is a 3.0 alpha. BioVault targets **Tauri 2** (ADR-003): pin `2`.
 
@@ -304,7 +305,7 @@ Note: crates.io's newest `tauri` is a 3.0 alpha. BioVault targets **Tauri 2** (A
 
 | Tool | License |
 |---|---|
-| TypeScript 6 (`~6.0` until typescript-eslint supports 7, D82) · Vite 8 · Vitest 5 · Testing Library (`@testing-library/react` 16) · `@tauri-apps/cli` 2 | Apache-2.0 · MIT · MIT · MIT · Apache-2.0 OR MIT |
+| TypeScript 6 (`~6.0` until typescript-eslint supports 7, D82) · Vite 8 · Vitest 5 · Testing Library (`@testing-library/react` 16, `@testing-library/dom` 10) · jsdom 31 · `@tauri-apps/cli` 2 | Apache-2.0 · MIT · MIT · MIT · MIT · Apache-2.0 OR MIT |
 | `@vitejs/plugin-react` 6 · `@types/react` · `@types/react-dom` · `@types/node` | MIT (all) |
 | `proptest` 1 (sync simulator) | MIT OR Apache-2.0 |
 | ESLint 10 · `@eslint/js` · typescript-eslint 8 · `eslint-plugin-react-hooks` · `eslint-plugin-react-refresh` · `globals` · `eslint-config-prettier` · Prettier 3 (lint and format) | MIT (all) |

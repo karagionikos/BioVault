@@ -2,7 +2,7 @@
 name = "biovault"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95" # tauri-specta's specta crates need it (docs/04)
 publish = false
 
 [lib]
@@ -13,8 +13,8 @@ name = "biovault_lib"
 crate-type = ["cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.7.6", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 biovault-tauri = { path = "../../core/biovault-tauri" }
-tauri = { version = "2.12.7", features = [] }
+tauri = { version = "2.13", features = [] }

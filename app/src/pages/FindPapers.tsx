@@ -1,0 +1,801 @@
+// Find papers (S2, F-01, D122, D146, D160): a page of its own. Results stream in source by source
+// and nothing moves under the pointer or the focus: rows keep their order of arrival, a later
+// source's copy merges into its row in place, and a row under the pointer waits to grow until the
+// pointer leaves it. A result opens in the paper view beside the list.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { manualFrom } from "../adder";
+import { SearchBox } from "../adding";
+import {
+  commands,
+  events,
+  type Match,
+  type RecentSearch,
+  type Source,
+  type SourceRecord,
+  type SearchUpdate,
+  type StudyType,
+  type Species,
+} from "../bindings.gen";
+import { InVault, StatusDot } from "../components/badges";
+import { Empty, Notice } from "../components/feedback";
+import { Icon, Spinner } from "../components/Icon";
+import { PaperGrid, type Row } from "../components/PaperList";
+import { PaperView, type ViewTarget } from "../components/PaperView";
+import { MenuButton, Tip } from "../components/overlays";
+import { duration } from "../lib/dom";
+import { Switch } from "../components/forms";
+import { CompareDialog } from "../dialogs/CompareDialog";
+import {
+  allOffline,
+  count,
+  couldntReach,
+  day,
+  firstAuthorYear,
+  list,
+  needsYou,
+  scholarLink,
+  searchedSources,
+  sourceNames,
+  speciesWords,
+  studyTypeWords,
+} from "../lib/format";
+import {
+  applyFilters,
+  narrowed,
+  noFilters,
+  sourceCounts,
+  yearError,
+  type Filters,
+} from "../lib/results";
+import { useShell } from "../state";
+
+type Current = {
+  number: number;
+  query: string;
+  update: SearchUpdate | null;
+  marks: (Match | null)[];
+};
+type Saving = "saving" | "saved" | "failed";
+
+export function FindPapers({
+  active,
+  request,
+  focusKey,
+}: {
+  active: boolean;
+  /** A query from Home's box, run when it arrives. */
+  request: { query: string; n: number } | null;
+  focusKey: number;
+}) {
+  const shell = useShell();
+  const [query, setQuery] = useState("");
+  const [current, setCurrent] = useState<Current | null>(null);
+  const [shown, setShown] = useState<SourceRecord[]>([]);
+  const [filters, setFilters] = useState<Filters>(noFilters);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [view, setView] = useState<ViewTarget | null>(null);
+  const [focusTitle, setFocusTitle] = useState(0);
+  const [saving, setSaving] = useState<Record<number, Saving>>({});
+  const [ownMarks, setOwnMarks] = useState<Record<number, Match>>({});
+  const [compare, setCompare] = useState<{
+    index: number;
+    mine: SourceRecord;
+    vault?: string;
+  } | null>(null);
+  const [recent, setRecent] = useState<RecentSearch[]>([]);
+  const [waiting, setWaiting] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const number = useRef(0);
+  const hovered = useRef<number | null>(null);
+  const latest = useRef<SourceRecord[]>([]);
+  const seen = useRef(0);
+  const arrival = useRef<number[]>([]);
+
+  const loadRecent = useCallback(() => void commands.recentSearches().then(setRecent), []);
+  useEffect(loadRecent, [loadRecent]);
+  useEffect(() => {
+    if (active) input.current?.focus();
+  }, [active, focusKey]);
+
+  // Each update replaces the rows, except one under the pointer, which waits (D146).
+  // shortcut: D146 also holds a row while it's on screen; only the pointer holds it here. Add an
+  // IntersectionObserver if rows growing in view turn out to bother people (the usability test).
+  useEffect(() => {
+    const off = events.searchEvent.listen(({ payload }) => {
+      if (payload.search !== number.current) return;
+      const results = payload.update.results;
+      latest.current = results;
+      setShown((before) =>
+        results.map((r, i) => (i === hovered.current && before[i] ? before[i] : r)),
+      );
+      setCurrent((c) =>
+        c && c.number === payload.search
+          ? { ...c, update: payload.update, marks: payload.marks }
+          : c,
+      );
+      const done = !payload.update.pending.length;
+      if (done && allOffline(payload.update.failed) && payload.update.failed.length === 3)
+        shell.reportOffline(true);
+      else if (done && payload.update.results.length) shell.reportOffline(false);
+      if (done) loadRecent();
+    });
+    return () => void off.then((unlisten) => unlisten());
+  }, [shell, loadRecent]);
+
+  // A new search: the page starts over at once, and the effect below asks the core.
+  const [ask, setAsk] = useState<{ query: string; n: number } | null>(null);
+  const run = (q: string) => {
+    setQuery(q);
+    setFilters(noFilters);
+    setSelected(null);
+    setView(null);
+    setSaving({});
+    setOwnMarks({});
+    setShown([]);
+    // Number 0 until the core gives it one: an older search's events are ignored from now on.
+    setCurrent({ number: 0, query: q, update: null, marks: [] });
+    // Offline, a search waits and runs by itself when the connection returns (D145).
+    setWaiting(!navigator.onLine);
+    if (navigator.onLine) setAsk((a) => ({ query: q, n: (a?.n ?? 0) + 1 }));
+  };
+  useEffect(() => {
+    number.current = current?.number ?? 0;
+  });
+  useEffect(() => {
+    if (!ask) return;
+    latest.current = [];
+    seen.current = 0;
+    arrival.current = [];
+    let live = true;
+    void commands.search(ask.query).then((n) => {
+      if (!live) return;
+      number.current = n;
+      setCurrent((c) => c && { ...c, number: n });
+    });
+    return () => {
+      live = false;
+    };
+  }, [ask]);
+
+  // A query from Home's box, taken in as it arrives (React's pattern for state that follows a prop).
+  const [taken, setTaken] = useState(request);
+  if (request !== taken) {
+    setTaken(request);
+    if (request) run(request.query);
+  }
+  const waitingFor = waiting ? current?.query : null;
+  useEffect(() => {
+    if (!waitingFor) return;
+    const back = () => run(waitingFor);
+    window.addEventListener("online", back, { once: true });
+    return () => window.removeEventListener("online", back);
+  });
+
+  const update = current?.update ?? null;
+  const results = shown;
+  const marks = (i: number) => ownMarks[i] ?? current?.marks[i] ?? null;
+  const visible = useMemo(() => applyFilters(results, filters), [results, filters]);
+  const { bySource, overlap } = sourceCounts(results);
+  const pending = update?.pending ?? (current && !waiting ? searchedSources : []);
+  const failed = update?.failed ?? [];
+  const done = !!update && !update.pending.length;
+
+  const open = (index: number, how: "click" | "enter" | "keys") => {
+    const record = results[index];
+    if (!record) return;
+    const mark = marks(index);
+    setSelected(index);
+    setView(
+      mark && mark.same === "Yes" && !mark.deleted
+        ? { kind: "paper", id: mark.id }
+        : { kind: "preview", record, match: mark },
+    );
+    if (how !== "keys") setFocusTitle((n) => n + 1);
+  };
+
+  const finishSave = (index: number, saved: Promise<string>) =>
+    saved.then(
+      (id) => {
+        setSaving((s) => ({ ...s, [index]: "saved" }));
+        setOwnMarks((m) => ({
+          ...m,
+          [index]: { id, same: "Yes", status: "Inbox", deleted: false },
+        }));
+        window.setTimeout(
+          () => setSaving((s) => ({ ...s, [index]: undefined as unknown as Saving })),
+          duration("toast"),
+        );
+        if (selected === index) setView({ kind: "paper", id });
+      },
+      () => setSaving((s) => ({ ...s, [index]: "failed" })),
+    );
+
+  // Saving: a look-alike in the result, or a likely match in your vault, asks first (D142).
+  const save = async (index: number) => {
+    const record = results[index];
+    if (record.likely.length) return setCompare({ index, mine: record.likely[0] });
+    const found = await commands.check(record).catch(() => null);
+    if (found && found.same === "Likely") {
+      const mine = await commands.paper(found.id);
+      return setCompare({ index, mine: mine.record, vault: found.id });
+    }
+    setSaving((s) => ({ ...s, [index]: "saving" }));
+    void finishSave(index, commands.saveResult(record, false));
+  };
+
+  const saveButton = (index: number) => {
+    const state = saving[index];
+    if (state === "saved")
+      return (
+        <span className="saved">
+          <Icon name="check" />
+          Saved
+        </span>
+      );
+    if (state === "failed")
+      return (
+        <span className="save-failed">
+          Couldn't save ·{" "}
+          <button type="button" className="text-button" onClick={() => void save(index)}>
+            Retry
+          </button>
+        </span>
+      );
+    return (
+      <button
+        type="button"
+        className="button secondary small"
+        disabled={state === "saving"}
+        onClick={() => void save(index)}
+      >
+        {state === "saving" ? <Spinner /> : <Icon name="add" />}
+        Save
+      </button>
+    );
+  };
+
+  const rows: Row[] = visible.map(({ record, index }) => {
+    const mark = marks(index);
+    const have = mark && mark.same === "Yes" && !mark.deleted;
+    // Its place in the batch it arrived with, fixed once seen: the row enters once (D146).
+    const enter = (arrival.current[index] ??= Math.max(0, index - seen.current));
+    return {
+      key: `r${index}`,
+      title: record.title,
+      authors: record.authors.map((a) => a.name),
+      journal: record.journal,
+      year: record.year,
+      labels: record.labels,
+      mark: have ? <StatusDot status={mark.status} /> : null,
+      always: true,
+      before: have ? <InVault status={mark.status} /> : undefined,
+      lines: (
+        <>
+          {record.likely.length > 0 && (
+            <span className="look-alike">
+              <Icon name="copy" />
+              May be the same as <strong>{firstAuthorYear(record.likely[0])}</strong>: same title,
+              first author and year, and no identifier to tell them apart ·{" "}
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setCompare({ index, mine: record.likely[0] })}
+              >
+                Compare
+              </button>
+            </span>
+          )}
+          <span className="sources-line">
+            {[...new Set(record.sources)].map((s) => sourceNames[s]).join(" · ")}
+          </span>
+        </>
+      ),
+      enter,
+      // "Saved" with its check for 5 s first (C5), then the row offers Open.
+      actions:
+        have && saving[index] !== "saved" ? (
+          <button
+            type="button"
+            className="button secondary small"
+            onClick={() => open(index, "click")}
+          >
+            Open
+          </button>
+        ) : (
+          saveButton(index)
+        ),
+    };
+  });
+  useEffect(() => {
+    seen.current = results.length;
+  });
+
+  const retry = (source: Source) => current && void commands.searchRetry(current.number, source);
+  const more = () => current && void commands.searchMore(current.number);
+  const scholar = () => current && void commands.openLink(scholarLink(current.query));
+  const needs = failed.map((f) => ({ f, fix: needsYou(f) })).filter((x) => x.fix);
+  const unreachable = failed.filter((f) => !needsYou(f));
+  const everyoneFailed = done && failed.length === 3 && !results.length;
+  const others = (source: Source) =>
+    list(
+      searchedSources
+        .filter((s) => s !== source && !failed.some((f) => f.source === s))
+        .map((s) => sourceNames[s]),
+    );
+  const moreToLoad = update?.pages.some(
+    (p) => p.more && !failed.some((f) => f.source === p.source),
+  );
+  const yearProblem = yearError(filters.from, filters.to);
+  const answered = 3 - pending.length;
+
+  return (
+    <main
+      className="page-main"
+      hidden={!active}
+      data-region="main"
+      onKeyDown={(e) => {
+        // Esc closes the paper view once nothing above it is open (D140).
+        if (e.key === "Escape" && !e.defaultPrevented && view) {
+          e.preventDefault();
+          setView(null);
+          document.querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")?.focus();
+        }
+      }}
+    >
+      <div className="page-column">
+        <header className="page-header">
+          <h1 className="page-title">Find papers</h1>
+          {done && results.length > 0 && <span className="count">{count(results.length)}</span>}
+          <div className="page-actions">
+            <button type="button" className="button quiet" disabled={!current} onClick={scholar}>
+              <Icon name="open-external" />
+              Open in Google Scholar
+            </button>
+          </div>
+        </header>
+        <SearchBox
+          inputRef={input}
+          value={query}
+          onChange={setQuery}
+          onSearch={run}
+          placeholder="Search PubMed, Europe PMC and OpenAlex"
+          onByHand={(id) => shell.go("inbox", { manual: manualFrom(id) })}
+        />
+        {current && !waiting && (
+          <FilterBar
+            filters={filters}
+            setFilters={setFilters}
+            bySource={bySource}
+            total={results.length}
+            overlap={overlap}
+            pending={pending}
+            failed={failed.map((f) => f.source)}
+            yearProblem={yearProblem}
+          />
+        )}
+        <p className="sr-only" role="status" aria-live="polite">
+          {current &&
+            !waiting &&
+            (done
+              ? `${count(results.length)} papers from ${3 - failed.length} sources`
+              : `${answered} of 3 sources answered`)}
+        </p>
+      </div>
+      <div className="page-split">
+        <div className="page-list">
+          {!current && <Before recent={recent} onRun={run} onChange={loadRecent} />}
+          {waiting && (
+            <Empty icon="offline" title="You're offline">
+              Your vault works. Searching waits for the internet.
+            </Empty>
+          )}
+          {current && !waiting && (
+            <>
+              {!done && results.length > 0 && (
+                <p className="partial-line">
+                  {count(results.length)} so far · still searching{" "}
+                  {list(pending.map((s) => sourceNames[s]))}
+                </p>
+              )}
+              {needs.map(({ f, fix }) => (
+                <Notice
+                  key={`fix-${f.source}`}
+                  tone="warning"
+                  actions={
+                    <button type="button" className="text-button" onClick={shell.openSettings}>
+                      Sources and keys
+                    </button>
+                  }
+                >
+                  {fix}.
+                </Notice>
+              ))}
+              {!everyoneFailed &&
+                unreachable.map((f) => (
+                  <Notice
+                    key={`reach-${f.source}`}
+                    tone="warning"
+                    actions={
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        onClick={() => retry(f.source)}
+                      >
+                        Retry
+                      </button>
+                    }
+                  >
+                    {couldntReach(f.source)}.
+                    {results.length > 0 && ` Results from ${others(f.source)} are below.`}
+                  </Notice>
+                ))}
+              {!update && <Skeleton />}
+              {everyoneFailed &&
+                (allOffline(failed) ? (
+                  <Empty icon="offline" title="You're offline">
+                    Your vault works. Searching waits for the internet.
+                  </Empty>
+                ) : (
+                  <Empty
+                    icon="error"
+                    error
+                    title="Couldn't reach the sources"
+                    actions={
+                      <>
+                        <button type="button" className="button primary" onClick={more}>
+                          Retry
+                        </button>
+                        <button type="button" className="button secondary" onClick={scholar}>
+                          Open in Google Scholar
+                        </button>
+                      </>
+                    }
+                  >
+                    PubMed, Europe PMC and OpenAlex didn't answer.
+                  </Empty>
+                ))}
+              {done && !results.length && !failed.length && (
+                <Empty
+                  icon="no-results"
+                  title="No results"
+                  actions={
+                    <button type="button" className="button secondary" onClick={scholar}>
+                      Open in Google Scholar
+                    </button>
+                  }
+                >
+                  None of the sources found papers for this search.
+                </Empty>
+              )}
+              {results.length > 0 && !visible.length && (
+                <Empty
+                  icon="filter"
+                  title="No results match your filters"
+                  actions={
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => setFilters(noFilters)}
+                    >
+                      Clear filters
+                    </button>
+                  }
+                />
+              )}
+              {visible.length > 0 && (
+                <PaperGrid
+                  label="Results"
+                  rows={rows}
+                  selected={
+                    selected === null ? null : visible.findIndex((v) => v.index === selected)
+                  }
+                  panelOpen={!!view}
+                  onSelect={(i) => open(visible[i].index, "keys")}
+                  onOpen={(i, how) => open(visible[i].index, how)}
+                  onPointer={(i) => {
+                    const left = hovered.current;
+                    hovered.current = i === null ? null : visible[i].index;
+                    if (left !== null && left !== hovered.current && latest.current[left])
+                      setShown((s) => s.map((r, j) => (j === left ? latest.current[j] : r)));
+                  }}
+                />
+              )}
+              {done && results.length > 0 && (
+                <div className="list-end">
+                  {moreToLoad ? (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={more}
+                      disabled={!!pending.length}
+                    >
+                      {pending.length ? <Spinner /> : null}
+                      Load 25 more
+                    </button>
+                  ) : (
+                    <p className="caption-line">That's everything the sources found.</p>
+                  )}
+                </div>
+              )}
+              {!done &&
+                results.length > 0 &&
+                pending.length > 0 &&
+                update &&
+                update.pages.length > 0 && (
+                  <div className="list-end">
+                    <Spinner />
+                  </div>
+                )}
+            </>
+          )}
+        </div>
+        {view && (
+          <PaperView
+            target={view}
+            focusKey={focusTitle}
+            onClose={() => {
+              setView(null);
+              const row = document.querySelector<HTMLElement>(
+                `.page-list [role=row][aria-selected=true]`,
+              );
+              row?.focus();
+            }}
+            save={view.kind === "preview" && selected !== null ? saveButton(selected) : undefined}
+            onDeleted={() => setView(null)}
+          />
+        )}
+      </div>
+      {compare && (
+        <CompareDialog
+          left={compare.mine}
+          right={results[compare.index]}
+          leftLabel={compare.vault ? "In your vault" : "Look-alike"}
+          rightLabel="This result"
+          onCancel={() => setCompare(null)}
+          onDifferent={() => {
+            const { index } = compare;
+            setCompare(null);
+            setSaving((s) => ({ ...s, [index]: "saving" }));
+            void finishSave(index, commands.saveResult(results[index], false));
+          }}
+          onSame={() => {
+            const { index, vault } = compare;
+            setCompare(null);
+            setSaving((s) => ({ ...s, [index]: "saving" }));
+            const record = results[index];
+            void finishSave(
+              index,
+              vault
+                ? commands.joinResult(vault, record).then(() => vault)
+                : commands.saveResult(record, true),
+            );
+          }}
+        />
+      )}
+    </main>
+  );
+}
+
+/** Before a query: your recent searches, with the tip under them; before your first, the tip alone (D146). */
+function Before({
+  recent,
+  onRun,
+  onChange,
+}: {
+  recent: RecentSearch[];
+  onRun: (q: string) => void;
+  onChange: () => void;
+}) {
+  const tip =
+    "Type a topic or a question. To add a paper you already know, paste its DOI, PMID or PMCID.";
+  if (!recent.length) return <p className="tip centred">{tip}</p>;
+  return (
+    <section className="recent" aria-label="Recent searches">
+      <div className="recent-header">
+        <h2 className="section-label">Recent searches</h2>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => void commands.clearSearches().then(onChange)}
+        >
+          Clear
+        </button>
+      </div>
+      <ul>
+        {recent.map((r) => (
+          <li key={r.query} className="recent-row">
+            <button type="button" className="recent-query" onClick={() => onRun(r.query)}>
+              <Icon name="search" />
+              <span>{r.query}</span>
+              <span className="caption">
+                {count(r.count)} results · {day(r.at)}
+              </span>
+            </button>
+            <Tip text={`Remove "${r.query}"`}>
+              <button
+                type="button"
+                className="button quiet icon-only small remove"
+                aria-label={`Remove "${r.query}"`}
+                onClick={() => void commands.forgetSearch(r.query).then(onChange)}
+              >
+                <Icon name="close" />
+              </button>
+            </Tip>
+          </li>
+        ))}
+      </ul>
+      <p className="tip">{tip}</p>
+    </section>
+  );
+}
+
+/** Three to five still skeleton rows until the first source answers (D141). */
+function Skeleton() {
+  return (
+    <div className="skeleton" aria-hidden="true">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="skeleton-row">
+          <span />
+          <span />
+          <span />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The filter bar (C3, D146): the source chips with their counts and states, then year, study type,
+ * species, peer-reviewed only and hide retracted. Under 400 wide the chips become a Select.
+ */
+function FilterBar({
+  filters,
+  setFilters,
+  bySource,
+  total,
+  overlap,
+  pending,
+  failed,
+  yearProblem,
+}: {
+  filters: Filters;
+  setFilters: (f: Filters) => void;
+  bySource: Record<Source, number>;
+  total: number;
+  overlap: number;
+  pending: Source[];
+  failed: Source[];
+  yearProblem: string | null;
+}) {
+  const set = (patch: Partial<Filters>) => setFilters({ ...filters, ...patch });
+  const chips: (Source | "All")[] = ["All", ...searchedSources];
+  const chipCount = (c: Source | "All") => (c === "All" ? total : bySource[c]);
+  const chipLabel = (c: Source | "All") => (c === "All" ? "All" : sourceNames[c]);
+  const toggle = <T,>(all: T[], v: T) =>
+    all.includes(v) ? all.filter((x) => x !== v) : [...all, v];
+  return (
+    <div className="filter-bar">
+      <div className="segmented" role="radiogroup" aria-label="Sources">
+        {chips.map((c) => {
+          const state =
+            c === "All" ? null : pending.includes(c) ? (
+              <Spinner label="Searching" />
+            ) : failed.includes(c) ? (
+              <Icon name="warning" label="Failed" />
+            ) : null;
+          const chip = (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={filters.source === c}
+              className="segment"
+              onClick={() => set({ source: c })}
+            >
+              {chipLabel(c)}
+              {state ?? <span className="count">{count(chipCount(c))}</span>}
+            </button>
+          );
+          return c === "All" ? (
+            <Tip
+              key={c}
+              text={`${count(total)} papers · ${count(overlap)} found by more than one source`}
+              describes
+            >
+              {chip}
+            </Tip>
+          ) : (
+            chip
+          );
+        })}
+      </div>
+      <MenuButton
+        label="Sources"
+        text={`${chipLabel(filters.source)} · ${count(chipCount(filters.source))}`}
+        className="button secondary small sources-select"
+        align="start"
+        items={chips.map((c) => ({
+          label: `${chipLabel(c)} · ${count(chipCount(c))}`,
+          checked: filters.source === c,
+          onSelect: () => set({ source: c }),
+        }))}
+      />
+      <span className={`year-range${yearProblem ? " invalid" : ""}`}>
+        <label>
+          From
+          <input
+            className="text-field year"
+            inputMode="numeric"
+            maxLength={4}
+            value={filters.from}
+            aria-invalid={!!yearProblem}
+            onChange={(e) => set({ from: e.target.value.trim() })}
+          />
+        </label>
+        <label>
+          To
+          <input
+            className="text-field year"
+            inputMode="numeric"
+            maxLength={4}
+            value={filters.to}
+            aria-invalid={!!yearProblem}
+            onChange={(e) => set({ to: e.target.value.trim() })}
+          />
+        </label>
+      </span>
+      <MenuButton
+        label="Study type"
+        text={
+          filters.studyTypes.length ? `Study type · ${filters.studyTypes.length}` : "Study type"
+        }
+        className={`button secondary small${filters.studyTypes.length ? " applied" : ""}`}
+        align="start"
+        items={(Object.keys(studyTypeWords) as StudyType[]).map((t) => ({
+          label: studyTypeWords[t],
+          checked: filters.studyTypes.includes(t),
+          stay: true,
+          onSelect: () => set({ studyTypes: toggle(filters.studyTypes, t) }),
+        }))}
+      />
+      <MenuButton
+        label="Species"
+        text={filters.species.length ? `Species · ${filters.species.length}` : "Species"}
+        className={`button secondary small${filters.species.length ? " applied" : ""}`}
+        align="start"
+        items={(Object.keys(speciesWords) as Species[]).map((t) => ({
+          label: speciesWords[t],
+          checked: filters.species.includes(t),
+          stay: true,
+          onSelect: () => set({ species: toggle(filters.species, t) }),
+        }))}
+      />
+      <Switch
+        label="Peer-reviewed only"
+        checked={filters.peerReviewedOnly}
+        onChange={(on) => set({ peerReviewedOnly: on })}
+      />
+      <Switch
+        label="Hide retracted"
+        checked={filters.hideRetracted}
+        onChange={(on) => set({ hideRetracted: on })}
+      />
+      {narrowed(filters) && (
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => setFilters({ ...noFilters, source: filters.source })}
+        >
+          Clear filters
+        </button>
+      )}
+      {yearProblem && (
+        <p className="form-note error year-message" role="alert">
+          <Icon name="error" />
+          {yearProblem}
+        </p>
+      )}
+    </div>
+  );
+}

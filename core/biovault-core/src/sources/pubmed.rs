@@ -4,31 +4,64 @@
 use roxmltree::{Document, Node, ParsingOptions};
 use serde_json::Value;
 
-use super::{Author, Mesh, Notice, PAGE, Record, Source, encode, orcid, trial_ids};
+use super::{AbstractPart, Author, Mesh, Notice, PAGE, Record, Source, encode, orcid, trial_ids};
 use crate::{Result, identity};
 
 const BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
 
-pub(super) fn search_url(query: &str) -> String {
+/// The trial registries PubMed names in `DataBankList` (NLM's list): their numbers are kept, the
+/// other data banks' (GenBank, GEO, …) aren't (D164).
+const REGISTRIES: [&str; 20] = [
+    "ANZCTR",
+    "ChiCTR",
+    "CRiS",
+    "ClinicalTrials.gov",
+    "CTRI",
+    "DRKS",
+    "EudraCT",
+    "IRCT",
+    "ISRCTN",
+    "JapicCTI",
+    "JMACCT",
+    "JPRN",
+    "NTR",
+    "PACTR",
+    "ReBec",
+    "REPEC",
+    "RPCEC",
+    "SLCTR",
+    "TCTR",
+    "UMIN CTR",
+];
+
+/// A page of PubMed's ranking: the first from 0, then `start` = 25, 50, … (Load more).
+pub(super) fn search_url(query: &str, start: usize) -> String {
+    let from = if start > 0 {
+        format!("&retstart={start}")
+    } else {
+        String::new()
+    };
     format!(
-        "{BASE}esearch.fcgi?db=pubmed&retmode=json&sort=relevance&retmax={PAGE}&term={}",
+        "{BASE}esearch.fcgi?db=pubmed&retmode=json&sort=relevance&retmax={PAGE}{from}&term={}",
         encode(query)
     )
 }
 
-/// The PMIDs an `esearch` answer lists, in rank order. NCBI reports some failures inside a
-/// normal answer (`"ERROR": "Search Backend failed"`, HTTP 200): those are errors here.
-pub(super) fn ids(body: &str) -> Result<Vec<String>> {
+/// The PMIDs an `esearch` answer lists, in rank order, and how many papers match. NCBI reports
+/// some failures inside a normal answer (`"ERROR": "Search Backend failed"`, HTTP 200): those are
+/// errors here.
+pub(super) fn ids(body: &str) -> Result<(Vec<String>, Option<u32>)> {
     let answer: Value = serde_json::from_str(body)?;
     let result = &answer["esearchresult"];
     if let Some(error) = result["ERROR"].as_str() {
         return Err(error.into());
     }
     let list = result["idlist"].as_array().ok_or("no id list")?;
-    Ok(list
+    let ids = list
         .iter()
         .filter_map(|id| id.as_str().and_then(identity::pmid))
-        .collect())
+        .collect();
+    Ok((ids, result["count"].as_str().and_then(|c| c.parse().ok())))
 }
 
 pub(super) fn fetch_url(pmids: &[String]) -> String {
@@ -88,16 +121,31 @@ fn article(node: Node) -> Record {
         notices.push(Notice::Retracted);
     }
 
-    let r#abstract = list("Abstract", "AbstractText")
-        .map(|part| match part.attribute("Label") {
-            Some(label) => format!("{label}: {}", text(part)),
-            None => text(part),
+    let parts: Vec<AbstractPart> = list("Abstract", "AbstractText")
+        .map(|part| AbstractPart {
+            label: part.attribute("Label").map(str::to_owned),
+            text: text(part),
+        })
+        .collect();
+    let r#abstract = parts
+        .iter()
+        .map(|part| match &part.label {
+            Some(label) => format!("{label}: {}", part.text),
+            None => part.text.clone(),
         })
         .collect::<Vec<_>>()
         .join("\n");
+    // An unlabelled part stays unlabelled, whatever it starts with; with no label at all, the
+    // abstract isn't structured.
+    let abstract_parts = if parts.iter().any(|p| p.label.is_some()) {
+        parts
+    } else {
+        Vec::new()
+    };
     let mut trials = trial_ids(&r#abstract);
     for bank in list("DataBankList", "DataBank") {
-        if at(bank, "DataBankName").map(text).as_deref() == Some("ClinicalTrials.gov") {
+        let name = at(bank, "DataBankName").map(text).unwrap_or_default();
+        if REGISTRIES.contains(&name.as_str()) {
             trials.extend(each(at(bank, "AccessionNumberList"), "AccessionNumber").map(text));
         }
     }
@@ -159,6 +207,7 @@ fn article(node: Node) -> Record {
         pmcid: id("pmc").and_then(|p| identity::pmcid(&p)),
         title: field("ArticleTitle").unwrap_or_default(),
         r#abstract,
+        abstract_parts,
         authors,
         journal: field("Journal/Title"),
         year,

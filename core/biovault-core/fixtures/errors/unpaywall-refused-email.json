@@ -1,0 +1,5 @@
+{
+  "body": "{\n    \"HTTP_status_code\": 422,\n    \"error\": true,\n    \"message\": \"Please use your own email address in API calls. See http://unpaywall.org/products/api\"\n}",
+  "message": "HTTP 422",
+  "status": 422
+}

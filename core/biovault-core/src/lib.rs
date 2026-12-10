@@ -4,7 +4,9 @@
 pub mod db;
 pub mod identity;
 pub mod labels;
+pub mod local;
 pub mod oplog;
+pub mod papers;
 pub mod sources;
 pub mod vault;
 

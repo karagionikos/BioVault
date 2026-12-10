@@ -17,7 +17,7 @@ use crate::{
 };
 
 pub struct Vault {
-    conn: Connection,
+    pub(crate) conn: Connection,
     /// This device's id: in every stamp it makes and in `created_by_device`.
     device: Uuid,
 }

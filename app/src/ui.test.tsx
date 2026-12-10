@@ -1,0 +1,391 @@
+// @vitest-environment jsdom
+// The interface's behaviour (docs/09 § UI): the grid's keys (D156), the manual form (D147), step
+// 1.3's form (D151), the paper view in 1.3 (D150, D157) and the Esc order (D140). The core is
+// mocked: these test what the interface does with its answers.
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createRef, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const core = vi.hoisted(() => {
+  const listen = () => Promise.resolve(() => {});
+  return {
+    commands: {
+      paper: vi.fn(),
+      settings: vi.fn(),
+      saveSettings: vi.fn(() => Promise.resolve(null)),
+      saveSettingsDraft: vi.fn(() => Promise.resolve(null)),
+      addManual: vi.fn(),
+      editManual: vi.fn(),
+      deletePaper: vi.fn(() => Promise.resolve(null)),
+      refreshDetails: vi.fn(() => Promise.resolve(null)),
+      setLabel: vi.fn(() => Promise.resolve(null)),
+      openLink: vi.fn(() => Promise.resolve(null)),
+      restorePaper: vi.fn(() => Promise.resolve(null)),
+      recognize: vi.fn(),
+      addByIdentifier: vi.fn(),
+    },
+    events: {
+      vaultChanged: { listen },
+      detailsEvent: { listen },
+      searchEvent: { listen },
+      lookupEvent: { listen },
+    },
+  };
+});
+vi.mock("./bindings.gen", () => core);
+
+import { savedToast } from "./adder";
+import { AddPopover } from "./adding";
+import type { Paper } from "./bindings.gen";
+import { MenuButton, Tip } from "./components/overlays";
+import { PaperGrid, type Row } from "./components/PaperList";
+import { PaperView } from "./components/PaperView";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
+import { ManualForm } from "./pages/ManualForm";
+import { ShellContext, type Shell } from "./state";
+
+const shell: Shell = {
+  toast: vi.fn(),
+  go: vi.fn(),
+  openSettings: vi.fn(),
+  online: true,
+  reportOffline: vi.fn(),
+  emailSaved: true,
+};
+const withShell = (ui: ReactNode) =>
+  render(<ShellContext.Provider value={shell}>{ui}</ShellContext.Provider>);
+const labels = {
+  study_type: "rct",
+  species: "human",
+  peer_review: "peer_reviewed",
+  retraction: "none",
+} as const;
+
+beforeEach(() => vi.clearAllMocks());
+afterEach(cleanup);
+
+describe("paper lists are grids (D156)", () => {
+  const rows: Row[] = ["First", "Second", "Third"].map((title) => ({
+    key: title,
+    title,
+    authors: [],
+    labels,
+    actions: <button type="button">More</button>,
+  }));
+
+  it("↑ ↓ move between papers, → and ← reach the row's actions and back, Enter opens", () => {
+    const open = vi.fn();
+    withShell(
+      <PaperGrid
+        label="Inbox"
+        rows={rows}
+        selected={null}
+        panelOpen={false}
+        onSelect={vi.fn()}
+        onOpen={open}
+      />,
+    );
+    const all = screen.getAllByRole("row");
+    expect(all.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    all[0].focus();
+    fireEvent.keyDown(all[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(all[1]);
+    fireEvent.keyDown(all[1], { key: "ArrowRight" });
+    expect(document.activeElement?.textContent).toBe("More");
+    expect(all[1].contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(all[1]);
+    fireEvent.keyDown(all[1], { key: "End" });
+    expect(document.activeElement).toBe(all[2]);
+    fireEvent.keyDown(all[2], { key: "Enter" });
+    expect(open).toHaveBeenCalledWith(2, "enter");
+  });
+
+  it("with the paper view open, ↑ ↓ swap it and focus stays in the list", () => {
+    const select = vi.fn();
+    withShell(
+      <PaperGrid
+        label="Results"
+        rows={rows}
+        selected={0}
+        panelOpen
+        onSelect={select}
+        onOpen={vi.fn()}
+      />,
+    );
+    const all = screen.getAllByRole("row");
+    all[0].focus();
+    fireEvent.keyDown(all[0], { key: "ArrowDown" });
+    expect(select).toHaveBeenCalledWith(1);
+    expect(document.activeElement).toBe(all[1]);
+  });
+});
+
+describe("the manual form (D147)", () => {
+  it("checks on Save, moves focus to the first field that needs a look, and clears errors as you type", async () => {
+    core.commands.addManual.mockResolvedValue({
+      id: null,
+      errors: [
+        { field: "Title", message: "Add the paper's title." },
+        { field: "Year", message: "Use four digits, like 2013." },
+      ],
+    });
+    withShell(<ManualForm start={{}} onSaved={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "13" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("2 fields need a look.");
+    expect(document.activeElement?.id).toBe("manual-Title");
+    expect(screen.getByText("Add the paper's title.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: "A paper" } });
+    expect(screen.queryByText("Add the paper's title.")).toBeNull();
+    expect(screen.getByText("Use four digits, like 2013.")).toBeTruthy();
+  });
+
+  it("asks before leaving with anything typed", async () => {
+    const cancel = vi.fn();
+    withShell(<ManualForm start={{}} onSaved={vi.fn()} onCancel={cancel} />);
+    fireEvent.change(screen.getByLabelText(/Title/), { target: { value: "Half typed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const dialog = await screen.findByRole("dialog", { name: "Discard this paper?" });
+    expect(document.activeElement?.textContent).toBe("Cancel"); // the safe choice holds focus
+    fireEvent.click(dialog.querySelector(".destructive")!);
+    await waitFor(() => expect(cancel).toHaveBeenCalled());
+  });
+});
+
+describe("step 1.3's form (D151, D161)", () => {
+  beforeEach(() => {
+    core.commands.settings.mockResolvedValue({
+      saved: { email: null, openalex_api_key: null, ncbi_api_key: null },
+      draft: null,
+    });
+  });
+
+  it("Save needs a valid email, and saves without an OpenAlex key", async () => {
+    const close = vi.fn();
+    withShell(<SettingsDialog atLaunch onClose={close} />);
+    await screen.findByRole("dialog", { name: "Before you search" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/Add your contact email/);
+    expect(core.commands.saveSettings).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Contact email/), {
+      target: { value: "me@example.org" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(close).toHaveBeenCalledWith(true));
+    expect(core.commands.saveSettings).toHaveBeenCalledWith({
+      email: "me@example.org",
+      openalex_api_key: null,
+      ncbi_api_key: null,
+    });
+  });
+
+  it("Later keeps a draft and saves no setting", async () => {
+    const close = vi.fn();
+    withShell(<SettingsDialog atLaunch onClose={close} />);
+    await screen.findByRole("dialog");
+    fireEvent.change(screen.getByLabelText(/Contact email/), { target: { value: "half@" } });
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+    expect(core.commands.saveSettingsDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "half@" }),
+    );
+    expect(core.commands.saveSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe("the paper view in 1.3 (D150, D157)", () => {
+  const paper = (patch: Partial<Paper["record"]> = {}): Paper => ({
+    id: "p1",
+    record: {
+      sources: ["PubMed"],
+      doi: "10.1/x",
+      pmid: "1",
+      pmcid: null,
+      openalex_id: null,
+      title: "A paper",
+      abstract: "",
+      abstract_parts: [
+        { label: "BACKGROUND", text: "Why." },
+        { label: "RESULTS", text: "What." },
+      ],
+      authors: ["Ann One", "Bo Two", "Cy Three", "Di Four", "Ed Five", "Flo Six"].map((name) => ({
+        name,
+        orcid: null,
+      })),
+      journal: null,
+      year: 2013,
+      pub_date: null,
+      pub_types: [],
+      mesh_terms: [],
+      openalex_topics: [],
+      referenced_works: [],
+      trial_ids: ["NCT01234567", "ISRCTN12861060", "DRKS00012345", "2004-000123-45"],
+      best_oa_url: null,
+      oa_checked_at: Date.UTC(2026, 11, 3),
+      url: null,
+      preprint: false,
+      notices: [],
+      likely: [],
+      labels,
+      ...patch,
+    },
+    labels,
+    own: { study_type: null, species: null, peer_review: null, retraction: null },
+    status: "Inbox",
+    details_verified: true,
+    saved_at: Date.UTC(2026, 11, 3),
+    deleted: false,
+    read: { kind: "Publisher", url: "https://doi.org/10.1/x" },
+  });
+
+  it("shows its parts in order, each identifier copying its value", async () => {
+    core.commands.paper.mockResolvedValue(paper());
+    const write = vi.fn(() => Promise.resolve());
+    Object.assign(navigator, { clipboard: { writeText: write } });
+    withShell(<PaperView target={{ kind: "paper", id: "p1" }} focusKey={1} onClose={vi.fn()} />);
+    const title = await screen.findByRole("heading", { level: 2, name: "A paper" });
+    expect(screen.getByText("One A, Two B, Three C … Six F")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "6 authors" })).toBeTruthy();
+    expect(screen.getByText("2013")).toBeTruthy(); // no journal: no stray "·"
+    expect(screen.getByRole("heading", { level: 4, name: "Background" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: "Abstract" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Read at publisher" })).toBeTruthy();
+    expect(screen.getByText("No free copy found · Unpaywall, checked 3 Dec 2026")).toBeTruthy();
+    expect(screen.getByText("and 1 more")).toBeTruthy(); // three trial chips first
+    fireEvent.click(screen.getByRole("button", { name: "Copy the DOI 10.1/x" }));
+    expect(write).toHaveBeenCalledWith("10.1/x");
+    expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Copied the DOI" }));
+    expect(title).toBeTruthy();
+  });
+
+  it("names a retracted paper in its banner and links the publisher", async () => {
+    const retracted = { ...labels, retraction: "retracted" } as const;
+    core.commands.paper.mockResolvedValue({ ...paper({ labels: retracted }), labels: retracted });
+    withShell(<PaperView target={{ kind: "paper", id: "p1" }} focusKey={0} onClose={vi.fn()} />);
+    const banner = await screen.findByRole("region", { name: "Retraction" });
+    expect(banner.textContent).toContain("A source BioVault checks lists this paper as retracted.");
+    fireEvent.click(screen.getByRole("button", { name: "Open the publisher's page" }));
+    expect(core.commands.openLink).toHaveBeenCalledWith("https://doi.org/10.1/x");
+  });
+});
+
+describe("Esc closes the topmost thing first (D140)", () => {
+  it("a menu takes Esc before the page, and gives focus back to its button", () => {
+    const page = vi.fn();
+    render(
+      <div onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && page()}>
+        <MenuButton label="More" icon="more" items={[{ label: "Delete", onSelect: vi.fn() }]} />
+      </div>,
+    );
+    const button = screen.getByRole("button", { name: "More" });
+    fireEvent.click(button);
+    const item = screen.getByRole("menuitem", { name: "Delete" });
+    expect(document.activeElement).toBe(item);
+    fireEvent.keyDown(item, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    expect(page).not.toHaveBeenCalled();
+    // Focus back on the button shows its tooltip, which takes the next Esc; then the page's.
+    fireEvent.keyDown(button, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    if (!page.mock.calls.length) fireEvent.keyDown(button, { key: "Escape" });
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+
+  it("a tooltip stays while the pointer is on it, and goes on Esc first (D161)", async () => {
+    const page = vi.fn();
+    render(
+      <div onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && page()}>
+        <Tip text="Open on ClinicalTrials.gov" describes>
+          <button type="button">NCT01234567</button>
+        </Tip>
+      </div>,
+    );
+    const chip = screen.getByRole("button");
+    fireEvent.mouseEnter(chip.parentElement!);
+    const tip = await screen.findByRole("tooltip");
+    fireEvent.mouseEnter(tip); // on the tooltip: still inside its anchor
+    expect(screen.getByRole("tooltip")).toBeTruthy();
+    expect(chip.getAttribute("aria-describedby")).toBe(tip.id);
+    await act(async () => {
+      fireEvent.keyDown(chip, { key: "Escape" });
+    });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(page).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding by DOI or PMID (D147, D159, D164)", () => {
+  // Braces: what beforeEach returns, Vitest calls as its cleanup.
+  beforeEach(() => {
+    core.commands.recognize.mockImplementation((text: string) =>
+      Promise.resolve(
+        text.startsWith("PMID")
+          ? { id: { kind: "Pmid", value: "4123456" }, maybe_pmid: null }
+          : { id: null, maybe_pmid: null },
+      ),
+    );
+  });
+  const popover = (byHand = vi.fn()) =>
+    withShell(<AddPopover anchor={createRef()} onClose={vi.fn()} onByHand={byHand} />);
+
+  it("says when the text holds no identifier, and waits for one before adding", async () => {
+    popover();
+    const field = screen.getByLabelText("DOI, PMID or PMCID");
+    fireEvent.change(field, { target: { value: "melatonin" } });
+    const add = screen.getByRole("button", { name: "Add to Inbox" });
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(field.closest("form")!);
+    expect(screen.getByText(/That isn't a DOI, PMID, PMCID or URL/)).toBeTruthy();
+    fireEvent.change(field, { target: { value: "PMID 4123456" } });
+    await screen.findByText("Looks like a PMID");
+    expect((add as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("not found names what was pasted, with Add by hand first", async () => {
+    core.commands.addByIdentifier.mockResolvedValue({ kind: "NotFound" });
+    const byHand = vi.fn();
+    popover(byHand);
+    fireEvent.change(screen.getByLabelText("DOI, PMID or PMCID"), {
+      target: { value: "PMID 4123456" },
+    });
+    await screen.findByText("Looks like a PMID");
+    fireEvent.click(screen.getByRole("button", { name: "Add to Inbox" }));
+    await screen.findByText("No source has PMID 4123456.");
+    fireEvent.click(screen.getByRole("button", { name: "Add by hand" }));
+    expect(byHand).toHaveBeenCalledWith({ kind: "Pmid", value: "4123456" });
+  });
+
+  it("a lookup that errors isn't not found: the identifier may be fine", async () => {
+    core.commands.addByIdentifier.mockResolvedValue({
+      kind: "Failed",
+      failed: [{ source: "EuropePmc", kind: "TimedOut", message: "" }],
+    });
+    popover();
+    fireEvent.change(screen.getByLabelText("DOI, PMID or PMCID"), {
+      target: { value: "PMID 4123456" },
+    });
+    await screen.findByText("Looks like a PMID");
+    fireEvent.click(screen.getByRole("button", { name: "Add to Inbox" }));
+    await screen.findByText("Couldn't reach the sources. Your PMID may be fine.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+});
+
+describe("Undo after a save, and Delete (D149, D150)", () => {
+  it("Undo moves the saved paper to Trash, and that toast's Undo restores it", async () => {
+    savedToast(shell, "p1");
+    const saved = vi.mocked(shell.toast).mock.calls[0][0];
+    expect(saved.text).toBe("Saved to the Inbox");
+    saved.action!.run();
+    await waitFor(() => expect(core.commands.deletePaper).toHaveBeenCalledWith("p1"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledTimes(2));
+    const trashed = vi.mocked(shell.toast).mock.calls[1][0];
+    expect(trashed.text).toBe("Moved to Trash");
+    trashed.action!.run();
+    await waitFor(() => expect(core.commands.restorePaper).toHaveBeenCalledWith("p1"));
+    await waitFor(() => expect(shell.go).toHaveBeenCalledWith("inbox", { paper: "p1" }));
+  });
+});

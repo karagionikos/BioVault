@@ -1,0 +1,892 @@
+//! Papers in the vault (F-01, F-03, F-05): saving a source's record, finding a paper you already
+//! have, the lookup's details landing in place, your label corrections, papers entered by hand,
+//! and what the Inbox and the paper view show. Every write goes through `Vault`, so each is an op.
+
+use rusqlite::{OptionalExtension, Row, params_from_iter};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use specta::Type;
+use uuid::Uuid;
+
+use crate::{
+    Result,
+    identity::{self, Same},
+    labels::{Labels, PeerReview, Retraction, Species, StudyType},
+    oplog::{Hlc, Kind},
+    sources::{AbstractPart, Author, Record, Source, Topic},
+    vault::Vault,
+};
+
+/// A paper's derived status (docs/03): `Processed` from step 1.4, when processing exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum Status {
+    Inbox,
+    Processed,
+}
+
+/// A paper as a list shows it (C6): the Inbox now, the vault list later.
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct PaperRow {
+    pub id: Uuid,
+    pub title: String,
+    pub authors: Vec<String>,
+    pub journal: Option<String>,
+    pub year: Option<i32>,
+    /// The labels shown: yours where you corrected one, else the sources'.
+    pub labels: Labels,
+    pub status: Status,
+    pub details_verified: bool,
+    /// When it was saved (Unix ms, from its creation stamp).
+    pub saved_at: f64,
+}
+
+/// A paper as the paper view shows it (F-05, D150).
+#[derive(Clone, Debug, Serialize, Type)]
+pub struct Paper {
+    pub id: Uuid,
+    pub record: Record,
+    /// The labels shown: yours where you corrected one, else the sources' (`record.labels`).
+    pub labels: Labels,
+    pub own: OwnLabels,
+    pub status: Status,
+    pub details_verified: bool,
+    pub saved_at: f64,
+    pub deleted: bool,
+    /// Where Read goes (D150, D153).
+    pub read: Option<ReadLink>,
+}
+
+/// Your corrections of a paper's labels (D144), each with when you made it.
+#[derive(Clone, Debug, Default, Serialize, Type)]
+pub struct OwnLabels {
+    pub study_type: Option<Own<StudyType>>,
+    pub species: Option<Own<Species>>,
+    pub peer_review: Option<Own<PeerReview>>,
+    pub retraction: Option<Own<Retraction>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct Own<T> {
+    pub value: T,
+    /// When you set it (Unix ms).
+    pub at: f64,
+}
+
+/// Which label a correction is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub enum LabelKind {
+    StudyType,
+    Species,
+    PeerReview,
+    Retraction,
+}
+
+impl LabelKind {
+    fn column(self) -> &'static str {
+        match self {
+            LabelKind::StudyType => "label_study_type_own",
+            LabelKind::Species => "label_species_own",
+            LabelKind::PeerReview => "label_peer_review_own",
+            LabelKind::Retraction => "label_retraction_own",
+        }
+    }
+
+    /// Whether `value` is one of this label's values (docs/03).
+    fn allows(self, value: &str) -> bool {
+        match self {
+            LabelKind::StudyType => StudyType::ALL.iter().any(|l| l.as_str() == value),
+            LabelKind::Species => Species::ALL.iter().any(|l| l.as_str() == value),
+            LabelKind::PeerReview => PeerReview::ALL.iter().any(|l| l.as_str() == value),
+            LabelKind::Retraction => Retraction::ALL.iter().any(|l| l.as_str() == value),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+pub enum ReadKind {
+    /// "Read free copy": Unpaywall's, or PubMed Central's for a paper with a PMCID and no DOI.
+    FreeCopy,
+    /// "Read at publisher": the DOI's page.
+    Publisher,
+    /// "Open link": a hand-entered paper's `url`.
+    Link,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+pub struct ReadLink {
+    pub kind: ReadKind,
+    pub url: String,
+}
+
+/// Where Read goes (D150, D153): the free copy, else (with no DOI) PubMed Central from the PMCID,
+/// else the publisher from the DOI, else the paper's own link; with none of them, no Read.
+pub fn read_link(record: &Record) -> Option<ReadLink> {
+    let link = |kind, url: String| Some(ReadLink { kind, url });
+    if let Some(url) = &record.best_oa_url {
+        return link(ReadKind::FreeCopy, url.clone());
+    }
+    match (&record.doi, &record.pmcid, &record.url) {
+        (Some(doi), _, _) => link(ReadKind::Publisher, format!("https://doi.org/{doi}")),
+        (None, Some(pmcid), _) => link(
+            ReadKind::FreeCopy,
+            format!("https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/"),
+        ),
+        (None, None, Some(url)) => link(ReadKind::Link, url.clone()),
+        (None, None, None) => None,
+    }
+}
+
+/// Which paper you already have that a result is, if any.
+#[derive(Clone, Debug, PartialEq, Serialize, Type)]
+pub struct Match {
+    pub id: Uuid,
+    /// `Yes` opens it; `Likely` asks "Is this the same as …?" first (D90, D142).
+    pub same: Same,
+    pub status: Status,
+    /// It's in Trash.
+    pub deleted: bool,
+}
+
+/// A paper entered by hand (D147), as the form has it: every field as typed.
+#[derive(Clone, Debug, Default, Deserialize, Type)]
+pub struct ManualPaper {
+    pub title: String,
+    /// "Surname and initials, separated by commas".
+    pub authors: String,
+    pub journal: String,
+    pub year: String,
+    pub doi: String,
+    pub url: String,
+    pub r#abstract: String,
+    /// A PMID or PMCID no source has, kept as the paper's identifier (D147).
+    pub pmid: Option<String>,
+    pub pmcid: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+pub enum ManualField {
+    Title,
+    Year,
+    Doi,
+    Url,
+}
+
+/// A field of the form that needs a look, and how to fix it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+pub struct FieldError {
+    pub field: ManualField,
+    pub message: String,
+}
+
+/// The columns `record_of` reads, in order.
+const COLUMNS: &str = "id, doi, pmid, pmcid, openalex_id, title, abstract, abstract_parts, \
+     authors, journal, year, pub_date, pub_types, mesh_terms, openalex_topics, referenced_works, \
+     label_study_type, label_species, label_peer_review, label_retraction, trial_ids, best_oa_url, \
+     oa_checked_at, url, sources, status, details_verified, created_at, deleted_at, \
+     label_study_type_own, label_species_own, label_peer_review_own, label_retraction_own";
+
+impl Vault {
+    /// The paper you already have that `record` is: one sharing an identifier (`Yes`), else one
+    /// with the same title, first author and year (`Likely`). A paper in Trash counts, so saving
+    /// it again brings it back instead of making a second copy.
+    pub fn find(&self, record: &Record) -> Result<Option<Match>> {
+        let ids = [
+            &record.doi,
+            &record.pmid,
+            &record.pmcid,
+            &record.openalex_id,
+        ];
+        let mut by_id = self.conn.prepare_cached(
+            "SELECT id, status, deleted_at IS NOT NULL FROM paper WHERE doi = ?1 OR pmid = ?2
+             OR pmcid = ?3 OR openalex_id = ?4 ORDER BY deleted_at IS NOT NULL, created_at",
+        )?;
+        let row = |row: &Row| -> rusqlite::Result<(String, String, bool)> {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        };
+        let shared = match ids.iter().any(|id| id.is_some()) {
+            true => by_id.query_row(params_from_iter(ids), row).optional()?,
+            false => None,
+        };
+        if let Some((id, status, deleted)) = shared {
+            return Ok(Some(Match {
+                id: id.parse()?,
+                same: Same::Yes,
+                status: status_of(&status),
+                deleted,
+            }));
+        }
+        let Some(year) = record.year else {
+            return Ok(None);
+        };
+        let mut near = self.conn.prepare_cached(&format!(
+            "SELECT {COLUMNS} FROM paper WHERE year BETWEEN ?1 AND ?2 AND deleted_at IS NULL"
+        ))?;
+        let candidates = near.query_map([year - 1, year + 1], read_row)?;
+        for candidate in candidates {
+            let (paper, _) = candidate?;
+            if identity::same(&paper.record, record) == Same::Likely {
+                return Ok(Some(Match {
+                    id: paper.id,
+                    same: Same::Likely,
+                    status: paper.status,
+                    deleted: false,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    /// For each result, the paper you have that it is ("in vault · processed / inbox", D146):
+    /// only a live paper sharing an identifier counts.
+    pub fn marks(&self, results: &[Record]) -> Result<Vec<Option<Match>>> {
+        results
+            .iter()
+            .map(|record| {
+                Ok(self
+                    .find(record)?
+                    .filter(|m| m.same == Same::Yes && !m.deleted))
+            })
+            .collect()
+    }
+
+    /// Saves a source's record as a paper in the Inbox and returns its id. A paper you already
+    /// have (`find` says Yes) isn't saved twice: it's returned as it is, or brought back from
+    /// Trash. A likely match is the caller's question to ask first (D142).
+    pub fn save(&mut self, record: &Record) -> Result<Uuid> {
+        if let Some(found) = self.find(record)?.filter(|m| m.same == Same::Yes) {
+            if found.deleted {
+                self.restore(Kind::Paper, found.id)?;
+            }
+            return Ok(found.id);
+        }
+        let mut fields = columns(record);
+        fields.insert("details_verified".into(), json!(true));
+        self.create(Kind::Paper, fields)
+    }
+
+    /// Writes a lookup's result into the paper: each column whose value changed, one op each,
+    /// never your label corrections (D144). `found`: a source has the paper, so a hand-entered
+    /// one is confirmed (D150).
+    pub fn update_details(&mut self, id: Uuid, record: &Record, found: bool) -> Result<()> {
+        let paper = self.paper(id)?;
+        let mut now = columns(&paper.record);
+        now.insert("details_verified".into(), json!(paper.details_verified));
+        let mut new = columns(record);
+        if found {
+            new.insert("details_verified".into(), json!(true));
+        }
+        for (field, value) in new {
+            if now.get(&field) != Some(&value) {
+                self.set_field(Kind::Paper, id, &field, value)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// "Same paper: join" (D142, D144): the paper you have and a source's record of it become one,
+    /// the source's fields first; a hand-entered paper is confirmed.
+    pub fn join(&mut self, id: Uuid, record: &Record) -> Result<()> {
+        let mine = self.record_of(id)?;
+        let source = Record {
+            likely: Vec::new(),
+            ..record.clone()
+        };
+        let mut joined = identity::combine(vec![source, mine]);
+        joined.labels = crate::labels::derive(&joined);
+        self.update_details(id, &joined, true)
+    }
+
+    /// Sets your value of a label (D144), or with `None` clears it ("Back to the sources' value").
+    pub fn set_label(&mut self, id: Uuid, label: LabelKind, value: Option<&str>) -> Result<()> {
+        let value = match value {
+            Some(v) if label.allows(v) => json!({ "value": v, "at": now_ms() }).to_string(),
+            Some(v) => return Err(format!("{v:?} isn't a value of {label:?}").into()),
+            None => return self.set_field(Kind::Paper, id, label.column(), Value::Null),
+        };
+        self.set_field(Kind::Paper, id, label.column(), json!(value))
+    }
+
+    /// Saves a paper typed into the manual form (D147, D149): unverified, with unknown labels.
+    /// The form's rules are checked here too: a title, a four-digit year, a DOI that starts "10."
+    /// and has a "/", a link that starts with http(s).
+    pub fn add_manual(
+        &mut self,
+        paper: &ManualPaper,
+    ) -> Result<std::result::Result<Uuid, Vec<FieldError>>> {
+        let record = match manual_record(paper) {
+            Ok(record) => record,
+            Err(errors) => return Ok(Err(errors)),
+        };
+        let mut fields = columns(&record);
+        fields.insert("details_verified".into(), json!(false));
+        Ok(Ok(self.create(Kind::Paper, fields)?))
+    }
+
+    /// Edit details of a hand-entered paper: the form's fields, written where they changed.
+    pub fn edit_manual(
+        &mut self,
+        id: Uuid,
+        paper: &ManualPaper,
+    ) -> Result<std::result::Result<(), Vec<FieldError>>> {
+        let typed = match manual_record(paper) {
+            Ok(record) => record,
+            Err(errors) => return Ok(Err(errors)),
+        };
+        let now = self.record_of(id)?;
+        let record = Record {
+            sources: now.sources,
+            labels: now.labels,
+            ..typed
+        };
+        self.update_details(id, &record, false)?;
+        Ok(Ok(()))
+    }
+
+    /// The paper's columns as a `Record`, labels as the sources computed them.
+    pub fn record_of(&self, id: Uuid) -> Result<Record> {
+        Ok(self.paper(id)?.record)
+    }
+
+    pub fn paper(&self, id: Uuid) -> Result<Paper> {
+        let sql = format!("SELECT {COLUMNS} FROM paper WHERE id = ?1");
+        let (paper, _) = self
+            .conn
+            .query_row(&sql, [id.to_string()], read_row)
+            .optional()?
+            .ok_or_else(|| format!("no paper with id {id}"))?;
+        Ok(paper)
+    }
+
+    /// The papers waiting in the Inbox, newest first. They're ordered by when they were saved:
+    /// nothing can leave the Inbox before step 1.4, which adds `inbox_since` (D149).
+    pub fn inbox(&self) -> Result<Vec<PaperRow>> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM paper WHERE deleted_at IS NULL AND status = 'inbox'
+             ORDER BY created_at DESC"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([], read_row)?;
+        rows.map(|row| Ok(row?.1)).collect()
+    }
+
+    /// Home's stats line (D145): how many papers you have, how many wait in the Inbox, and when
+    /// the last was saved (Unix ms).
+    pub fn counts(&self) -> Result<Counts> {
+        let (papers, inbox, last): (u32, u32, Option<Hlc>) = self.conn.query_row(
+            "SELECT count(*), count(*) FILTER (WHERE status = 'inbox'), max(created_at)
+             FROM paper WHERE deleted_at IS NULL",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        Ok(Counts {
+            papers,
+            inbox,
+            last_saved: last.map(|hlc| hlc.ms as f64),
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Type)]
+pub struct Counts {
+    pub papers: u32,
+    pub inbox: u32,
+    pub last_saved: Option<f64>,
+}
+
+/// One paper's row, read with `COLUMNS`: the paper view's form and the list's.
+fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
+    fn json<T: for<'de> Deserialize<'de> + Default>(row: &Row, i: usize) -> rusqlite::Result<T> {
+        let text: String = row.get(i)?;
+        Ok(serde_json::from_str(&text).unwrap_or_default())
+    }
+    fn own<T: for<'de> Deserialize<'de>>(row: &Row, i: usize) -> rusqlite::Result<Option<T>> {
+        let text: Option<String> = row.get(i)?;
+        Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
+    }
+    let id: String = row.get(0)?;
+    let id: Uuid = id.parse().map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
+    })?;
+    let label = |i: usize| row.get::<_, String>(i);
+    let labels = Labels {
+        study_type: StudyType::from_column(&label(16)?),
+        species: Species::from_column(&label(17)?),
+        peer_review: PeerReview::from_column(&label(18)?),
+        retraction: Retraction::from_column(&label(19)?),
+    };
+    let sources: Vec<String> = json(row, 24)?;
+    let record = Record {
+        sources: sources.iter().filter_map(|s| Source::from_key(s)).collect(),
+        doi: row.get(1)?,
+        pmid: row.get(2)?,
+        pmcid: row.get(3)?,
+        openalex_id: row.get(4)?,
+        title: row.get(5)?,
+        r#abstract: row.get(6)?,
+        abstract_parts: json::<Vec<AbstractPart>>(row, 7)?,
+        authors: json::<Vec<Author>>(row, 8)?,
+        journal: row.get(9)?,
+        year: row.get(10)?,
+        pub_date: row.get(11)?,
+        pub_types: json(row, 12)?,
+        mesh_terms: json(row, 13)?,
+        openalex_topics: json::<Vec<Topic>>(row, 14)?,
+        referenced_works: json(row, 15)?,
+        labels,
+        trial_ids: json(row, 20)?,
+        best_oa_url: row.get(21)?,
+        oa_checked_at: row.get(22)?,
+        url: row.get(23)?,
+        ..Record::default()
+    };
+    let own_labels = OwnLabels {
+        study_type: own::<OwnText>(row, 29)?.map(|o| o.into(StudyType::from_column)),
+        species: own::<OwnText>(row, 30)?.map(|o| o.into(Species::from_column)),
+        peer_review: own::<OwnText>(row, 31)?.map(|o| o.into(PeerReview::from_column)),
+        retraction: own::<OwnText>(row, 32)?.map(|o| o.into(Retraction::from_column)),
+    };
+    let shown = Labels {
+        study_type: own_labels
+            .study_type
+            .as_ref()
+            .map_or(labels.study_type, |o| o.value),
+        species: own_labels
+            .species
+            .as_ref()
+            .map_or(labels.species, |o| o.value),
+        peer_review: own_labels
+            .peer_review
+            .as_ref()
+            .map_or(labels.peer_review, |o| o.value),
+        retraction: own_labels
+            .retraction
+            .as_ref()
+            .map_or(labels.retraction, |o| o.value),
+    };
+    let status = status_of(&row.get::<_, String>(25)?);
+    let details_verified: bool = row.get(26)?;
+    let created: Hlc = row.get(27)?;
+    let deleted: Option<String> = row.get(28)?;
+    let list_row = PaperRow {
+        id,
+        title: record.title.clone(),
+        authors: record.authors.iter().map(|a| a.name.clone()).collect(),
+        journal: record.journal.clone(),
+        year: record.year,
+        labels: shown,
+        status,
+        details_verified,
+        saved_at: created.ms as f64,
+    };
+    let paper = Paper {
+        id,
+        read: read_link(&record),
+        record,
+        labels: shown,
+        own: own_labels,
+        status,
+        details_verified,
+        saved_at: created.ms as f64,
+        deleted: deleted.is_some(),
+    };
+    Ok((paper, list_row))
+}
+
+/// A correction as stored: the label column's text and when.
+#[derive(Deserialize)]
+struct OwnText {
+    value: String,
+    at: f64,
+}
+
+impl OwnText {
+    fn into<T>(self, parse: fn(&str) -> T) -> Own<T> {
+        Own {
+            value: parse(&self.value),
+            at: self.at,
+        }
+    }
+}
+
+fn status_of(text: &str) -> Status {
+    match text {
+        "processed" => Status::Processed,
+        _ => Status::Inbox,
+    }
+}
+
+/// A record's columns, as ops write them (docs/03). Your corrections and `details_verified`
+/// aren't among them: they're written on their own.
+fn columns(r: &Record) -> Map<String, Value> {
+    let sources: Vec<&str> = r.sources.iter().map(|s| s.key()).collect();
+    let fields = json!({
+        "doi": r.doi, "pmid": r.pmid, "pmcid": r.pmcid, "openalex_id": r.openalex_id,
+        "title": r.title, "abstract": r.r#abstract, "abstract_parts": json!(r.abstract_parts).to_string(),
+        "authors": json!(r.authors).to_string(), "journal": r.journal, "year": r.year,
+        "pub_date": r.pub_date, "pub_types": json!(r.pub_types).to_string(),
+        "mesh_terms": json!(r.mesh_terms).to_string(),
+        "openalex_topics": json!(r.openalex_topics).to_string(),
+        "referenced_works": json!(r.referenced_works).to_string(),
+        "label_study_type": r.labels.study_type.as_str(),
+        "label_species": r.labels.species.as_str(),
+        "label_peer_review": r.labels.peer_review.as_str(),
+        "label_retraction": r.labels.retraction.as_str(),
+        "trial_ids": json!(r.trial_ids).to_string(), "best_oa_url": r.best_oa_url,
+        "oa_checked_at": r.oa_checked_at, "url": r.url,
+        "sources": json!(sources).to_string(),
+    });
+    match fields {
+        Value::Object(map) => map,
+        _ => unreachable!("json! of an object"),
+    }
+}
+
+/// The form's paper as a record, or what needs a look.
+fn manual_record(p: &ManualPaper) -> std::result::Result<Record, Vec<FieldError>> {
+    let mut errors = Vec::new();
+    let mut fail = |field, message: &str| {
+        errors.push(FieldError {
+            field,
+            message: message.to_owned(),
+        })
+    };
+    let title = p.title.trim();
+    if title.is_empty() {
+        fail(ManualField::Title, "Add the paper's title.");
+    }
+    let year = p.year.trim();
+    let year = match year {
+        "" => None,
+        y if y.len() == 4 && y.bytes().all(|b| b.is_ascii_digit()) => y.parse().ok(),
+        _ => {
+            fail(ManualField::Year, "Use four digits, like 2013.");
+            None
+        }
+    };
+    let doi = match p.doi.trim() {
+        "" => None,
+        typed => {
+            let doi = identity::doi(typed);
+            if doi.is_none() {
+                fail(
+                    ManualField::Doi,
+                    "A DOI starts with 10. and has a slash, like 10.1371/journal.pone.0063773.",
+                );
+            }
+            doi
+        }
+    };
+    let url = match p.url.trim() {
+        "" => None,
+        typed if typed.starts_with("https://") || typed.starts_with("http://") => {
+            Some(typed.to_owned())
+        }
+        _ => {
+            fail(
+                ManualField::Url,
+                "Use a link that starts with http:// or https://.",
+            );
+            None
+        }
+    };
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    let optional = |s: &str| Some(s.trim().to_owned()).filter(|s| !s.is_empty());
+    Ok(Record {
+        doi,
+        pmid: p.pmid.as_deref().and_then(identity::pmid),
+        pmcid: p.pmcid.as_deref().and_then(identity::pmcid),
+        title: title.to_owned(),
+        r#abstract: p.r#abstract.trim().to_owned(),
+        authors: typed_authors(&p.authors),
+        journal: optional(&p.journal),
+        year,
+        url,
+        ..Record::default()
+    })
+}
+
+/// Authors typed as "Surname Initials, …" ("Ferracioli-Oda E, Qawasmi A"), stored in the
+/// sources' "Given Family" order ("E Ferracioli-Oda"), so the first-author match reads the
+/// surname (D149). A name without initials stays as typed.
+fn typed_authors(text: &str) -> Vec<Author> {
+    let initials = |w: &str| {
+        let letters: Vec<char> = w.chars().filter(|c| *c != '.').collect();
+        (1..=3).contains(&letters.len()) && letters.iter().all(|c| c.is_uppercase())
+    };
+    text.split([',', ';'])
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            let words: Vec<&str> = name.split_whitespace().collect();
+            let split = words
+                .iter()
+                .rposition(|w| !initials(w))
+                .map_or(0, |i| i + 1);
+            let (surname, given) = words.split_at(split);
+            let name = if surname.is_empty() || given.is_empty() {
+                words.join(" ")
+            } else {
+                format!("{} {}", given.join(" "), surname.join(" "))
+            };
+            Author { name, orcid: None }
+        })
+        .collect()
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::sources::Mesh;
+
+    fn memory() -> Vault {
+        Vault::open(Path::new(":memory:")).unwrap()
+    }
+
+    fn melatonin() -> Record {
+        Record {
+            sources: vec![Source::PubMed, Source::OpenAlex],
+            doi: Some("10.1371/journal.pone.0063773".into()),
+            pmid: Some("23691095".into()),
+            title: "Meta-analysis: melatonin for the treatment of primary sleep disorders.".into(),
+            r#abstract: "STUDY OBJECTIVES: To assess.".into(),
+            abstract_parts: vec![AbstractPart {
+                label: Some("STUDY OBJECTIVES".into()),
+                text: "To assess.".into(),
+            }],
+            authors: vec![Author {
+                name: "Eduardo Ferracioli-Oda".into(),
+                orcid: None,
+            }],
+            journal: Some("PloS one".into()),
+            year: Some(2013),
+            mesh_terms: vec![Mesh {
+                name: "Melatonin".into(),
+                major: true,
+            }],
+            trial_ids: vec!["NCT01234567".into()],
+            oa_checked_at: Some(1_765_000_000_000),
+            labels: Labels {
+                study_type: StudyType::MetaAnalysis,
+                species: Species::Human,
+                peer_review: PeerReview::PeerReviewed,
+                retraction: Retraction::Clear,
+            },
+            ..Record::default()
+        }
+    }
+
+    #[test]
+    fn a_saved_record_reads_back_whole_and_is_found_again() {
+        let mut vault = memory();
+        let record = melatonin();
+        let id = vault.save(&record).unwrap();
+        let paper = vault.paper(id).unwrap();
+        assert_eq!(paper.record, record);
+        assert!(paper.details_verified);
+        assert_eq!(paper.status, Status::Inbox);
+        assert_eq!(vault.inbox().unwrap().len(), 1);
+        // Saving it again, or a copy that shares one identifier, finds the paper.
+        let copy = Record {
+            pmid: Some("23691095".into()),
+            ..Record::default()
+        };
+        assert_eq!(vault.save(&copy).unwrap(), id);
+        assert_eq!(vault.inbox().unwrap().len(), 1);
+        let marks = vault.marks(&[copy, Record::default()]).unwrap();
+        assert_eq!(marks[0].as_ref().map(|m| m.id), Some(id));
+        assert_eq!(marks[1], None);
+    }
+
+    /// D149: Undo after a save moves the paper to Trash; saving it again brings it back.
+    #[test]
+    fn undo_leaves_the_paper_in_trash_and_a_new_save_restores_it() {
+        let mut vault = memory();
+        let id = vault.save(&melatonin()).unwrap();
+        vault.delete(Kind::Paper, id).unwrap();
+        assert!(vault.paper(id).unwrap().deleted);
+        assert!(vault.inbox().unwrap().is_empty());
+        assert_eq!(vault.save(&melatonin()).unwrap(), id);
+        assert!(!vault.paper(id).unwrap().deleted);
+    }
+
+    #[test]
+    fn a_likely_match_is_found_but_never_joined_by_itself() {
+        let mut vault = memory();
+        let id = vault.save(&melatonin()).unwrap();
+        let alike = Record {
+            sources: vec![Source::OpenAlex],
+            openalex_id: Some("W1".into()),
+            title: "META-ANALYSIS: Melatonin for the treatment of primary sleep disorders".into(),
+            authors: vec![Author {
+                name: "E Ferracioli-Oda".into(),
+                orcid: None,
+            }],
+            year: Some(2014),
+            ..Record::default()
+        };
+        let found = vault.find(&alike).unwrap().unwrap();
+        assert_eq!((found.id, found.same), (id, Same::Likely));
+        vault.join(id, &alike).unwrap();
+        assert_eq!(
+            vault.paper(id).unwrap().record.openalex_id.as_deref(),
+            Some("W1")
+        );
+    }
+
+    /// D144: your correction survives Refresh details, and "Back to the sources' value" clears it.
+    #[test]
+    fn your_label_corrections_survive_refresh_and_can_be_cleared() {
+        let mut vault = memory();
+        let id = vault.save(&melatonin()).unwrap();
+        vault
+            .set_label(id, LabelKind::StudyType, Some("systematic_review"))
+            .unwrap();
+        assert!(
+            vault
+                .set_label(id, LabelKind::StudyType, Some("bogus"))
+                .is_err()
+        );
+        let refreshed = Record {
+            labels: Labels {
+                study_type: StudyType::Rct,
+                ..melatonin().labels
+            },
+            ..melatonin()
+        };
+        vault.update_details(id, &refreshed, true).unwrap();
+        let paper = vault.paper(id).unwrap();
+        assert_eq!(paper.record.labels.study_type, StudyType::Rct); // the sources' value
+        assert_eq!(paper.labels.study_type, StudyType::SystematicReview); // yours, shown
+        let own = paper.own.study_type.unwrap();
+        assert_eq!(own.value, StudyType::SystematicReview);
+        assert!(own.at > 0.0);
+        vault.set_label(id, LabelKind::StudyType, None).unwrap();
+        let paper = vault.paper(id).unwrap();
+        assert_eq!(paper.labels.study_type, StudyType::Rct);
+        assert!(paper.own.study_type.is_none());
+    }
+
+    #[test]
+    fn details_write_only_what_changed() {
+        let mut vault = memory();
+        let id = vault.save(&melatonin()).unwrap();
+        let ops = |vault: &Vault| -> i64 {
+            vault
+                .conn
+                .query_row("SELECT count(*) FROM op_log", [], |r| r.get(0))
+                .unwrap()
+        };
+        let before = ops(&vault);
+        let mut record = melatonin();
+        record.best_oa_url = Some("https://example.org/free.pdf".into());
+        vault.update_details(id, &record, true).unwrap();
+        assert_eq!(ops(&vault), before + 1);
+        let paper = vault.paper(id).unwrap();
+        assert_eq!(paper.read.map(|r| r.kind), Some(ReadKind::FreeCopy));
+    }
+
+    /// D147, D149: a hand-entered paper is unverified with unknown labels, its typed authors are
+    /// stored in the sources' order, and its link is kept. The form's rules hold in the core too.
+    #[test]
+    fn a_hand_entered_paper_is_unverified_and_keeps_its_link() {
+        let mut vault = memory();
+        let typed = ManualPaper {
+            title: "  Meta-analysis: Melatonin for the treatment of primary sleep disorders  "
+                .into(),
+            authors: "Ferracioli-Oda E, Qawasmi A, Bloch MH, van der Berg J.A.".into(),
+            year: "2013".into(),
+            url: "https://example.org/paper".into(),
+            ..ManualPaper::default()
+        };
+        let id = vault.add_manual(&typed).unwrap().unwrap();
+        let paper = vault.paper(id).unwrap();
+        assert!(!paper.details_verified);
+        assert_eq!(paper.record.labels, Labels::default());
+        assert_eq!(
+            paper.record.title,
+            "Meta-analysis: Melatonin for the treatment of primary sleep disorders"
+        );
+        let names: Vec<&str> = paper
+            .record
+            .authors
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "E Ferracioli-Oda",
+                "A Qawasmi",
+                "MH Bloch",
+                "J.A. van der Berg"
+            ]
+        );
+        assert_eq!(
+            paper.record.url.as_deref(),
+            Some("https://example.org/paper")
+        );
+        assert_eq!(paper.read.map(|r| r.kind), Some(ReadKind::Link));
+        // Its typed first author still matches the sources' record of the paper.
+        assert_eq!(
+            vault.find(&melatonin()).unwrap().map(|m| m.same),
+            Some(Same::Likely)
+        );
+
+        let bad = ManualPaper {
+            year: "13".into(),
+            doi: "doi please".into(),
+            url: "example.org".into(),
+            ..ManualPaper::default()
+        };
+        let errors = vault.add_manual(&bad).unwrap().unwrap_err();
+        let fields: Vec<ManualField> = errors.iter().map(|e| e.field).collect();
+        use ManualField::*;
+        assert_eq!(fields, [Title, Year, Doi, Url]);
+    }
+
+    #[test]
+    fn read_goes_to_the_best_copy_there_is() {
+        let kind = |record: Record| read_link(&record).map(|r| (r.kind, r.url));
+        let pmc_only = Record {
+            pmcid: Some("PMC3656905".into()),
+            ..Record::default()
+        };
+        assert_eq!(
+            kind(pmc_only.clone()),
+            Some((
+                ReadKind::FreeCopy,
+                "https://pmc.ncbi.nlm.nih.gov/articles/PMC3656905/".into()
+            ))
+        );
+        // With a DOI, Unpaywall decides: no free copy found means the publisher.
+        let with_doi = Record {
+            doi: Some("10.1/x".into()),
+            ..pmc_only
+        };
+        assert_eq!(
+            kind(with_doi),
+            Some((ReadKind::Publisher, "https://doi.org/10.1/x".into()))
+        );
+        assert_eq!(kind(Record::default()), None);
+    }
+
+    #[test]
+    fn counts_give_home_its_stats_line() {
+        let mut vault = memory();
+        assert_eq!(vault.counts().unwrap().papers, 0);
+        vault.save(&melatonin()).unwrap();
+        let counts = vault.counts().unwrap();
+        assert_eq!((counts.papers, counts.inbox), (1, 1));
+        assert!(counts.last_saved.is_some());
+    }
+}

@@ -8,3 +8,5 @@ src-tauri
 src/theme/tokens.json
 src/theme/theme.gen.ts
 scripts/fixtures/tokens-sitting-3.json
+# tauri-specta writes the command bindings from Rust; a test regenerates them (docs/04).
+src/bindings.gen.ts

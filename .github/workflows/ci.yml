@@ -45,6 +45,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Includes the sync simulator (core/sync-sim), mandatory for any sync change (D69).
       - run: cargo test --workspace --locked
+      # The tests regenerate the interface's command bindings (tauri-specta, docs/04): the committed
+      # file must match, as theme.gen.ts must.
+      - run: git diff --exit-code -- app/src/bindings.gen.ts
 
   rust-licenses:
     needs: detect

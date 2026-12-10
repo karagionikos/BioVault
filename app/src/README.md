@@ -10,11 +10,24 @@ React + TypeScript: the screens, the map renderer and the theme. It talks to the
 | Shell layout | `layout.css`: the paper view's and the vault list pane's widths, plain CSS `clamp()` over the canvas right of the sidebar (D121), with the paper view's drag capped so the map keeps `size-map-min` (240, D127). Written ahead of step 1.3, whose shell imports it and renders the list pane only while it is open. On the pages with no map (Find papers, Inbox; the canvas has the class `page`) the list keeps 320 instead: the paper view stops at the column less 320 (D148). Below the S canvas, under a column of 800, the paper view lies over the list (D155); a container query can't read variables, so `scripts/layout.test.ts` checks that breakpoint against the tokens | P1 | [07 · Other screens](../../docs/07-map-and-interface.md#other-screens-p1-unless-noted) |
 | Map renderer | d3-force layout in a Web Worker + PixiJS drawing; layers, focus mode, stable positions, Tidy up | P1 | [07](../../docs/07-map-and-interface.md) |
 | Theme | `theme/tokens.json`, exported unchanged from the BioVault Design System (its compiled `tokens.css` is ignored), → `npm run theme` → `theme/theme.gen.ts`, the one file every visual reads from. It exports `themeIds`, `css` (CSS variables for the panels, in `:root` and `[data-theme]` blocks), `map` (one object per theme, keyed by exact token names, for the map renderer) and `fonts`. Generated, never edited by hand; fonts go to `assets/fonts/` and icons to `assets/icons/` (D91, D109, D110). Token names follow D113, families D114, type D118. The generator is built (D101), type part included. Export 3.2 is committed (after the Post-Sitting 9 audit: D158, D161, D162; after Export 3, D152, Export 2, D143, Export 1.1, D132, and Export 1, D125): every family has tokens. **The 60 UI icons are in `assets/icons/` (D128), and the file name is the key** (`tidy-up.svg` is `tidy-up`). They come unchanged from the Design System, `theme.gen.ts` doesn't list them, and their licences are in [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md#icons-d128). Render them inline, not as `<img>`, so they take `currentColor` and keep their 1.5 px line at every size. The font files in `assets/fonts/` ship whole: **never subset or modify them**, since a modified copy would have to be renamed under their license (D116). `theme.gen.ts` imports them, so they land and leave with `tokens.json` | P1 | [07 · Design brief](../../docs/07-map-and-interface.md#design-brief) |
-| Generated types | TypeScript types generated from the Rust command and event types. Never edited by hand | P1 | [04](../../docs/04-architecture.md#core--interface-boundary) |
+| Generated types | `bindings.gen.ts`: the commands, events and types of `biovault-tauri`, written by tauri-specta when `cargo test` runs (D167). Never edited by hand; Prettier and ESLint skip it, and CI fails if it's stale | P1, since 1.3 | [04](../../docs/04-architecture.md#core--interface-boundary) |
 | Timelapse | Replays the map's growth at current positions | P3 | [07](../../docs/07-map-and-interface.md#timelapse-p3-d74) |
 | Sketch canvas | perfect-freehand, strokes stored as point lists | P3 | [07](../../docs/07-map-and-interface.md#sketch-canvas-p3-d67-d75) |
 
 Home screens (D58, D93, D102): the desktop opens on Home, the map blurred behind one search box, inside a narrow left sidebar that replaces D58's side panels. A click on the map clears the blur and docks the search box at the bottom. The paper view is a panel on the right over the live map, so the map stays visible while you process. The phone opens on the Inbox, with tabs Inbox · Search · Map · Vault.
+
+## What's here (step 1.3, D167)
+
+| File | What it is |
+|---|---|
+| `main.tsx`, `App.tsx` | The theme installed (a constructed stylesheet: the CSP refuses inline `<style>`) and its fonts registered; the shell: sidebar, pages, F6 and `/`, the toast, step 1.3's form at launch, offline |
+| `state.tsx` | What the shell shares: the toast, moving between pages, each paper's lookup as it arrives, Read's timing |
+| `pages/` | Home, Find papers, the Inbox, the manual form |
+| `components/` | Icons, overlays (tooltip, menu, popover, dialog), feedback (toast, notice, empty state), badges, the paper grid, the paper view, form fields |
+| `adder.tsx`, `adding.tsx` | Adding by identifier: the lookup and its outcomes; the search box and the Add by DOI or PMID popover |
+| `dialogs/` | Step 1.3's form, "Is this the same paper?", "Discard this paper?" |
+| `lib/` | Wording, links and filters (pure, tested without a DOM), and small page helpers |
+| `app.css` | Every style, from the theme file's variables |
 
 ## Map rules to know before writing code
 
@@ -26,4 +39,4 @@ Home screens (D58, D93, D102): the desktop opens on Home, the map blurred behind
 
 ## Tests
 
-Vitest + Testing Library for the logic-heavy pieces: merge display, processing rules, map state ([09](../../docs/09-testing-and-release.md#test-layers-d75)).
+Vitest + Testing Library for the logic-heavy pieces: merge display, processing rules, map state ([09](../../docs/09-testing-and-release.md#test-layers-d75)). `ui.test.tsx` runs in jsdom (`// @vitest-environment jsdom`) with `bindings.gen.ts` mocked.

@@ -9,7 +9,8 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "coverage", "src-tauri"]),
+  // bindings.gen.ts is written by tauri-specta from the Rust commands (docs/04).
+  globalIgnores(["dist", "coverage", "src-tauri", "src/bindings.gen.ts"]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [
