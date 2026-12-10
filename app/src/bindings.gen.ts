@@ -18,10 +18,12 @@ export const commands = {
 	/** The identifier typed or pasted text holds (D147, D149). */
 	recognize: (text: string, input: Input, options?: InvokeOptions) => __TAURI_INVOKE<Recognized_Serialize>("recognize", { text, input }, options),
 	/**
-	 * Starts a search (F-01) and returns its number; its updates arrive as `SearchEvent`s. Once the
-	 * sources have answered, it joins your recent searches (D146).
+	 * Starts a search (F-01). The interface numbers it before asking, so it knows its updates
+	 * (`SearchEvent`s) however fast they come: a search answered from the cache can report before
+	 * this command returns. Once a source has answered, it joins your recent searches (D146); a
+	 * search that every source failed doesn't.
 	 */
-	search: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("search", { query }, options),
+	search: (query: string, number: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("search", { query, number }, options),
 	/** Load more: each source's next page. */
 	searchMore: (search: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("search_more", { search }, options),
 	/** Retry: one source alone. */

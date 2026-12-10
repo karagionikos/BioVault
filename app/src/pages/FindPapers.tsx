@@ -50,6 +50,10 @@ import {
 } from "../lib/results";
 import { useShell } from "../state";
 
+// Each search's number, chosen here before the core is asked, so its updates are known however
+// fast they come: a search answered from the cache can report before the command returns.
+let searchNumbers = 0;
+
 type Current = {
   number: number;
   query: string;
@@ -124,8 +128,9 @@ export function FindPapers({
   }, [shell, loadRecent]);
 
   // A new search: the page starts over at once, and the effect below asks the core.
-  const [ask, setAsk] = useState<{ query: string; n: number } | null>(null);
+  const [ask, setAsk] = useState<{ query: string; number: number } | null>(null);
   const run = (q: string) => {
+    const n = ++searchNumbers;
     setQuery(q);
     setFilters(noFilters);
     setSelected(null);
@@ -133,12 +138,13 @@ export function FindPapers({
     setSaving({});
     setOwnMarks({});
     setShown([]);
-    // Number 0 until the core gives it one: an older search's events are ignored from now on.
-    setCurrent({ number: 0, query: q, update: null, marks: [] });
+    // From now on an older search's events are ignored.
+    setCurrent({ number: n, query: q, update: null, marks: [] });
     // Offline, a search waits and runs by itself when the connection returns (D145).
     setWaiting(!navigator.onLine);
-    if (navigator.onLine) setAsk((a) => ({ query: q, n: (a?.n ?? 0) + 1 }));
+    if (navigator.onLine) setAsk({ query: q, number: n });
   };
+  // Declared before the effect that asks the core, so the number is set before any update comes.
   useEffect(() => {
     number.current = current?.number ?? 0;
   });
@@ -147,15 +153,7 @@ export function FindPapers({
     latest.current = [];
     seen.current = 0;
     arrival.current = [];
-    let live = true;
-    void commands.search(ask.query).then((n) => {
-      if (!live) return;
-      number.current = n;
-      setCurrent((c) => c && { ...c, number: n });
-    });
-    return () => {
-      live = false;
-    };
+    void commands.search(ask.query, ask.number);
   }, [ask]);
 
   // A query from Home's box, taken in as it arrives (React's pattern for state that follows a prop).
@@ -328,6 +326,8 @@ export function FindPapers({
   );
   const yearProblem = yearError(filters.from, filters.to);
   const answered = 3 - pending.length;
+  // The open result's row; filtered out, no row is selected and the grid keeps its Tab stop.
+  const selectedRow = selected === null ? -1 : visible.findIndex((v) => v.index === selected);
 
   return (
     <main
@@ -386,7 +386,19 @@ export function FindPapers({
         <div className="page-list">
           {!current && <Before recent={recent} onRun={run} onChange={loadRecent} />}
           {waiting && (
-            <Empty icon="offline" title="You're offline">
+            <Empty
+              icon="offline"
+              title="You're offline"
+              actions={
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => current && run(current.query)}
+                >
+                  Retry
+                </button>
+              }
+            >
               Your vault works. Searching waits for the internet.
             </Empty>
           )}
@@ -433,7 +445,17 @@ export function FindPapers({
               {!update && <Skeleton />}
               {everyoneFailed &&
                 (allOffline(failed) ? (
-                  <Empty icon="offline" title="You're offline">
+                  // Windows may say it's online with no internet behind it (a router down, a
+                  // hotel's login page): then no "online" signal ever comes, so Retry is here.
+                  <Empty
+                    icon="offline"
+                    title="You're offline"
+                    actions={
+                      <button type="button" className="button secondary" onClick={more}>
+                        Retry
+                      </button>
+                    }
+                  >
                     Your vault works. Searching waits for the internet.
                   </Empty>
                 ) : (
@@ -487,9 +509,7 @@ export function FindPapers({
                 <PaperGrid
                   label="Results"
                   rows={rows}
-                  selected={
-                    selected === null ? null : visible.findIndex((v) => v.index === selected)
-                  }
+                  selected={selectedRow < 0 ? null : selectedRow}
                   panelOpen={!!view}
                   onSelect={(i) => open(visible[i].index, "keys")}
                   onOpen={(i, how) => open(visible[i].index, how)}

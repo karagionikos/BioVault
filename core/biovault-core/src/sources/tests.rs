@@ -845,6 +845,17 @@ fn trial_numbers_from_every_registry_in_an_abstract() {
     );
 }
 
+/// A letter of several bytes ("–", "≥") near the word "EudraCT" mustn't crash the reading.
+#[test]
+fn trial_numbers_next_to_letters_of_several_bytes() {
+    for pad in 0..8 {
+        let text = format!("EudraCT{}: 2004-000123-45 – ≥ µg", " ".repeat(pad));
+        assert_eq!(trial_ids(&text), ["2004-000123-45"], "{pad}");
+        let text = format!("EudraCT {}–––––––––––––– µ ≥", "x".repeat(30 + pad));
+        assert!(trial_ids(&text).is_empty());
+    }
+}
+
 /// D150: a structured abstract's parts; an abstract without headings has none.
 #[test]
 fn labelled_parts_of_a_structured_abstract() {

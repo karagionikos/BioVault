@@ -11,6 +11,7 @@ import type {
   Species,
   StudyType,
 } from "../bindings.gen";
+import type { Lookup } from "../state";
 
 export const sourceNames: Record<Source, string> = {
   PubMed: "PubMed",
@@ -242,3 +243,17 @@ export const validEmail = (email: string) => {
     !/\s/.test(email)
   );
 };
+
+/**
+ * Read appears once Unpaywall has answered, so its words never change under the pointer, or when
+ * the lookup ends if Unpaywall failed or couldn't be asked (D153).
+ */
+export function readReady(lookup: Lookup | null): boolean {
+  if (!lookup || lookup.done) return true;
+  const asked = lookup.asked.includes("Unpaywall");
+  return (
+    asked &&
+    !lookup.pending.includes("Unpaywall") &&
+    !lookup.failed.some((f) => f.source === "Unpaywall")
+  );
+}

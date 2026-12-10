@@ -110,6 +110,7 @@ export function PaperGrid({
           key={row.key}
           role="row"
           data-index={i}
+          data-key={row.key}
           aria-rowindex={i + 1}
           aria-selected={selected === i}
           tabIndex={i === at ? 0 : -1}

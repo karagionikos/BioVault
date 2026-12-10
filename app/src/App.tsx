@@ -23,6 +23,8 @@ export default function App() {
   const [inboxRequest, setInboxRequest] = useState<Then | null>(null);
   // One toast at a time; a new one replaces it, its number restarting the timer (D141).
   const [toast, setToast] = useState<{ toast: Toast; n: number } | null>(null);
+  // Stable, so the toast's timer isn't restarted every time the shell redraws.
+  const closeToast = useCallback(() => setToast(null), []);
   const [settings, setSettings] = useState<"launch" | "gear" | null>(null);
   const [emailSaved, setEmailSaved] = useState(false);
   const [folded, setFolded] = useState(() => localStorage.getItem("sidebar-folded") === "1");
@@ -234,7 +236,7 @@ export default function App() {
               />
             </>
           )}
-          {toast && <ToastView key={toast.n} toast={toast.toast} onDone={() => setToast(null)} />}
+          {toast && <ToastView key={toast.n} toast={toast.toast} onDone={closeToast} />}
         </div>
       </div>
       {settings && (

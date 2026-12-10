@@ -190,30 +190,8 @@ impl Vault {
     /// with the same title, first author and year (`Likely`). A paper in Trash counts, so saving
     /// it again brings it back instead of making a second copy.
     pub fn find(&self, record: &Record) -> Result<Option<Match>> {
-        let ids = [
-            &record.doi,
-            &record.pmid,
-            &record.pmcid,
-            &record.openalex_id,
-        ];
-        let mut by_id = self.conn.prepare_cached(
-            "SELECT id, status, deleted_at IS NOT NULL FROM paper WHERE doi = ?1 OR pmid = ?2
-             OR pmcid = ?3 OR openalex_id = ?4 ORDER BY deleted_at IS NOT NULL, created_at",
-        )?;
-        let row = |row: &Row| -> rusqlite::Result<(String, String, bool)> {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        };
-        let shared = match ids.iter().any(|id| id.is_some()) {
-            true => by_id.query_row(params_from_iter(ids), row).optional()?,
-            false => None,
-        };
-        if let Some((id, status, deleted)) = shared {
-            return Ok(Some(Match {
-                id: id.parse()?,
-                same: Same::Yes,
-                status: status_of(&status),
-                deleted,
-            }));
+        if let Some(found) = self.sharing_an_identifier(record)? {
+            return Ok(Some(found));
         }
         let Some(year) = record.year else {
             return Ok(None);
@@ -236,16 +214,43 @@ impl Vault {
         Ok(None)
     }
 
+    /// The paper you have, live or in Trash, that shares an identifier with `record`: one query
+    /// on four columns, with no row read in full.
+    fn sharing_an_identifier(&self, record: &Record) -> Result<Option<Match>> {
+        let ids = [
+            &record.doi,
+            &record.pmid,
+            &record.pmcid,
+            &record.openalex_id,
+        ];
+        if ids.iter().all(|id| id.is_none()) {
+            return Ok(None);
+        }
+        let mut by_id = self.conn.prepare_cached(
+            "SELECT id, status, deleted_at IS NOT NULL FROM paper WHERE doi = ?1 OR pmid = ?2
+             OR pmcid = ?3 OR openalex_id = ?4 ORDER BY deleted_at IS NOT NULL, created_at",
+        )?;
+        let row = |row: &Row| -> rusqlite::Result<(String, String, bool)> {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        };
+        let Some((id, status, deleted)) = by_id.query_row(params_from_iter(ids), row).optional()?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(Match {
+            id: id.parse()?,
+            same: Same::Yes,
+            status: status_of(&status),
+            deleted,
+        }))
+    }
+
     /// For each result, the paper you have that it is ("in vault · processed / inbox", D146):
-    /// only a live paper sharing an identifier counts.
+    /// only a live paper sharing an identifier counts, so no look-alike scan runs here.
     pub fn marks(&self, results: &[Record]) -> Result<Vec<Option<Match>>> {
         results
             .iter()
-            .map(|record| {
-                Ok(self
-                    .find(record)?
-                    .filter(|m| m.same == Same::Yes && !m.deleted))
-            })
+            .map(|record| Ok(self.sharing_an_identifier(record)?.filter(|m| !m.deleted)))
             .collect()
     }
 
@@ -253,7 +258,7 @@ impl Vault {
     /// have (`find` says Yes) isn't saved twice: it's returned as it is, or brought back from
     /// Trash. A likely match is the caller's question to ask first (D142).
     pub fn save(&mut self, record: &Record) -> Result<Uuid> {
-        if let Some(found) = self.find(record)?.filter(|m| m.same == Same::Yes) {
+        if let Some(found) = self.sharing_an_identifier(record)? {
             if found.deleted {
                 self.restore(Kind::Paper, found.id)?;
             }

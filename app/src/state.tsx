@@ -60,7 +60,20 @@ export type Lookup = {
 
 const lookups = new Map<string, Lookup>();
 const watchers = new Set<() => void>();
-let listening = false;
+
+// Heard from the start, so a lookup is known even when no paper view was open (a row's Save).
+void events.detailsEvent.listen(({ payload }) => {
+  const before = lookups.get(payload.paper);
+  const asked = new Set([...(before?.asked ?? []), ...payload.pending]);
+  lookups.set(payload.paper, {
+    pending: payload.pending,
+    asked: [...asked],
+    failed: payload.failed,
+    done: payload.done,
+    refresh: before?.refresh ?? false,
+  });
+  watchers.forEach((w) => w());
+});
 
 /**
  * A lookup is starting (a save or a refresh), so its line can say so before the first answer. A
@@ -79,36 +92,7 @@ export function useLookup(paper: string | null): Lookup | null {
   useEffect(() => {
     const watch = () => redraw((n) => n + 1);
     watchers.add(watch);
-    if (!listening) {
-      listening = true;
-      void events.detailsEvent.listen(({ payload }) => {
-        const before = lookups.get(payload.paper);
-        const asked = new Set([...(before?.asked ?? []), ...payload.pending]);
-        lookups.set(payload.paper, {
-          pending: payload.pending,
-          asked: [...asked],
-          failed: payload.failed,
-          done: payload.done,
-          refresh: before?.refresh ?? false,
-        });
-        watchers.forEach((w) => w());
-      });
-    }
     return () => void watchers.delete(watch);
   }, []);
   return paper ? (lookups.get(paper) ?? null) : null;
-}
-
-/**
- * Read appears once Unpaywall has answered, so its words never change under the pointer, or when
- * the lookup ends if Unpaywall failed or couldn't be asked (D153).
- */
-export function readReady(lookup: Lookup | null): boolean {
-  if (!lookup || lookup.done) return true;
-  const asked = lookup.asked.includes("Unpaywall");
-  return (
-    asked &&
-    !lookup.pending.includes("Unpaywall") &&
-    !lookup.failed.some((f) => f.source === "Unpaywall")
-  );
 }

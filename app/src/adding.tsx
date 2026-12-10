@@ -34,6 +34,10 @@ function AddStatus({
       <p className="add-status" role="status">
         <Icon name="offline" />
         You're offline. Adding waits for the internet; Add by hand works now.
+        {/* Windows may say it's online with no internet behind it: no "online" signal comes. */}
+        <button type="button" className="text-button" onClick={() => onRetry(state.id)}>
+          Retry
+        </button>
         <button type="button" className="text-button" onClick={() => onByHand(state.id)}>
           Add by hand
         </button>

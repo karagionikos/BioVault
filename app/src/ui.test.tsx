@@ -8,8 +8,19 @@ import { createRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const core = vi.hoisted(() => {
-  const listen = () => Promise.resolve(() => {});
+  // Every listener a component registers, by event, so a test can send an event.
+  const listeners: Record<string, ((event: { payload: unknown }) => void)[]> = {};
+  const on = (name: string) => ({
+    listen: (handler: (event: { payload: unknown }) => void) => {
+      (listeners[name] ??= []).push(handler);
+      return Promise.resolve(() => {
+        listeners[name] = listeners[name].filter((h) => h !== handler);
+      });
+    },
+  });
   return {
+    listeners,
+    send: (name: string, payload: unknown) => listeners[name]?.forEach((h) => h({ payload })),
     commands: {
       paper: vi.fn(),
       settings: vi.fn(),
@@ -24,12 +35,16 @@ const core = vi.hoisted(() => {
       restorePaper: vi.fn(() => Promise.resolve(null)),
       recognize: vi.fn(),
       addByIdentifier: vi.fn(),
+      search: vi.fn(),
+      searchMore: vi.fn(() => Promise.resolve(null)),
+      recentSearches: vi.fn(() => Promise.resolve([])),
+      inbox: vi.fn(),
     },
     events: {
-      vaultChanged: { listen },
-      detailsEvent: { listen },
-      searchEvent: { listen },
-      lookupEvent: { listen },
+      vaultChanged: on("vaultChanged"),
+      detailsEvent: on("detailsEvent"),
+      searchEvent: on("searchEvent"),
+      lookupEvent: on("lookupEvent"),
     },
   };
 });
@@ -37,11 +52,13 @@ vi.mock("./bindings.gen", () => core);
 
 import { savedToast } from "./adder";
 import { AddPopover } from "./adding";
-import type { Paper } from "./bindings.gen";
+import type { Paper, PaperRow, SourceRecord } from "./bindings.gen";
 import { MenuButton, Tip } from "./components/overlays";
 import { PaperGrid, type Row } from "./components/PaperList";
 import { PaperView } from "./components/PaperView";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
+import { FindPapers } from "./pages/FindPapers";
+import { Inbox } from "./pages/Inbox";
 import { ManualForm } from "./pages/ManualForm";
 import { ShellContext, type Shell } from "./state";
 
@@ -387,5 +404,140 @@ describe("Undo after a save, and Delete (D149, D150)", () => {
     trashed.action!.run();
     await waitFor(() => expect(core.commands.restorePaper).toHaveBeenCalledWith("p1"));
     await waitFor(() => expect(shell.go).toHaveBeenCalledWith("inbox", { paper: "p1" }));
+  });
+});
+
+/** A search result with this title; `retracted` gives it the Retracted label. */
+const result = (title: string, retracted = false): SourceRecord => ({
+  sources: ["PubMed"],
+  doi: null,
+  pmid: null,
+  pmcid: null,
+  openalex_id: null,
+  title,
+  abstract: "",
+  abstract_parts: [],
+  authors: [],
+  journal: null,
+  year: 2020,
+  pub_date: null,
+  pub_types: [],
+  mesh_terms: [],
+  openalex_topics: [],
+  referenced_works: [],
+  trial_ids: [],
+  best_oa_url: null,
+  oa_checked_at: null,
+  url: null,
+  preprint: false,
+  notices: [],
+  likely: [],
+  labels: { ...labels, retraction: retracted ? "retracted" : "none" },
+});
+const update = (results: SourceRecord[]) => ({
+  search: 0,
+  update: {
+    results,
+    failed: [],
+    pending: [],
+    pages: [{ source: "PubMed", total: 2, more: false }],
+  },
+  marks: results.map(() => null),
+});
+
+describe("Find papers (D146)", () => {
+  beforeEach(() => {
+    core.commands.recognize.mockResolvedValue({ id: null, maybe_pmid: null });
+    Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
+  });
+  const search = (query: string) => {
+    const box = screen.getByRole("searchbox");
+    fireEvent.change(box, { target: { value: query } });
+    fireEvent.submit(box.closest("form")!);
+  };
+
+  it("shows a search's results even when they come before the search call returns", async () => {
+    let number = 0;
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      number = n;
+      // A search answered from the cache reports at once, before the command returns.
+      core.send("searchEvent", {
+        ...update([result("First paper"), result("Second paper", true)]),
+        search: n,
+      });
+      return Promise.resolve(null);
+    });
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    await screen.findByText("First paper");
+    core.send("searchEvent", {
+      ...update([result("An older search's paper")]),
+      search: number - 1,
+    });
+    expect(screen.queryByText("An older search's paper")).toBeNull();
+
+    // The open result filtered out: the list keeps a Tab stop (D156).
+    fireEvent.click(screen.getByText("Second paper"));
+    fireEvent.click(screen.getByRole("switch", { name: "Hide retracted" }));
+    await waitFor(() => expect(screen.queryByRole("row", { name: /Second paper/ })).toBeNull());
+    expect(screen.getAllByRole("row").filter((row) => row.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it("offline, a search waits, and Retry runs it once the internet is back (D145)", async () => {
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    core.commands.search.mockResolvedValue(null);
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    await screen.findByText("You're offline");
+    expect(core.commands.search).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect(core.commands.search).toHaveBeenCalledWith("melatonin", expect.any(Number)),
+    );
+  });
+});
+
+describe("the Inbox page (D148, D150)", () => {
+  const row = (id: string, title: string): PaperRow => ({
+    id,
+    title,
+    authors: [],
+    journal: null,
+    year: 2020,
+    labels,
+    status: "Inbox",
+    details_verified: true,
+    saved_at: Date.UTC(2026, 11, 10),
+  });
+
+  it("after Delete, focus goes to the next row once the list has reloaded", async () => {
+    let list = [row("p1", "First"), row("p2", "Second")];
+    core.commands.inbox.mockImplementation(() => Promise.resolve(list));
+    core.commands.paper.mockImplementation((id: string) =>
+      Promise.resolve({
+        id,
+        record: { ...result(id === "p1" ? "First" : "Second"), doi: "10.1/x" },
+        labels,
+        own: { study_type: null, species: null, peer_review: null, retraction: null },
+        status: "Inbox",
+        details_verified: true,
+        saved_at: Date.UTC(2026, 11, 10),
+        deleted: false,
+        read: null,
+      }),
+    );
+    core.commands.deletePaper.mockImplementation(() => {
+      list = [row("p2", "Second")];
+      core.send("vaultChanged", null);
+      return Promise.resolve(null);
+    });
+    withShell(<Inbox active request={null} anyPapers />);
+    fireEvent.click(await screen.findByText("First"));
+    await screen.findByRole("heading", { level: 2, name: "First" });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-key")).toBe("p2"));
+    expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Moved to Trash" }));
   });
 });

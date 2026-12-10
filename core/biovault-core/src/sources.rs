@@ -356,10 +356,6 @@ impl Search {
         }
     }
 
-    pub fn query(&self) -> &str {
-        &self.query
-    }
-
     pub fn update(&self) -> SearchUpdate {
         SearchUpdate {
             results: self.rows.records(),
@@ -971,8 +967,9 @@ fn trial_ids(text: &str) -> Vec<String> {
     }
     let lower = text.to_ascii_lowercase();
     for (at, _) in lower.match_indices("eudract") {
-        // The number follows within a few words: "EudraCT number: 2004-000123-45".
-        let window = &text[at..(at + 48).min(text.len())];
+        // The number follows within a few words: "EudraCT number: 2004-000123-45". Counted in
+        // letters, not bytes: a byte count can end inside a letter such as "–" and crash.
+        let window: String = text[at..].chars().take(48).collect();
         let found = window.char_indices().find_map(|(i, _)| {
             let candidate = window.get(i..i + 14)?;
             let b = candidate.as_bytes();

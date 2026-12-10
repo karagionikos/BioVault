@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { SourceRecord } from "../bindings.gen";
-import { readReady } from "../state";
 import {
   count,
   list,
@@ -8,6 +7,7 @@ import {
   needsYou,
   openIn,
   panelAuthors,
+  readReady,
   rowAuthors,
   sentenceCase,
   shortName,

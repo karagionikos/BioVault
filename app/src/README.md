@@ -21,12 +21,12 @@ Home screens (D58, D93, D102): the desktop opens on Home, the map blurred behind
 | File | What it is |
 |---|---|
 | `main.tsx`, `App.tsx` | The theme installed (a constructed stylesheet: the CSP refuses inline `<style>`) and its fonts registered; the shell: sidebar, pages, F6 and `/`, the toast, step 1.3's form at launch, offline |
-| `state.tsx` | What the shell shares: the toast, moving between pages, each paper's lookup as it arrives, Read's timing |
+| `state.tsx` | What the shell shares: the toast, moving between pages, each paper's lookup as it arrives |
 | `pages/` | Home, Find papers, the Inbox, the manual form |
 | `components/` | Icons, overlays (tooltip, menu, popover, dialog), feedback (toast, notice, empty state), badges, the paper grid, the paper view, form fields |
 | `adder.tsx`, `adding.tsx` | Adding by identifier: the lookup and its outcomes; the search box and the Add by DOI or PMID popover |
 | `dialogs/` | Step 1.3's form, "Is this the same paper?", "Discard this paper?" |
-| `lib/` | Wording, links and filters (pure, tested without a DOM), and small page helpers |
+| `lib/` | Wording, links, filters and Read's timing (pure, tested without a DOM), and small page helpers |
 | `app.css` | Every style, from the theme file's variables |
 
 ## Map rules to know before writing code

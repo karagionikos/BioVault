@@ -5,10 +5,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU32, Ordering},
-    },
+    sync::{Arc, Mutex, PoisonError},
     thread,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -38,21 +35,17 @@ pub struct Core {
     /// One `Sources` for the whole app: the rate limits and the cache lock live in it. Opened
     /// again when the settings change, since its `Config` is fixed when it opens.
     sources: Mutex<Option<Arc<Sources>>>,
-    /// The current search, by its number; an older search's events are ignored.
+    /// The current search, by the number the interface gave it; an older search's events are
+    /// ignored there.
     search: Mutex<Option<(u32, Arc<Mutex<Search>>)>>,
-    searches: AtomicU32,
 }
 
 type Answer<T> = std::result::Result<T, String>;
 
 impl Core {
-    fn vault(&self) -> Answer<MutexGuard<'_, std::result::Result<Vault, String>>> {
-        Ok(self.vault.lock().unwrap_or_else(PoisonError::into_inner))
-    }
-
     /// Runs `f` on the open vault; the interface hears why it failed.
     fn with<T>(&self, f: impl FnOnce(&mut Vault) -> biovault_core::Result<T>) -> Answer<T> {
-        let mut guard = self.vault()?;
+        let mut guard = self.vault.lock().unwrap_or_else(PoisonError::into_inner);
         let vault = guard.as_mut().map_err(|e| e.clone())?;
         f(vault).map_err(|e| e.to_string())
     }
@@ -87,7 +80,6 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
                 path,
                 sources: Mutex::new(None),
                 search: Mutex::new(None),
-                searches: AtomicU32::new(0),
             });
             Ok(())
         })
@@ -238,25 +230,29 @@ fn recognize(text: String, input: Input) -> Recognized {
     identity::recognize(&text, input)
 }
 
-/// Starts a search (F-01) and returns its number; its updates arrive as `SearchEvent`s. Once the
-/// sources have answered, it joins your recent searches (D146).
+/// Starts a search (F-01). The interface numbers it before asking, so it knows its updates
+/// (`SearchEvent`s) however fast they come: a search answered from the cache can report before
+/// this command returns. Once a source has answered, it joins your recent searches (D146); a
+/// search that every source failed doesn't.
 #[tauri::command]
-fn search(app: AppHandle, core: State<'_, Core>, query: String) -> Answer<u32> {
+fn search(app: AppHandle, core: State<'_, Core>, query: String, number: u32) -> Answer<()> {
     let sources = core.sources()?;
-    let number = core.searches.fetch_add(1, Ordering::SeqCst) + 1;
     let search = Arc::new(Mutex::new(Search::new(&query)));
     *core.search.lock().unwrap_or_else(PoisonError::into_inner) =
         Some((number, Arc::clone(&search)));
     thread::spawn(move || {
         let core = app.state::<Core>();
-        let mut found = 0;
+        let (mut found, mut answered) = (0, false);
         sources.run(&search, &Source::SEARCH, |update| {
             found = update.results.len();
+            answered = update.pending.is_empty() && update.failed.len() < Source::SEARCH.len();
             emit_search(&app, number, update);
         });
-        let _ = core.with(|vault| vault.remember_search(&query, found as u32, now_ms()));
+        if answered {
+            let _ = core.with(|vault| vault.remember_search(&query, found as u32, now_ms()));
+        }
     });
-    Ok(number)
+    Ok(())
 }
 
 /// Load more: each source's next page.

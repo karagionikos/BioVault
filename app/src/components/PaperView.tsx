@@ -20,11 +20,12 @@ import {
   noticeLink,
   openIn,
   panelAuthors,
+  readReady,
   sentenceCase,
   sourceNames,
   trialLink,
 } from "../lib/format";
-import { readReady, startLookup, useLookup, useShell, useVault, type Lookup } from "../state";
+import { startLookup, useLookup, useShell, useVault, type Lookup } from "../state";
 import { InVault, PanelLabels, StatusDot, Unverified } from "./badges";
 import { Empty, Notice } from "./feedback";
 import { Icon, Spinner } from "./Icon";
@@ -57,13 +58,19 @@ export function PaperView({
   const id = target.kind === "paper" ? target.id : null;
   // The paper shown is the one asked for: one loaded for an earlier target counts for nothing.
   const paper = loaded && loaded.id === id ? loaded : null;
+  // The page passes a new onClose on every redraw: kept in a ref, so the paper loads once per
+  // paper and again only when the vault changes.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
   const load = useCallback(() => {
     if (!id) return;
     commands.paper(id).then(
-      (p) => (p.deleted ? onClose() : setPaper(p)),
+      (p) => (p.deleted ? close.current() : setPaper(p)),
       () => setPaper(null),
     );
-  }, [id, onClose]);
+  }, [id]);
   useVault(load);
   const lookup = useLookup(id);
   const record = target.kind === "preview" ? target.record : paper?.record;

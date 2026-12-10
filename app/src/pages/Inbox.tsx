@@ -2,8 +2,8 @@
 // step 1.4, by `inbox_since`). Selecting one opens the paper view beside the list. A long Inbox
 // draws only what's on screen (`content-visibility`).
 
-import { useCallback, useRef, useState } from "react";
-import { savedToast } from "../adder";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { manualFrom, savedToast } from "../adder";
 import { AddPopover } from "../adding";
 import {
   commands,
@@ -95,7 +95,6 @@ export function Inbox({
       lines: <span className="caption">Saved {day(p.saved_at)}</span>,
     })),
   ];
-  const offset = draft ? 1 : 0;
   const selectedId =
     panel?.kind === "paper" ? panel.id : panel?.kind === "form" ? (panel.editing ?? "draft") : null;
   const selected = selectedId ? rows.findIndex((r) => r.key === selectedId) : -1;
@@ -111,18 +110,28 @@ export function Inbox({
     else go();
   };
 
+  // After a delete, focus goes to the next row (D150) once the Inbox no longer lists the deleted
+  // paper; the reload and Delete's own reply can come in either order.
+  const shown = useRef(papers);
+  const focusAfter = useRef<{ gone: string; next: string | null } | null>(null);
+  const focusNext = () => {
+    const after = focusAfter.current;
+    if (!after || shown.current.some((p) => p.id === after.gone)) return;
+    focusAfter.current = null;
+    if (after.next)
+      document.querySelector<HTMLElement>(`.inbox [role=row][data-key="${after.next}"]`)?.focus();
+  };
+  useEffect(() => {
+    shown.current = papers;
+    focusNext();
+  }, [papers]);
+
   const deleted = (id: string) => {
     const at = sorted.findIndex((p) => p.id === id);
     setPanel(null);
     const next = sorted[at + 1] ?? sorted[at - 1];
-    window.setTimeout(() => {
-      if (next)
-        document
-          .querySelector<HTMLElement>(
-            `.inbox [role=row][data-index="${sorted.indexOf(next) + offset - 1}"]`,
-          )
-          ?.focus();
-    });
+    focusAfter.current = { gone: id, next: next?.id ?? null };
+    focusNext();
     shell.toast({
       text: "Moved to Trash",
       action: {
@@ -138,18 +147,7 @@ export function Inbox({
   };
 
   const addIdentifier = (paper: Paper, id: Identifier) => {
-    const r = paper.record;
-    const form: ManualPaper_Deserialize = {
-      title: r.title,
-      authors: typedAuthors(paper),
-      journal: r.journal ?? "",
-      year: r.year?.toString() ?? "",
-      doi: id.kind === "Doi" ? id.value : (r.doi ?? ""),
-      url: r.url ?? "",
-      abstract: r.abstract,
-      pmid: id.kind === "Pmid" ? id.value : r.pmid,
-      pmcid: id.kind === "Pmcid" ? id.value : r.pmcid,
-    };
+    const form = { ...formOf(paper), ...manualFrom(id) };
     void commands.editManual(paper.id, form).then(() => {
       startLookup(paper.id, false);
       void commands.refreshDetails(paper.id, null);
@@ -260,17 +258,7 @@ export function Inbox({
               setPanel({
                 kind: "form",
                 editing: paper.id,
-                start: {
-                  title: paper.record.title,
-                  authors: typedAuthors(paper),
-                  journal: paper.record.journal ?? "",
-                  year: paper.record.year?.toString() ?? "",
-                  doi: paper.record.doi ?? "",
-                  url: paper.record.url ?? "",
-                  abstract: paper.record.abstract,
-                  pmid: paper.record.pmid,
-                  pmcid: paper.record.pmcid,
-                },
+                start: formOf(paper),
               })
             }
             onAddIdentifier={(paper) => {
@@ -308,6 +296,22 @@ export function Inbox({
 const confirmLeave = (): Promise<boolean> =>
   leaving.guard ? leaving.guard() : Promise.resolve(true);
 
-/** A hand-entered paper's authors as the form asks for them: "Ferracioli-Oda E, …" (D149). */
-const typedAuthors = (paper: Paper) =>
-  paper.record.authors.map((a) => shortName(a.name)).join(", ");
+/**
+ * A hand-entered paper as the manual form's fields, for Edit details and for Add a DOI or PMID
+ * (D150): one place, so a new field reaches both. Authors as the form asks for them,
+ * "Ferracioli-Oda E, …" (D149).
+ */
+function formOf(paper: Paper): ManualPaper_Deserialize {
+  const r = paper.record;
+  return {
+    title: r.title,
+    authors: r.authors.map((a) => shortName(a.name)).join(", "),
+    journal: r.journal ?? "",
+    year: r.year?.toString() ?? "",
+    doi: r.doi ?? "",
+    url: r.url ?? "",
+    abstract: r.abstract,
+    pmid: r.pmid,
+    pmcid: r.pmcid,
+  };
+}

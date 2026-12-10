@@ -39,6 +39,7 @@ export function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void 
   }, [toast, onDone]);
   const hold = (on: boolean) => {
     held.current = on;
+    window.clearTimeout(timer.current);
     if (!on) timer.current = window.setTimeout(onDone, duration("toast"));
   };
   return (
