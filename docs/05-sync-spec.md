@@ -54,6 +54,8 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 | Fingerprints | Derived data keyed by `(node, model, content_hash)` | Identical on both sides; dedupe |
 | Derived paper status | Recomputed locally after applying ops | Never synced as a decision |
 
+**Open for Phase 2 (D164): a true undo of a fresh save.** D161 asks that Undo right after a save remove the paper for good, not move it to Trash. That would be a delete followed at once by a purge. With one device it leaves nothing behind; once devices pair, a device that already received the paper keeps it in Trash for its own 30 days, so it changes the purge rule above. Nikos decides it with sync in Phase 2. Until then Undo after a save moves the paper to Trash (D149), and the rule above stands.
+
 ## Discovery & pairing
 
 **Discovery:** each running app advertises an mDNS/DNS-SD service `_biovault._tcp.local` with its device id and port. On Android the app first needs the runtime permission `ACCESS_LOCAL_NETWORK` ("Nearby devices"): from Android 17 (target SDK 37) every LAN packet, mDNS and TCP alike, is blocked without it. Ask for it before the first discovery; if it's denied, sync can't run, so say so and show where to grant it. While discovering, the app also holds a multicast lock (D85). **Fallback:** enter `ip:port` manually (for routers that block multicast) (F19).

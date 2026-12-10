@@ -26,6 +26,7 @@ gradlew   text eol=lf
 *.onnx    binary
 *.parquet binary
 *.sqlite  binary
+*.woff2   binary
 
 # Lockfiles: collapsed in GitHub diffs
 Cargo.lock        linguist-generated=true

@@ -134,6 +134,765 @@ A personal research vault for life-science and health research, running on deskt
 ### P1 step 1.2 (2026-11-29)
 - 🟡 D90 (my calls, five of them settled by Nikos on 2026-11-29, see (10); nothing human-owned) **Source clients, identity merge, evidence labels** (F-01, core side). (1) **Modules** `sources` (one submodule per source), `identity` and `labels` in `biovault-core`. The Tauri commands and events come with the search screen in 1.3, and so do paging ("Load more"), the filters and the "in vault" marks (nothing can be saved before 1.3). (2) **HTTP:** `ureq` 3 (blocking) with rustls, ring and webpki-roots, so TLS needs no OpenSSL on Android; ring's C code builds with the NDK (`cargo check --target aarch64-linux-android`). PubMed's `efetch` answers only in XML, read with `roxmltree`. A search runs the three sources on three threads and hands back a `SearchUpdate` each time one answers or fails: every result so far, merged and labelled, the failed sources with why, the ones still running. (3) **Etiquette:** PubMed is searched with `sort=relevance` (its Best Match) and sent `tool=biovault` plus the contact email; NCBI 3 requests/s (10 with an API key), Crossref 5/s (10 with the email, its polite pool), the others 10/s. A request is tried again 3 times, after 0.5, 1 and 2 s, when there's no connection, HTTP 429 or a server error; one that timed out (30 s) isn't, so a hanging source fails within half a minute instead of two. HTTP 404 means no such record. OpenAlex is asked only for the fields BioVault reads (`select`), and lookups use its single-work endpoint, which is free, not a filtered search. Unpaywall requires the contact email: without one it's reported as failed. (4) **Cache:** schema v2 adds `api_cache`, device-local, written directly rather than through the op log since it holds no vault data. Each answer is stored under its request *without* the email and API keys, so secrets never land in the vault file. Only an answer that parses is cached: NCBI reports failures inside normal HTTP 200 answers (an `ERROR` field from `esearch`, an `<eFetchResult><ERROR>` document from `efetch`), and those must be asked again, not replayed for a day. A cached answer this build can't read is fetched again. Lifetimes: searches 1 hour, lookups 30 days, Unpaywall 7 days. 06 first said 24 h for searches, but one search stores about 1.2 MB and SQLite never shrinks its file, so a day of searching would have swelled the vault file by tens of MB, and by more with the app left open, as expired answers were only deleted at startup (found in the audit). Expired answers now leave each time a new one is stored; that scans the table (8 ms for a 12 MB cache on the desktop), so `expires_at` gets an index only if the phone needs one. "Not found" isn't cached. "Refresh details" (1.3) will have to skip the cache. (5) **Identity:** `same` says yes when two records share a DOI, PMID, PMC ID or OpenAlex ID; no when an identifier of the same kind differs, whatever the titles; else *likely* on the fuzzy rule of 06. Recording the fixtures showed why the middle rule matters: OpenAlex lists two reprints of the test paper (FOCUS, 2014 and 2018) with its exact title and authors but their own DOIs. `merge` groups records that share an identifier (transitively), then shows a likely match as the better-ranked paper, kept apart in its `likely` list (see (10)): that's the results list. Fields come from the first record in the order PubMed, Europe PMC, OpenAlex, Crossref, Unpaywall that has them, so PubMed gives MeSH and publication types; topics and references come from OpenAlex (the only source of them); preprint status asks Europe PMC first, then PubMed, OpenAlex, Crossref; sources, trial numbers and notices are pooled. Ranking: a paper's best position in the sources' interleaved lists, divided by how many sources returned it, its look-alikes' sources included. (6) **Details on save:** rounds of lookups, each source asked once, by the identifiers known so far (PubMed only by PMID, so it often comes in the second round). An answer whose identifiers conflict with those known is dropped: OpenAlex and Unpaywall answer a preprint's DOI with its published version, and joining the two is left to the offer to merge planned for P3 (Open items in 10). (7) **Labels:** study type takes the strongest design listed: meta-analysis, systematic review, RCT, clinical trial, observational, case report, review, then other (editorials, letters, protocols, errata, guidelines). PubMed's "Scoping Review" counts as a review. Generic types ("Journal Article", `research-article`, OpenAlex's `article`) say nothing, so unknown; a preprint with no design is `preprint_other`. Europe PMC's JATS article types and OpenAlex's types are read too, as fallbacks. Species: *Humans* and *Animals* → mixed; either alone → human or animal; in-vitro MeSH (*In Vitro Techniques*, *Cells, Cultured*, *Cell Line*, *Cell Line, Tumor*, *Cell Culture Techniques*, *Primary Cell Culture*, *Organ Culture Techniques*, *Organoids*) → in vitro only without either check tag (see (10)). Retraction, strongest first: retracted, withdrawn preprint, expression of concern, correction; "none" only when PubMed, Europe PMC or Crossref has the paper, else unknown. A partial retraction counts as retracted, a journal's "withdrawal" too (the stronger warning). Europe PMC has no field for withdrawn preprints (the recon fact above assumed one): their servers retitle them "WITHDRAWN", and that's what's read. MeSH headings keep a `major` flag for 1.4's category suggestions (03 updated). (8) **Fixtures:** `fixtures/sources/`, recorded from the live APIs by an ignored test (`record_fixtures`) with a placeholder contact email, and with every abstract removed except the CC-BY test paper's: the others are their publishers' text, and the repository is public (found in the audit; the paper is credited in THIRD_PARTY_NOTICES); `index.json` maps each request, without the etiquette parameters, to its answer, and a test fails on any request that wasn't recorded. Three papers: Ferracioli-Oda et al. 2013 (a meta-analysis in all five sources), Wakefield et al. 1998 (retracted, plus an expression of concern and a correction), a withdrawn PsyArXiv preprint; plus one search ("melatonin for the treatment of primary sleep disorders") that finds the first paper in all three search sources. 1.2 MB, mostly the three 25-result search pages. (9) **Dependencies:** `ureq` 3.5 and `roxmltree` 0.21, all permissive; webpki-roots is CDLA-Permissive-2.0, already allowed (D81). Their ISC and CDLA notices join 1.8's list of texts to bundle. Markup is stripped from Europe PMC and Crossref text only where a `<` opens a tag: abstracts write `p<0.001` and MEDLINE `<or=`, and the first version of the stripper dropped everything from such a `<` to the next `>` (72 of 266 words of the test paper's abstract; found in review). (10) **Nikos decided (2026-11-29):** a search result that holds a likely match **asks on save** ("Is this the same as …?") before the look-alike's identifiers and fields join the paper, so a fuzzy match never enters the vault unasked; until 1.3 builds that prompt, the core keeps look-alikes in `Record::likely`, uncombined. For species the **check tags win**: a human cell-line study reads human, not in vitro (my proposal was in vitro, the weaker evidence level). Kept as proposed: a preprint titled exactly "WITHDRAWN" is a withdrawn preprint; a partial retraction reads retracted; the fixtures keep the real 25-result pages (1.2 MB once the abstracts are out).
 
+### Design Q&A (2026-11-30)
+- ✅ D91 **Design lives in the BioVault Design System; the theme file is generated from it.** The Claude Design System artifact "BioVault" is the only place design is made. It holds every color, size, font, line style, motion timing and map number as a token (motion as the `duration` and `easing` token families), each component as a spec (a README with its states and the theme keys it reads, plus a live preview), the icons, the fonts and the app-icon master. Figma isn't used. The Design canvas only arranges screens and map studies from the installed Design System and never introduces a value. Agents write the app's React components from the specs; the Design System holds no component code. After each design phase, `tokens.json`, the fonts, the icons and the app-icon master are exported into the repo (`app/src/theme/tokens.json`, `app/src/assets/…`). `npm run theme` (`app/scripts/theme.ts`) then generates `app/src/theme/theme.gen.ts`: CSS variables for the panels and plain values for the map renderer. CI regenerates it and fails on any difference, and both files are committed. Changes go one way: the Design System first, never the theme file by hand. Refines D60 and D75.
+- ✅ D92 **Design before step 1.3; no placeholder theme.** Development pauses until the design that 1.3 needs is done: the direction, the foundations, the core components, and the shell, search, add-by-identifier, Inbox and paper screens. Step 1.3 then starts on the real tokens, with no placeholder theme and no re-skin. Map design and the 1.4+ items continue alongside development, each finished before its step. First run (F-16) stays at 1.8; until then, 1.3 uses a small temporary form for the contact email and API keys (the roadmap's proposal). Answers two open questions for 1.3: "The theme file" and "Where do the contact email and the API keys live until 1.8?"
+- ✅ D93 **The map stays home; Nikos designs the desktop shell.** The map remains the desktop home and the signature view (D33, D58). Nikos's own shell design, brought to design sitting 1, replaces D58's three-pane layout (side panels for search, Inbox and categories, and a paper panel on click). While you process a paper, the map stays visible so you see its dot fill (D59). Design starts at Nikos's full screen (1920 × 1080, 100 %, maximized), with smaller sizes after. Refines D58.
+- ✅ D94 **Map color says what a node is, not its category.** Papers are one main color: muted while in the Inbox, solid once processed. Everything you add yourself (findings, notes, sketches, leads and your links) is one neutral contrasting color. Warning colors (retraction) stay separate and are only marks, never fills. There are no per-category colors on the map, no category color picker and no category nodes. Categories show through node labels (D97), filters, the category tree and the layout's weak category force. The optional `category.color` column (schema v1) stays unused. Changes D32 ("colored by category") and item 4 of 07's design brief.
+- ✅ D95 **A paper's dot grows with its connections.** Size follows the number of typed links in both directions, on a square-root scale with a soft cap; Inbox dots stay at the base size. The look is fixed: no display or force sliders. Settles 07's "size could reflect number of findings/links".
+- ✅ D96 **Everything you add appears on the map.** Findings, notes and sketches are small nodes tied to their paper, or to their finding when a paper has several. A note's subnotes hang off it, one level deep. These nodes are always shown; zooming in adds their details, not their presence. The findings-layer switch goes; the leads layer keeps its switch. Typed links still join papers, findings and leads only. The tie from a small node to its parent isn't a typed link, so sketches still never feed links, "related" or search, and D67 holds. 🟡 (my call) Small nodes sit in slots around their parent, outside the d3-force simulation, and their positions come from the parent. So the layout's cost follows the paper count, and D73's position table keeps papers and leads only. Step 1.7 re-measures speed with the real mix. Subnotes need a parent reference on note and sketch blocks, a migration with step 1.4. Changes D21 ("paper-level view by default") and D32's findings layer.
+- ✅ D97 **Map labels: category and short title, then author and year.** Zoomed in, a paper's label shows its category (the deepest category of the first one you picked) with a short title of about 40 characters. Closer in, author and year join. Small nodes stay unlabeled until their paper is focused. Refines 07's zoom behavior.
+- ✅ D98 **Map gestures: drag pins, Shift-drag links.** D73 stays: dragging a dot moves and pins it. Shift-dragging from one dot to another draws a link, then you pick its type; a "Link to…" action does the same from the keyboard. Settles the clash between D73's drag-to-pin and F-07's drag-to-link.
+- ✅ D99 **One search box for papers and the vault.** Online search (F-01) and vault search (F-10) share one search box with a scope switch (Find papers / My vault). The placeholder always names the current scope, and `/` opens the box on the last scope used.
+- ✅ D100 **Bundled fonts may use SIL OFL-1.1.** This applies to font files only. Each font's copyright notice and license text ship with the app, and no font is sold on its own. Prefer fonts without a Reserved Font Name, since a subset counts as a modified font. Bundled fonts cover Latin (with Latin Extended-A and -B and Latin Extended Additional), Greek, sub- and superscripts and math symbols; other scripts fall back to system fonts. Font files come from the Design System (D91), not npm, so `npm run licenses` and `deny.toml` don't change. Refines D63.
+
+### Design sitting 1 (2026-12-04)
+- ✅ D101 **The theme generator is its own tooling task, between sittings 2 and 4.** `app/scripts/theme.ts` (`npm run theme`) is written outside step 1.3: it is tooling for the design exports, not a 1.3 screen, so D92's pause holds. At the end of sitting 2 the coding agent gets the finished F2 spec (token names; which families become CSS variables and which become plain map values; theme key names) and a real `tokens.json` exported from the Design System with sitting 2's colour tokens (**Export 0**). The script is written against that export, never against a hand-written file. At sitting 4, Export 1 runs through `npm run theme` for real, proving the pipeline early. A naming problem found when the generator meets an export is fixed in the Design System and re-exported; `tokens.json` and `theme.gen.ts` are never edited by hand. Not design's job: the script, its `package.json` entry, its Vitest test, Prettier and lint handling of the generated file, the CI step and the README lines; screens reading the CSS variables, font loading and the map reading its values stay 1.3 work. Rejected: (B) exports 1 and 2 only copy files and the script becomes the first 1.3 task, which would hide a naming mistake for nine sittings; (C) every export moves to sitting 9, the simplest but with feedback last. Supersedes the design–dev map's export-timing proposal. Refines D91, D92.
+- ✅ D102 **Desktop shell: a sidebar and the map, with Home over the blurred map.** Nikos's design. A persistent frame of a narrow left sidebar and the map filling the rest. **Sidebar:** logo and a collapse toggle at the top (collapsed shows icons only); the tools as icon + label rows (Home, Map, Inbox with its count always visible per F-04, Vault, Categories); at the foot, the vault's name and a settings button (no accounts, D42). **Home:** the map rendered behind everything, blurred and faded; one centred search box, with a heading above it and a stats line below (papers · Inbox · last saved). The heading rotates general prompts with a personalised greeting ("Good evening, Nikos"), about one greeting in three. Inside the box sit a + button, the scope switch (D99), and a Send button that shows only after typing. **The + menu:** "Paste DOI" takes identifiers (DOI, PMID, PMCID). "Add link" takes any URL: a paper's URL resolves to the paper (F-03), and any other link is saved as a lead holding it (D27). Until leads arrive (step 1.5), Add link takes paper URLs only. "New note" and "New sketch" are designed now and hidden until sketching (P3 #5), where what they create is decided (notes and sketches live inside findings today, D67, D96). **Map:** a click anywhere on the blurred map outside the box fades the blur while the box slides down and docks bottom-centre as a one-line bar (no + and no scope switch there; the placeholder names the scope, D99). Vault search there highlights matches on the map. The sidebar's Home row plays the same motion in reverse. Clicking or typing in the search box never triggers the transition. `/` opens the search box, with no visible hint. **Paper view:** a panel on the right over the live map, so the dot stays in sight while processing (D93). **Your name:** there is none until Settings and first run arrive (step 1.8). Until then Home shows only general prompts, and the sidebar reads "Your vault". The name setting itself is designed with first run and Settings. One blur over the whole Home map is allowed; blur on individual dots stays ruled out (D72). The native Windows title bar stays (AS-4). Replaces D58's three-pane desktop layout (D93). Still open, with their sittings: where "Find papers" results appear (4 or 8); the minimum window size and the smaller sizes (4).
+- ✅ D103 **Visual direction: Field notebook.** (F1) A light paper ground, ink-dark text and an annotated, written-in feel: your own words set apart like writing on ruled lines, the map drawn like ink on paper. From Nikos's references (the Perplexity and Claude home screens): the narrow sidebar (logo at the top, a short tool list, the user at the bottom), one large centred input with an action row inside it, a calm neutral palette, generous whitespace and little noise, plus Claude's personalised greeting. Seven principles (the map is the vault; faint to full is the reward; your words look like yours; ink where it means something; evidence in scientific terms; calm by default; honest about gaps) and the updated do/don't list are in the Design System README. Chosen over Night atlas (dark neutral) and Lab instrument (dark, tactile); all three stay on the canvas "BioVault · Phase 1". Fonts, colours, icons, the logo and component styles are provisional and will still change. Settles brief §2 and AS-2.
+- ✅ D104 **Light theme first; a dark theme will follow.** (Q-1) Phase 1 is designed in light only. A dark theme is committed, not optional (changes brief §7: "only if wanted"); its timing is open. Colours are therefore named by role, so dark is a second set of values for the same names. `theme choice` is already a synced setting (03).
+- ✅ D105 **Empty states are text plus a matching icon.** (A3) No illustrations. Each empty state gets one short line of copy and an icon from the UI icon set. A3 is folded in: the empty-state icons are drawn with the icon set (A1, sitting 5), C15's empty-state block gets an icon slot instead of an image slot (sitting 7), and sitting 18 keeps only the app icon and wordmark (A2) and the final export.
+- ✅ D106 **How design work is kept during the sittings.** (1) The F1 direction sketches carried throwaway values on the Design canvas, the one exception to "the canvas never introduces a value" (D91). Nothing from them is copied into tokens: Field notebook is rebuilt as tokens from sitting 2. (2) There is one Design System, "BioVault" (created 2026-12-02); two empty duplicates were deleted. (3) Its first write (sitting 1) is the identity README only, with no token names. Its cover is added after sitting 3, once colour and type exist. Refines D91.
+- ✅ D107 **Map controls and the retraction mark, decided early.** Nikos's call at sitting 1; C17 and C20 still specify them at sittings 10–11. **Toolbar (top right):** one horizontal row of two buttons, Timelapse and an options menu holding the rest (layers, filters, Tidy up, Frame all). No zoom buttons: zoom with the wheel, a pinch, or the + and − keys. Timelapse is Phase 3 (D74, D77): the button is designed now and hidden until P3 #1, so Phase 1 builds show only the options menu. **Legend:** behind a bottom-left button that opens and closes it. **Retracted or withdrawn papers:** a faint red ring around the dot, also in the legend, replacing AS-12's mark. A ring around a paper means retraction only (selection is a soft halo), so the mark keeps working without colour (a hard rule); C17 confirms it in greyscale. Changes C20 ("zoom + and −") and AS-12.
+- ✅ D108 **A processed paper shows its findings before its abstract.** In the paper view, a processed paper's Findings come right after its labels and actions, above Categories and the Abstract: your own understanding is what you come back for, and it keeps the takeaway in view. Previews and Inbox papers lead with the abstract, which is what you read to decide. Once processing starts, the finding editor appears above the abstract, so the order flips at the moment the paper becomes yours. Refines S5 and S6.
+
+### Design sitting 2 (2026-12-05)
+- ✅ D109 **Export paths; the app-icon master goes to `app/app-icon.png`.** The Design System's exports land in the repo as follows. `tokens.json` → `app/src/theme/tokens.json`, the only input to `npm run theme`; the Design System's compiled `tokens.css` is ignored. Fonts → `app/src/assets/fonts/`. Icons → `app/src/assets/icons/`. The app-icon master (a 1024 × 1024 PNG) → `app/app-icon.png`: Tauri's default input, so `npm run tauri icon` needs no arguments and writes `app/src-tauri/icons/` (step 1.8). The master stays out of `app/src/`, so the web bundle never carries it. Refines D91, which put the master under `app/src/assets/…`.
+- ✅ D110 **The theme generator's contract.** Agreed with the coding side and settled by Nikos on 2026-12-04. **Names:** only `a–z`, `0–9` and `-`, for tokens, theme ids, font-family keys and type styles; unique across families except type styles. **Routing by name:** a `map-` name goes to the map object; a `map-` colour is also a CSS variable, so screen parts that mirror map marks (legend swatches, the Inbox/processed dot, the hover card) use the same token; every other name becomes a CSS variable `--<name>` only. `map-label-` is reserved for the map's label styles and colours (D97). **Values:** each family has one form. Colours are hex only (`#rrggbb`, `#rrggbbaa`) or a reference `{name}`. An alpha that differs between themes is folded into the colour as 8-digit hex; otherwise it is a single `opacity` number. **References** (colours only) stay `var(--other)` in the CSS and are resolved per theme for the map, since PixiJS can't read `var()`. **Output, `theme.gen.ts`:**
+  - `themeIds`.
+  - `css`, with no comments: values that don't vary by theme in `:root`; the first theme as `:root, [data-theme="light"]`; each later theme in its own `[data-theme]` block.
+  - `map`, one object per theme, `as const`, keyed by exact token names (`map.light["map-paper"]`): numbers for sizes, alphas and durations (`px` and `ms` stripped), `[x1, y1, x2, y2]` arrays for `map-` easing tokens, hex strings for colours.
+  - `fonts`: family, weight, style and the file via Vite `?url`. Step 1.3 registers them with the FontFace API; there is no `@font-face` in the CSS.
+  - Font stacks become `--font-<key>`. Each type style becomes `--type-<style>-family`, `-size`, `-line-height`, `-weight` and `-tracking`, with no CSS classes. `map-label-…` styles go to the map object instead.
+  - Usage notes become TSDoc above each key.
+
+  **Strict, with no warnings mode:** one run lists every error, and CI fails on an unknown family, a value in the wrong form, a duplicate name, a missing, self- or looping reference, a colour missing from a theme, an illegal character, or any unexpected key. The Design System's housekeeping keys (`name`, `version`, `meta`, `themes`, `note`, `usage`, `sample`) are known. Spec: `F2-token-spec.md`. Refines D91, D101.
+- ✅ D111 **Until the map renderer exists (step 1.7), the shell sits on an empty map ground.** Steps 1.3–1.6 run inside the shell (D102) before there is a map. Until 1.7, Home's search box and the paper view sit on the plain map ground with no dots, and the sidebar's Map row stays hidden. The faint → full moment shows from 1.7 on. There is no extra map work before 1.7, and nothing is in daily use before M1. Designed as an S1 state at sitting 8. Refines D102.
+- ✅ D112 **The light colour system (F3).** Nikos chose role by role on 2026-12-05, starting from the Field notebook sketches; 36 colour tokens, each with a usage note, are in the BioVault Design System. **Grounds:** `surface-app` #f4f1e9, `surface-sidebar` #ede9de (the darkest ground: every text colour is checked on it), `surface-raised` #fdfcf8, `surface-panel` #fbf9f3, `map-ground` #f7f4ec with a dot grid `map-grid` #e4decf. **Lines:** `border-subtle` #d8d2c4; `border-control` #958d80, 3.2:1 on raised (the 3:1 soft goal). **Text:** `text-primary` #1d1b18, `text-secondary` #55504a, `text-tertiary` #6b655b, `text-disabled` #a39c90, `text-inverse` #ffffff. **Accent:** burnt orange `accent` #b85a1a, with `accent-hover` and `accent-pressed` 8% and 16% darker and `accent-subtle` a 10% tint. Orange words use `accent-text` #a65016, because the accent itself is 3.8:1 as text. `focus-ring` → `{accent}`. **Neutral states:** `selection` is `border-subtle` at 60%; `scrim` is ink at 25%. **Your words:** `your-words-text` #3b3631 on ruled lines `your-words-rule` → `{border-subtle}`. **Map base:** `map-paper` ink blue #1f3a78, `map-user` warm graphite #8c8275. **Warnings and status:**
+  - `danger` cool crimson #b8323f, also `error` → `{danger}`, so there is one red;
+  - `caution` yellow #b8a81a for fills, borders and icons, with `caution-text` #6e6410 for its words;
+  - `notice` slate #4a5568;
+  - `success` deep teal-green #1f6b5d, the more harmonic with the ink blue of Nikos's two;
+  - `info` → `{text-secondary}`.
+
+  🟡 (my call) The scrim and `caution-text` were picked by me at Nikos's request. `surface-hover` and `surface-pressed` (ink at 5% and 9%), `danger-subtle` (8%) and `caution-subtle` (18%) are derived the same way as the accent's states. Every reading-text pair passes 4.5:1 on every ground; the table is in the Design System README. The warning tiers differ in lightness (danger 0.13, caution 0.38), but `danger`, `success` and `notice` sit close and rely on their icons and words, which are always shown. Replaces sitting 1's provisional colours. Refines D103, D104.
+- ✅ D113 **Token names: roles only, one grammar (F2).** Colour has no raw palette layer: each role holds its hex per theme, and roles that share a value reference each other. A dark theme gives every role a second value; names never change. Names follow `<group>-<role>[-<variant>][-<state>]` for the interface and `map-<thing>[-<variant>]-<property>` for the map, in lower case. The rules:
+  - a name says what a token does, never its lightness or hue;
+  - a colour too light for words gets a `-text` sibling;
+  - a tint used as a fill is `-subtle`, in 8-digit hex;
+  - states are tokens (`-hover`, `-pressed`), never ad-hoc tints;
+  - scales count in steps of the base unit (`space-4` = 16 px).
+
+  The naming guide, with 15 worked examples, is in `F2-token-spec.md`. Refines D110.
+- ✅ D114 **Families by value form; the Design System page's own file shape; Export 0.**
+  - **Families:** beyond the built-ins (`color`, `shadow`, `spacing`, `radius`, `type`), six families grouped by value form, each with one validator: `size` (px), `border-width` (px), `opacity` (0–1), `z-index` (integer), `duration` (ms) and `easing` (cubic-bezier). Map numbers sit in them under `map-` names. 🟡 (my call) If a family nears the Design System's 60-token limit, its `map-` tokens move to a family of their own (`map-size`). Each family's theme-file key is listed in the spec.
+  - **The page check (2026-12-05):** a token edited by hand on the Design System page survived with `duration` and `easing` intact ("No motion family" in its notes means only that it has no special motion view). When the page saves, it rewrites the file: it adds empty built-in families (`type`, `spacing`, `radius`), may drop a family's `note`, and reorders top-level keys. So the generator accepts empty families, treats notes as optional and never depends on key order. Its output order is the spec's family order, then each token's order in the file.
+  - **Export 0** (the 36 colour roles, in the page's file shape) was delivered with the final spec on 2026-12-05.
+
+  Refines D110.
+
+### Design sitting 3 (2026-12-05)
+- ✅ D115 **The map palette (F4).** Nikos picked each item on 2026-12-05 from a comparison sheet that showed every option in colour and in greyscale. He took the sitting-1 sketch's value everywhere except dimming. All 12 new colours and 2 alphas are in the BioVault Design System, each with a usage note.
+  - **Papers:**
+    - Inbox: `map-paper-muted-fill` #1f3a7833 (ink blue at 20%) inside `map-paper-muted-stroke` #1f3a78b3 (70%, 4.4:1 on the map ground).
+    - Selected: a soft halo, `map-paper-selected-halo` #1f3a7829 (16%).
+    - Retracted or withdrawn: a faint ring, `map-paper-retracted-ring` #b8323f80 (crimson at 50%, 2.2:1). It is faint on purpose; the paper view and the hover card say it in words.
+    - Dimmed (focus mode, filtered out): the whole object fades to `map-dimmed-alpha` 0.25, fill and outline together, the same in every theme.
+  - **Hover and new papers have no colour state.** Hover shows the pointer and the hover card only (Android has no hover). A newly added paper arrives with motion only (F8, sitting 4).
+  - **Your additions (graphite):**
+    - Findings: `map-finding-fill` → `{map-user}`.
+    - Notes and sketches: `map-note-fill` #8c8275b3 (70%), one step quieter than findings.
+    - An open lead ◇: `map-lead-fill` #8c827524 (14%) inside `map-lead-stroke` → `{map-user}`. A resolved lead fades to `map-lead-resolved-alpha` 0.4.
+    - The tether from a finding or note to its paper: `map-tether-stroke` #8c827559 (35%). Tethers are not typed links.
+  - **Labels:**
+    - The short title: `map-label-text` → `{text-secondary}` (7.3:1).
+    - The category line: `map-label-category-text` → `{text-tertiary}` (5.3:1).
+    - The halo behind both: `map-label-halo` → `{map-ground}`.
+  - **Checks:**
+    - In greyscale (CIE L\*), solid papers read 26, the Inbox outline 48 around a fill of 83, and dimmed papers 80 with no outline. Solid, Inbox and dimmed tell apart without colour, and the Inbox outline is what separates Inbox from dimmed.
+    - The graphite additions differ from every paper state by ΔE 14 or more, and by shape.
+    - The only warning colour on the map is the retraction ring, which differs from every other map mark by ΔE 20 or more.
+    - `notice` (slate) and `map-paper` are ΔE 13 apart but never meet: corrections show only in the paper view, as a badge with words.
+
+  🟡 (my call) I named the tokens under D113, with `map-dimmed-alpha` in place of the sheet's working name `map-dim-alpha`. **Parked for sitting 10:** Nikos wants a smaller selection halo, about half the sketch's spread. The radius is geometry, which sitting 10 sets with the dot sizes, the ring's width and offset, the tether's width and the dot grid's pitch; the halo's colour stays. Link colours are also left to sitting 10 (C18). Refines D94, D107, D112.
+- ✅ D116 **Fonts (F5): Source Sans 3, Source Serif 4 and Source Code Pro, shipped whole and unchanged as WOFF2.** Nikos picked the three on 2026-12-05 after a comparison of candidates set in BioVault content:
+  - **Source Sans 3** for the interface, counts and years;
+  - **Source Serif 4** for paper titles, abstracts and your words;
+  - **Source Code Pro** for identifiers only (DOI, PMID, PMCID, arXiv).
+
+  **Licence:** all three are SIL OFL-1.1 with the Reserved Font Name "Source". The Google Fonts copy of Source Serif 4's OFL.txt leaves the RFN out, but the font's own copyright string and Adobe's licence both declare it. Under the OFL FAQ (2.2, and "Webfonts and Reserved Font Names" on openfontlicense.org), a subset is a Modified Version, which may not use the reserved name. A WOFF2 that changes nothing but the compression keeps the name. So, by Nikos's choice, the fonts ship whole: the Google Fonts release of each, compressed to WOFF2 with no other change (fontTools 4.67.0; the glyph outlines and every table except the ones WOFF2 itself rewrites are unchanged; the empty DSIG stub is dropped). Only the file names are ours.
+
+  **Files:** six variable fonts (weights 200–900), one upright and one italic per family. The serif also has optical sizes from 8 to 60. Total about 1.2 MB: Sans 165 + 135 KB, Serif 418 + 338 KB, Code 88 + 73 KB.
+
+  **Stacks:**
+  - `sans`: `'Source Sans 3', sans-serif`
+  - `serif`: `'Source Serif 4', 'Source Sans 3', serif`
+  - `mono`: `'Source Code Pro', 'Source Sans 3', monospace`
+
+  The serif and the mono fall back to the bundled sans for the few glyphs they lack. Scripts that none of the three covers fall back to Windows' fonts.
+
+  **Coverage:** Source Sans 3 has every glyph of the test, plus Greek, Vietnamese and all of Latin Extended-A. The serif and the mono have Greek and Vietnamese and lack only ⁻ from the test, which comes from the sans. Rare letters missing from all three (the digraph letters Ǆ–ǌ, Ǩ) fall back to Windows' fonts.
+
+  **Tabular figures:** the sans and the serif set tabular figures by default, so counts and years line up without a feature setting. The sans also has a slashed zero (`zero`) and proportional figures (`pnum`).
+
+  **Glyph test:** rendered on Nikos's Windows machine on 2026-12-05, in the built-in browser (Chromium, ClearType). Every type style set the brief's test strings cleanly, with no missing glyphs.
+
+  🟡 (my call) The files are named `SourceSans3-VF.woff2`, `SourceSans3-Italic-VF.woff2`, `SourceSerif4-VF.woff2`, `SourceSerif4-Italic-VF.woff2`, `SourceCodePro-VF.woff2` and `SourceCodePro-Italic-VF.woff2`, without the brackets in the Google Fonts file names. D100 allows OFL-1.1 and only prefers fonts without an RFN; shipping whole meets the RFN's terms. Refines D100.
+- ✅ D117 **The type scale (F5).** Nikos chose density M on 2026-12-05 (body 14, abstract 16), after a sheet that set three densities in the real fonts. Sizes are px / line height px.
+
+  | Style | Family, weight | Size | Use |
+  |---|---|---|---|
+  | `panel-title` | sans 600 | 20/26 | Panel and dialog titles, the Home greeting |
+  | `section-header` | sans 600, capitals, 0.72 px | 12/16 | Findings, Abstract, sidebar groups |
+  | `paper-title-row` | serif 500 | 16/22 | A paper in a list or result row |
+  | `paper-title-panel` | serif 600 | 24/30 | The paper view's heading |
+  | `body` | sans 400 | 14/20 | Interface text, finding cards, menus |
+  | `abstract` | serif 400 | 16/26 | Abstracts; your words in italic |
+  | `metadata` | sans 400 | 13/18 | Authors · journal · year |
+  | `caption` | sans 400 | 12/16 | Hints, timestamps |
+  | `button` | sans 600 | 14/20 | Button labels |
+  | `input` | sans 400 | 14/20 | Text fields, the search box |
+  | `keycap` | sans 600 | 12/16 | Shortcut keys |
+  | `badge` | sans 600, capitals, 0.44 px | 11/14 | Evidence labels, status tags |
+  | `identifier` | mono 400 | 13/18 | DOI, PMID, PMCID, arXiv ids |
+  | `map-label-title` | sans 400 | 12/16 | Map label: the short title |
+  | `map-label-category` | sans 600, capitals, 0.66 px | 11/14 | Map label: the category line |
+
+  Nikos also chose:
+  - capitals with extra spacing for section headers, badges and the map's category line;
+  - the serif for paper titles in rows, so a paper always appears in the reading face and things you click in the sans.
+
+  **Rules:**
+  - Interface text is at least 12 px and badges at least 11 px.
+  - Nothing under 16 px is lighter than 400, for ClearType.
+  - Italic appears only in the serif: your words, plus species and gene names.
+  - Capitals are not a token. Components set them with CSS `text-transform`, and the map renderer upper-cases the category line.
+  - Map labels get their zoom bands at sitting 11. These two styles are the base.
+
+  🟡 (my call) `keycap`, `identifier` and the two map label styles were added beyond the brief's style list. Your words use the `abstract` style in italic rather than a style of their own. Refines D97.
+- ✅ D118 **Type in `tokens.json` and in the theme file.** This refines D110 for the generator's type part, which is written before Export 1 (sitting 4).
+  - **Forms:**
+    - `fontSize`, `lineHeight` and `letterSpacing` are `<n>px`, the same form as the other length families.
+    - `fontWeight` is a number.
+    - Family keys are `sans`, `serif` and `mono`, which give `--font-sans`, `--font-serif` and `--font-mono`.
+    - `type.fonts[]` entries hold `family`, `file`, `weight` (`"200 900"`, a range, because the fonts are variable) and `style` (`normal` or `italic`). `file` is a bare name in the Design System's `fonts/` folder and in `app/src/assets/fonts/` (D109).
+  - **Known keys:**
+    - on `type`: `fonts`, `families`, `groups` and an optional `note`;
+    - on a group: `name`, `family` and `styles`;
+    - on a style: `name`, `fontSize`, `lineHeight`, `fontWeight`, and optionally `letterSpacing`, `family`, `usage` and `sample`.
+
+    Group names are display names (Interface, Reading, Identifiers, Map labels) and are not output.
+  - **Map label styles:** a style whose name starts with `map-label-` goes to the map object as `{ family, size, weight, lineHeight, letterSpacing }`. The numbers are in px, and `letterSpacing` appears only when the style sets it (new; Nikos agreed). `family` is the resolved stack. A type style may not share its name with a `map-` token, because both land in the same map object, so that is an error.
+  - **The `opacity` family:** it now holds its first tokens, `map-dimmed-alpha` and `map-lead-resolved-alpha`. They are numbers in the map object, with no CSS variable, under D110's routing.
+
+  `F2-token-spec.md` §6 is updated. Refines D110, D114.
+
+### Design sitting 4 (2026-12-06)
+- ✅ D119 **Space, size and shape (F6).** Nikos chose each item on 2026-12-06 from a sheet set in BioVault's colours and fonts.
+  - **Spacing:** ten steps on the 4 px base, `space-1` to `space-16` (4, 8, 12, 16, 20, 24, 32, 40, 48, 64).
+  - **Corners, soft:**
+    - `radius-s` 4: badges, tags, keycaps, menu rows;
+    - `radius-m` 6: buttons, inputs, map controls;
+    - `radius-l` 8: cards, menus, toasts, the docked bar;
+    - `radius-xl` 12: the Home box and dialogs;
+    - `radius-round`: toggles and pills.
+  - **Controls:** `size-control-s/m/l` are 28, 32 (the default) and 40 px. On the map, the toolbar and the Legend button are 32 high and the docked search bar is 40 (Nikos's pick over my 40/48).
+  - **Defaults shown on the sheet, kept without objection:**
+    - lines are 1 px (`border-width-hairline`);
+    - the focus ring is 2 px (`border-width-focus`), drawn 2 px outside the control (`size-focus-offset`);
+    - icons are 16, 20 and 24 px, and 48 px above an empty state (D105);
+    - the desktop hit area is at least 24 px (AS-5), with a 48 px token reserved for Android (Phase 2).
+
+  🟡 (my call) I added overlay widths so that C15 and C16 need no new values:
+  - menus at least 200 px (`size-menu-min`);
+  - the open legend, the hover card and the widest tooltip 280 px (`size-popover`);
+  - toasts 360 px (`size-toast`);
+  - dialogs 480 px, or 640 with a form or a list (`size-dialog`, `size-dialog-l`).
+
+  Map geometry stays at sitting 10. Refines D114.
+- ✅ D120 **Depth and layers: a mix.** Nikos chose the mix on 2026-12-06. Things printed on the page have a 1 px `border-subtle` line and no shadow: cards, rows, the sidebar and the panels' edges. Things that float over the map or the page cast a soft, warm shadow made of ink.
+  - **Shadows** (themed, like colours):
+    - `shadow-float`: the Home box, the docked bar, the map toolbar, the Legend button;
+    - `shadow-panel` and `shadow-list-pane`: the two panes' edges over the live map;
+    - `shadow-popover`: menus, popovers, tooltips, the open legend, toasts;
+    - `shadow-dialog`: dialogs, over the scrim.
+  - **Layers, bottom to top:** `z-map` 0, `z-chrome` 10, `z-panel` 20, `z-popover` 30, `z-dialog` 40 (with the scrim), `z-toast` 50.
+
+  Refines D103.
+- ✅ D121 **The shell grid (F7).**
+  - **Window sizes:** designed at 1920 × 1010 (a 1920 × 1080 screen at 100%), checked at 1536 × 800 (125%) and 1280 × 680 (150%). The window can't be made smaller than 1280 × 720.
+  - **Sidebar:** 240 open, 56 collapsed.
+  - **Paper view:** a third of the canvas right of the sidebar, held between 480 and 760, so 560 at full size. Dragging its edge changes its share, and the share is remembered on the device.
+  - **Vault list pane:** a quarter of the canvas, between 320 and 400.
+  - **Home box:** at most 720 wide, centred, never closer than 64 to either side. The map behind Home is blurred by 6 px (`size-home-blur`) and faded to 0.6 (`opacity-home-map`).
+  - **Docked search bar:** 40 high and 360 to 600 wide, centred over the visible map, 24 above the bottom, and never over the Legend button.
+  - **Map toolbar:** 16 from the visible map's top-right corner.
+  - **Legend button:** 16 from the left and 24 from the bottom. It shows its icon alone when the visible map is under 640.
+
+  **Nothing collapses by itself** (Nikos, 2026-12-06): everything narrows together as the window narrows, and only you fold the sidebar. Nikos confirmed my reading: the panel keeps its third, the map takes the rest.
+  - At 1280 with the paper view open, the map keeps 560.
+  - With both panes open at that size, the map keeps 240. The docked bar then spans the map less 16 on each side, and the Legend button sits above it.
+
+  The artboards are on the design canvas, page "Shell grid & motion" (L, M and S, Map and Home, the worst case, and Home with Find papers chosen).
+
+  🟡 (my call) The Home blur and fade are the sitting-1 sketch's values, without its slight desaturation. Refines D102; settles the brief's "minimum window and smaller sizes".
+- ✅ D122 **Find papers is a page of its own.** Nikos decided on 2026-12-06:
+  - Find papers results get a dedicated page that fills the canvas right of the sidebar. The map isn't shown there.
+  - The sidebar gains a **Find papers** row after Map: Home · Map · Find papers · Inbox · Vault · Categories.
+  - On Home, choosing Find papers in the scope switch fades the blurred map away, leaving the empty dotted page, and selects the Find papers row. Of three treatments, Nikos took "the map steps out" (`duration-slow`, `easing-enter`).
+  - The search box and the docked bar keep their behaviour. On the map, the docked bar searches your vault only and highlights the matches; new papers are found from the Find papers row or from Home.
+
+  The page's layout, and how a result opens, are S2's at sitting 8. This settles the open item on the map's search scope (sitting 2). Refines D99, D102.
+- ✅ D123 **The vault list opens as a pane beside the sidebar (Q-4).** The Vault and Categories rows open a list pane between the sidebar and the map: a quarter of the canvas, 320 to 400 px. Filtering it highlights the matches on the map. A paper opens in the paper view as usual, so the map never leaves. Nikos chose this on 2026-12-06. Its contents are S8's (sitting 8 or later). Refines D102.
+- ✅ D124 **Motion (F8).** Nikos chose each item on 2026-12-06 from live, looping demos.
+  - **Tempo: calm.**
+    - `duration-fast` 160: menus, hovers, the Send button.
+    - `duration-base` 240: panels, panes, toasts, dialogs, list items, the sidebar fold.
+    - `duration-slow` 360: Home ↔ Map, the map stepping out.
+    - Exits run a quarter faster: `duration-fast-exit` 120 and `duration-base-exit` 180.
+  - **Easing: soft arrival.** `easing-enter` is `cubic-bezier(0.2, 0, 0, 1)` and `easing-exit` is `cubic-bezier(0.4, 0, 1, 1)`. The map has the same pair, plus `map-easing-settle` `cubic-bezier(0.65, 0, 0.35, 1)`.
+  - **Faint → full: fill and settle.** The fill rises from muted to solid in `map-duration-fill` 480. Meanwhile the dot swells to about 120% and settles, in `map-duration-settle` 720 in all: up for the first 40% with the enter curve, back with the settle curve. The storyboard (4 frames, from the Design System's tokens) is on the canvas.
+  - **Home ↔ Map:** the box and the blur move together, in 360 ms, both ways.
+  - **Reduced motion** follows Windows' Animation effects setting. Fades stay. Slides become a 120 ms cross-fade (`duration-reduced`). The camera and Tidy up become cuts. Faint → full becomes a 200 ms cross-fade (`map-duration-fill-reduced`), with no swell. Nothing loops.
+
+  The full motion table (trigger, property, duration, easing, reduced-motion version) is in the Design System README.
+
+  🟡 (my call) Values not shown on the sheet:
+  - `map-duration-camera` 360;
+  - `map-duration-dim` 240;
+  - `map-duration-appear` 360: a new dot or node fades in and grows from 60%;
+  - `map-duration-tidy` 600;
+  - `duration-hover-delay` 400, for tooltips and the hover card;
+  - `duration-stagger` 30, with only the first 8 items staggering;
+  - `duration-toast` 5 s, which hovering pauses.
+
+  The swell's exact size comes with the node sizes at sitting 10. Refines D33, D73, D96, D115.
+- ✅ D125 **Export 1.** The Design System's own `tokens.json`, downloaded unchanged on 2026-12-06, together with the six fonts and `OFL.txt`.
+  - **Contents:** 126 tokens in 10 families (48 colours, 10 spacing, 5 radii, 3 opacities, 2 border widths, 26 sizes, 5 shadows, 6 layers, 16 durations, 5 easings), 15 type styles and 6 fonts.
+  - **Generator check:** `npm run theme` on `feat/Phase-1-3` (9572c61) writes `theme.gen.ts` with no errors.
+  - **Design side:**
+    - The Design System page writes its own compiled `tokens.css` only when someone saves on the page, so that file is out of date. It doesn't matter, because the app ignores it (D109).
+    - The design canvas carries its own copy, compiled by the app's generator from Export 1, plus the fonts.
+
+  Refines D101.
+
+### Coding side (2026-12-05 – 2026-12-06)
+- ✅ D126 (2026-12-05, coding side) **Map colours with alpha are split at use wherever PixiJS 8 tints.** PixiJS 8.23.0 applies an 8-digit hex alpha in Graphics fills and strokes and in `Text` fills. It drops the alpha in tints: a Sprite's, a Graphics' or a container's `tint`, `BitmapText` fills and `ParticleContainer` particles. Wherever step 1.7's renderer tints, the tint takes the colour and `alpha` takes `new Color(hex).alpha`. The token format, the generator and D110 don't change. Recorded in 07 § Renderer. Refines D110.
+- ✅ D127 (2026-12-06, Nikos, coding side) **The paper view's drag is capped so the map keeps 240.** The paper view stops at 760, or at the canvas less the list pane and 240, whichever is smaller. The cap only bites while the list pane is open; at the smallest window it equals the panel's 480 minimum. The 240 is now the token `size-map-min` (sitting 5, D132). S1 can revisit the cap at sitting 8. Recorded in 07 § Other screens (the shell grid). Refines D121.
+
+### Design sitting 5 (2026-12-06)
+- ✅ D128 **The UI icon set (A1).** Nikos decided on 2026-12-06 to have a set of BioVault's own, from three sheets and two rounds of review.
+  - **Made up of:** the identity icons drawn for BioVault, and the rest picked one by one by Nikos from Tabler (MIT), Lucide (ISC) and Phosphor (MIT, retraced as strokes): 60 icons in all.
+  - **Nikos's own asks:**
+    - Collapse sidebar: Phosphor's sidebar, squarer;
+    - More: two lines;
+    - Timelapse: a ring of 12 dashes pointing inwards, no clock hands;
+    - Back: the left chevron.
+  - **Round 2** (three proposals each): Map is the **hub** (one node with five around it); Tidy up is the **neat graph** (three nodes set square, with a twinkle); New sketch is the **squiggle and its dot**, without the dash above.
+  - **After the sitting** (Nikos's edits, from a sheet of options):
+    - Settings is a **soft six-tooth gear**: one smooth outline with broad, fully rounded teeth and a round hub, in the spirit of Claude's settings icon (drawn for BioVault, not traced). It replaces the sharp six-tooth gear.
+    - Send is an **arrow up with a short stem and a wide head**. Nikos asked for something cleaner, such as a chevron up; the chevron already means "collapse a section", so an arrow keeps the meanings apart. It replaces the paper plane.
+    - Categories is the **tree drawn in joined lines**: each branch runs straight into its line, with the rows 6 apart.
+  - **Style:**
+    - a 24 grid with a 1.5 px line, round ends and joins, outlines only;
+    - the line is **1.5 px at every size**: each line carries `vector-effect="non-scaling-stroke"`;
+    - icons are drawn in `currentColor` and take the colour of the words around them.
+  - **The selected sidebar row** takes the neutral `selection` tint; its icon stays an outline and turns `text-primary`. No filled variants.
+  - **Empty states:** the icon alone at 48 (`size-icon-empty`) above one line of copy (D105).
+  - **Names:** the file name is the key (`tidy-up.svg` is `tidy-up`), in the Design System's Icons group and in `app/src/assets/icons/`. `theme.gen.ts` doesn't change.
+  - **The link-type glyphs** are drawn now from the decided link styles (supports, extends, contradicts, same mechanism, related); sitting 10 adjusts them with C18.
+
+  🟡 (my call)
+  - **One optical size:** full-size icons were scaled so each fills 18 of the 24 (round ones 19, solid squares 17); small glyphs (chevrons, plus, close, check, minus, more, drag, map options, the link types) keep their drawn size. Nikos asked for the scaling; the keylines are mine.
+  - **The accessible name** of every icon-only button is listed in the Icons group's README.
+  - The spinner, the empty-state icons (no results, finding, lead, offline) and the identity drawings come from me; Nikos reviewed them on the sheets.
+
+  Licences: Tabler MIT, Lucide ISC (`info` and `circle-alert` from Feather, MIT), Phosphor MIT (4 icons, retraced); all allowed by AGENTS rule 4 (D63). Refines D105; settles AS-9.
+- ✅ D129 **Buttons (C1).** Nikos chose on 2026-12-06 from a sheet drawn on the tokens.
+  - **Variants:**
+    - primary, an `accent` fill, one per view;
+    - secondary, outlined in `border-control`;
+    - quiet, words only;
+    - **Delete, a quiet button in crimson words with the trash icon.** Nikos's pick over my outlined version. Delete moves to Trash and can be undone, so it never gets a red fill.
+  - **Dialog footer:** right-aligned, **Cancel first, then the action**. Esc cancels; Enter runs the action.
+  - **Send:** a 32 square in `accent`, radius 6, with the arrow up (D128): the same shape as the + button at the other end of Home's row. It appears after you type.
+
+  🟡 (my call, on the sheet as defaults, kept without objection)
+  - **Sizes:** M 32 everywhere, dialog buttons too; S 28 in rows, chips and filter bars. `size-control-l` 40 is now the docked search bar only, and its usage note says so.
+  - **States:** hover, pressed, focus, disabled and loading, from existing tokens. Delete's pressed state takes `danger-subtle`, so its words keep 4.5:1 on the app ground (`surface-pressed` would give 4.4). Delete never sits on the sidebar.
+  - **Loading:** the spinner takes the icon's place and the words stay. It turns once per `duration-spin` (1000 ms, a new token), linear, and stands still under reduced motion.
+  - **Icon-only buttons:** quiet 32 with a 20 icon, or 28 with 16; always with a tooltip and an accessible name in the same words.
+  - **Toggle buttons** (Layers): when on, the `selection` tint.
+
+  Refines D119, D124.
+- ✅ D130 **Text inputs and form rows (C2).** Nikos chose on 2026-12-06:
+  - **Fields are outlined on every ground:** `surface-raised` inside a `border-control` hairline. To meet 3:1 everywhere, `border-control` darkens one step, `#958d80` → `#8c8477`: 3.6:1 on raised, 3.3 on the app ground, 3.05 on the sidebar. This settles the item carried from sitting 4.
+  - **Help and errors go below the field.** An error replaces the help line, in `error` with the error icon, and says how to fix it.
+
+  🟡 (my call)
+  - **The error pattern:**
+    - check on leaving a field and on submit, never while a first value is being typed;
+    - one sentence that says what to do;
+    - `aria-invalid` and `aria-describedby`;
+    - on submit, focus moves to the first invalid field;
+    - the error clears as soon as the value is valid.
+  - **Labels:** above the field in the `button` style; a required field says "required" in words.
+  - **The identifier field:** a quiet "Looks like a DOI" line with a check in `success`.
+  - **The secret field:** shows 12 dots and the last 4 characters, with Paste and Show/Hide inside.
+  - **The search field's two forms:** Home's box and the docked bar, as D102 and D121 set them. Their placeholders are sample wording until S1 and S2 (sitting 8).
+
+  Refines D99, D102, D112.
+- ✅ D131 **Selection and filter controls (C3).** Nikos chose on 2026-12-06:
+  - **Checked is ink:** checkboxes, radios and switches fill with `text-primary`, never accent; orange stays for actions and focus.
+  - **The scope switch is a segmented control**, its chosen half in the `selection` tint. The same control serves the source chips (All · PubMed · Europe PMC · OpenAlex) and the vault's status filter (All · Inbox · Processed). Map | List is dropped, since the vault list is its own pane (D123).
+  - **Applied filter chips** are in the neutral `selection` tint with no outline, a count ("Study type · 2") and × to remove; Clear all follows them.
+
+  🟡 (my call)
+  - **Sizes:** the switch is 32 × 20 with a 16 knob; checkbox and radio are 16; a chip's × is a 24 hit area; chips stop at 240 wide and end in "…".
+  - **Select and multi-select:** an outlined field with a chevron that opens a menu; the multi-select keeps its name and adds the count.
+  - **Year range:** two 72-wide fields, From – To.
+  - **The vault filter bar at the list pane's 320:**
+    - a search row (search and Sort);
+    - a filter row: "Filters · 3" opens a 280 popover with Category (and its sub-tree), Status, Study type, Species, Year and Peer-reviewed only; the applied chips wrap after it.
+  - **The Find papers filter bar:** sources, Year, Study type, Species and the two switches, wrapping as whole controls. Two rows at the S window, one at M and L. No chips there, since every filter is already visible.
+
+  Refines D122, D123.
+- ✅ D132 **Export 1.1.** The Design System's own `tokens.json`, downloaded unchanged on 2026-12-06, with the 60 icons as the system stores them.
+  - **Tokens:** 128 in 10 families (48 colours, 10 spacing, 5 radii, 3 opacities, 2 border widths, 27 sizes, 5 shadows, 6 layers, 17 durations, 5 easings), 16 type styles and the same 6 fonts.
+  - **Changed since Export 1:**
+    - `size-map-min` 240 (D127);
+    - `duration-spin` 1000 ms;
+    - `border-control` `#8c8477`;
+    - the type style `greeting` (D133), and `panel-title` no longer covers the greeting;
+    - usage notes on `border-control`, `focus-ring`, `selection`, `text-primary`, `danger`, `danger-subtle` and `size-control-s/m/l`.
+  - **Revised after the sitting** with Nikos's edits (D128, D133), before the coding side committed it: same folder, same name.
+  - **Generator check:** `npm run theme` on `feat/Phase-1-3` (09790e8) writes `theme.gen.ts` with no errors. Seven lines are added and one is removed: the four `--type-greeting-*` variables, `--size-map-min`, `--duration-spin`, and the new `--border-control`.
+  - **Design side:**
+    - The Design System has a Components section of 16 cards (static previews on the tokens, with an empty `components/bundle.js` so they render) and an Icons asset group.
+    - The design canvas's installed copy is refreshed, and the grid artboards now carry the real icons.
+
+  Refines D101, D125.
+- ✅ D133 **The Home greeting is set in the reading face.** Nikos asked on 2026-12-06 (after the sitting) for the greeting in Source Serif 4, and chose the size from three: a new type style **`greeting`**, serif, 24/30, weight 500 (the paper view heading's size). The greeting rotation is unchanged (D102). `panel-title` stays in the sans for panel and dialog titles and no longer covers the greeting. Refines D102, D117.
+- ✅ D134 **Panels cover the map; they never rescale it.** Nikos decided on 2026-12-06 (after the sitting). When a side panel opens, only the map's visible area shrinks: the map keeps its zoom, so the panel reduces what you see instead of shrinking the whole map to fit. Opening more panels never makes the map smaller.
+
+  🟡 (my call, the rule carried through)
+  - **Nothing moves on screen.** The map is anchored to the window, not to its container. A pane on the right covers the map's right side. When the list pane opens on the left, the camera shifts by the pane's width, so the map doesn't slide sideways.
+  - **The same holds for folding the sidebar and resizing the window:** only the visible area changes.
+  - **A focused paper stays in view.** If the paper you opened would end up under a panel, the camera pans just enough to show it, without zooming (D33).
+  - **Only Frame all, or your own zoom, changes the scale.** Home ↔ Map keeps it too.
+  - The grid artboards now show this: at each window size the map has one zoom, framed as if no panel were open, and the panels cover it.
+
+  Refines D33, D102, D121, D127.
+
+### Design sitting 6 (2026-12-06)
+- ✅ D135 **The Inbox is a page of its own.** Nikos decided on 2026-12-06, at the start of the sitting, in place of my proposal for where the Inbox list opens.
+  - The sidebar's Inbox row opens a page that fills the canvas right of the sidebar, as Find papers does (D122). The map isn't shown there.
+  - The main view lists the papers waiting in the Inbox, as paper rows (D139, the Inbox variant).
+  - Selecting one opens the paper view on the right, as it opens over the map: you read the paper and write its finding and takeaway there.
+
+  🟡 (my call)
+  - The paper view keeps its own sizing (a third of the canvas, 480 to 760, D121). The list then has 512 / 768 / 1072 at the S / M / L windows, and 992 / 1248 / 1632 with no panel open (inside a `space-6` margin). The rows are drawn at these widths (D139).
+  - The page's layout (heading, sort, empty state, a maximum width for the list) is S4's at sitting 8.
+
+  Refines D93, D102, D123; follows D122.
+- ✅ D136 **The completion moment, away from the map.** Nikos chose on 2026-12-06, from three. Processing from the Inbox page happens away from the map, so D93's moment can't play on the dot there:
+  - When the paper becomes processed, **the row's own dot fills**, faint → full, with the map's motion: `map-duration-fill` and `map-easing-enter`, then the swell in `map-duration-settle`. Under reduced motion, `map-duration-fill-reduced` and no swell (D124).
+  - **A toast follows:** "Processed · See it on the map". The paper then leaves the Inbox list.
+  - **See it on the map** opens the map, brings the dot into view and plays the settle on it once.
+  - Processing from the map is unchanged: the moment plays on the dot itself (D93).
+
+  🟡 (my call)
+  - "Brings the dot into view" means a pan only, never a zoom (D134).
+  - Opening the map later from the sidebar plays the settle once on each paper processed away from it since your last visit, without moving the camera.
+  - On the map, no toast link (you're already there). Before step 1.7 there is no map (D111): the toast says "Processed" alone.
+  - The toast's look and timing are C15's (sitting 7); the whole sequence is storyboarded with S6 (sitting 13).
+
+  Refines D93, D124.
+- ✅ D137 **Evidence label badges (C4).** Nikos chose on 2026-12-06 from a sheet of rows drawn on the tokens:
+  - **Outlined:** a `border-subtle` hairline, words in the `badge` style and `text-secondary` (7.8:1). Study type, species and peer review all look alike: no colour per value, no ranking.
+  - **Full words everywhere, one wording** in rows and the panel. Nikos's pick over my short forms in rows. At the close, the three longest values took 3–4 lines in rare rows at 320, so Nikos chose shorter phrasing for them: **"Randomized trial", "Human and other", "Not peer-reviewed"**. Every combination now fits 2 lines in a 400 row, and in a 320 row unless it carries a warning (then 3).
+  - **Unknown is quieter but present:** `text-tertiary` (5.6:1) with a dashed outline ("Species unknown").
+  - **The retraction tiers differ by form, not hue alone:** Retracted and Withdrawn preprint are a `danger` fill with white words (5.9:1) and the error icon; Expression of concern a `caution-subtle` tint with `caution-text` words and the warning icon (5.1:1); Correction issued a `notice` outline with the info icon (7.3:1). This settles "warnings close in lightness" (sitting 4).
+  - **The wording:**
+
+    | Label | Values, as shown |
+    |---|---|
+    | Study type | Randomized trial · Meta-analysis · Systematic review · Clinical trial · Observational study · Case report · Review · Preprint or other · Other study type · Study type unknown |
+    | Species | Human · Animal · In vitro · Human and other · Species unknown |
+    | Peer review | Peer-reviewed · Not peer-reviewed · Peer review unknown |
+    | Retraction | Retracted · Withdrawn preprint · Expression of concern · Correction issued. In rows, none and unknown aren't shown; the panel says "No retraction or correction" or "Retraction status unknown" |
+    | Sample size | "n/a" (Phase 1), in the paper view only |
+
+  🟡 (my call)
+  - **Sizes:** compact `size-badge` (20) in rows, full `size-badge-l` (24) in the paper view; both new tokens.
+  - **An opaque `surface-raised` base,** so a badge reads the same on a hovered or selected row.
+  - **The year shows once in a row,** in the metadata line. The year badge is for places with no metadata line (the map's hover card). This changes the brief's compact variant.
+  - **One tier per row:** `label_retraction` holds one value, the strongest that applies (docs/03), and it always comes first on the label line. The paper view lists each notice with C15 (sitting 7).
+  - **`caution` never carries words or icons** (2.0:1); they take `caution-text`.
+  - **Edited by you:** a corrected label carries the `edit` icon (12, `text-tertiary`), named "Edited by you".
+  - **The source on hover,** after `duration-hover-delay`: "from PubMed's publication types", or for an edited label, when you changed it and what the source says.
+  - **Editing,** in the paper view: hover shows a chevron and a darker outline; click, Enter or Space opens a single-select menu (C3's Select) of the label's values with the current one checked. Once a label is edited, the last item is **Back to <source>'s value**.
+  - The filter menus use the same wording (the Select card now says "Randomized trial" and "Observational study").
+
+  Refines D131 (filter chips stay tinted, labels outlined); settles the sitting-4 item "warnings close in lightness" for C4.
+- ✅ D138 **Status and meta tags (C5).** Nikos chose on 2026-12-06:
+  - **The Inbox / processed mark is the map's dot,** at `size-status-dot` (10, new): the muted fill with a 1.2 outline for the Inbox, solid `map-paper` once processed, and the map's faint retracted ring around a retracted or withdrawn paper (D107). It is an image named "Inbox" or "Processed".
+  - **Category chips are outlined,** the name only (D94), never tinted like an applied filter. A sub-category's chip is one step smaller: 20 in the `caption` size against the parent's 24 in the `metadata` size (Q-8).
+  - **Counts are the bare number** in `text-tertiary`, as the sidebar has it now: no pill, no accent (principle 6).
+
+  🟡 (my call)
+  - **Category chips:** at most 200 wide, then "…"; hover darkens the outline and words and shows the full path ("Neuroscience › Neuroplasticity › BDNF"); removable chips (C9) end in a 24 × named "Remove category: <name>"; a click opens the category in the vault list pane.
+  - **In vault · processed / Inbox:** an outlined badge with an 8 dot, on search results you already have.
+  - **Details unverified:** an outlined badge with the info icon, on papers entered by hand until a lookup confirms them.
+  - **Saved:** the check and "Saved" in `success` (4.7:1 or more, even on a selected row); it fades after `duration-toast`.
+  - **Sources:** plain words in the `caption` style, joined by " · ", never boxed.
+  - **Look-alike:** the `copy` icon and "May be the same as **<first author year>**", with the reason, in the `metadata` style.
+  - **Trial number:** an outlined 24 chip, the number in the identifier face, with `open-external` (ClinicalTrials.gov).
+  - **Truncation:** badges and tags never truncate (their words are short); the look-alike line wraps; category chips truncate at 200.
+
+  Refines D94, D107.
+- ✅ D139 **The paper row (C6).** Nikos chose on 2026-12-06:
+  - **Status first, labels on their own line:** the dot leads, level with the title's first line; the title (`paper-title-row`, 2 lines at most, then "…"); authors (the first 3, then "et al.") · journal · year in `metadata`; the labels on their own line; then the variant's lines in `caption`.
+  - **Actions:** Save stays visible on search results; everything else (Process, More, Restore, Link) appears on hover, focus and the selected row.
+  - **Rows are printed on the list:** `border-subtle` hairlines between them, no cards (D120).
+
+  🟡 (my call)
+  - **Actions sit beside the title only,** so the metadata, labels and variant lines use the row's full width. Hidden actions keep their place, so nothing reflows on hover. (Fixed at the close: the first build kept a strip empty down the whole row.)
+  - **States:** hover `surface-hover`; selected (open in the paper view) the `selection` tint, full width, with `caption` lines stepping up to `text-secondary` (`text-tertiary` is 4.3–4.5:1 on the tint); focus the ring drawn inside the row; loading a still skeleton in `surface-pressed`, no shimmer (C15 adopts it at sitting 7); retracted and unverified put their badge first; saving shows the spinner in Save, which keeps its width. No accent-coloured text in rows (4.1–4.3:1 on the tint).
+  - **Variants:** search result (in-vault tag, look-alike line); Inbox item ("Saved 3 Dec 2026 · found via …"); vault item (category chips, counts of findings and links, and in vault search the matched field with a snippet); Trash item (a type badge, "Deleted … · N days left"); related suggestion (Link, Not related; C12 composes it at sitting 14).
+  - **Trash rows,** one layout for every kind (paper, finding, link, lead, category): a type badge above the item's own text, its leading mark (the dot, or the finding, link-type, lead or categories icon), then the deletion date and the days left of 30 (D53); Restore on hover, focus and selection.
+  - **Interaction:** the list is a `listbox`, each row an `option` named by its title; click or Enter opens the paper view; ↑ ↓ move the selection; actions are buttons reachable with Tab.
+  - **Widths:** drawn at 320, 400, 432, 512, 768 and 992; wider pages only lengthen the title line. A page maximum width for lists is S2's and S4's (sitting 8).
+
+  Refines D120, D123, D53.
+
+### Design sitting 7 (2026-12-07)
+- ✅ D140 **The shell's parts (C7).** Nikos chose on 2026-12-07 from a sheet drawn on the tokens:
+  - **The paper view's actions live in its header:** one sticky row at the top, with the paper's verbs on the left (Process for an Inbox paper, Save for a preview, then Read) and More and Close at the right edge. Everything below scrolls; the header gains a `border-subtle` hairline once content passes under it.
+  - **Section headers** (Findings, Links, Categories, Attachments, Abstract): the chevron first, the label in the `section-header` style (capitals), the count as a bare number (D138). The whole row is the toggle.
+  - **Resizing is the panel's edge itself:** at rest only its hairline; on hover a 2 line in `border-control`, `text-secondary` while dragging. No grip.
+
+  🟡 (my call)
+  - **Paper view header:** 48 high; one primary at most (a processed paper has none); Read says which copy it opens ("Read free copy" or "Read at publisher"); More holds Refresh details, Copy DOI, Link to… and Delete; Close has the tooltip "Close the paper view · Esc". Opening a paper moves focus to its title; closing returns it to what opened it.
+  - **List pane header** (in place of the brief's "left panel container", gone since D123): the title in `panel-title`, a bare count, Close at the right. Opening a category from Categories adds a back link ("‹ Categories") above the title.
+  - **Page header,** shared by the Find papers page (D122) and the Inbox page (D135): the title, a bare count, the page's actions at the right (Inbox: Sort and + Lead; Find papers: Open in Google Scholar); pages have a `space-6` margin.
+  - **Sidebar rail:** the Inbox count stays visible when the sidebar is folded, as a bare number at the icon's corner (F-04); each icon has a tooltip with its label.
+  - **Sections** fold in `duration-fast`; whether a kind of section is folded is remembered on the device. An action (Add finding) sits outside the toggle.
+  - **Resize handle:** a new token, `size-resize-hit` (8), the hit area centred on the edge; focusable as a `separator`; ← → move it 16 (with Shift 64), Home and End go to the limits, a double-click restores the default share.
+  - **Tab order** goes sidebar → list pane → main area → paper view → a toast's action; **F6** and Shift F6 jump between those regions. **Esc** closes the topmost thing first: tooltip, menu or popover, dialog, then focus mode, then the paper view, then the list pane.
+  - The Legend button stays as drawn; its panel is C20's (sitting 11).
+  - The canvas's grid artboards (Map at L, M and S; both panes at S) are rebuilt from these parts.
+
+  Refines D102, D121, D123, D127, D128, D135, D138.
+- ✅ D141 **Feedback (C15).** Nikos chose on 2026-12-07:
+  - **Toasts are paper, bottom centre.** Nikos's pick over my ink toast: `surface-raised`, a hairline, `shadow-popover`. Over the map they sit above the docked bar, centred on what's visible; on a page, at its foot.
+  - **The retraction banner is a solid crimson band** (`danger`, white words, 5.9:1) under the paper view's header, as loud as the Retracted badge.
+  - **Each source chip shows its own progress:** a spinner while the source searches, its count when it answers, a warning mark if it fails. No separate "2 of 3 sources" line.
+  - **Empty states take two forms:** centred with the 48 icon on pages and the map; compact, a 20 icon beside the words, in the list pane and the paper view's sections.
+
+  🟡 (my call)
+  - **Toast:** one at a time, up to `size-toast` (360) wide; leaves after `duration-toast`, held while hovered or focused; at most one action, an S text button in `accent-text`; a leading icon only for success (`check`), warning and failure. `role="status"`; Undo also answers to Ctrl Z while the toast is up. D136's "Processed · See it on the map" uses it.
+  - **Notices** sit in place, and loudness goes by form, as the evidence tiers do (D137): an outline for info (`border-subtle`, with `info`) and success (`success`); a tint for warning (`caution-subtle`) and danger (`danger-subtle`); solid only for the retraction banner. Words stay `text-primary`. No new colour tokens.
+  - **The copy pattern** (brief §9): what failed, what still works, what to do. A source failure names the source and says which results are shown: "Europe PMC didn't respond. Results from PubMed and OpenAlex are below. Retry". Notices stay while they're true, with no ×.
+  - **The banner** says who and when from the source ("The Lancet retracted this paper on 6 Feb 2010.") with "Read the notice"; without a date or notice it says what's known, and points to a published version when there is one. When the core keeps the notices, a Notices section lists them, strongest first (a parked coding-side question). Expression of concern and Correction issued take a quieter inline notice in the same place. The banner is a region named "Retraction", not an alert.
+  - **Progress:** a polite live region says "2 of 3 sources answered"; three to five still skeleton rows until the first source answers; Load more shows the spinner.
+  - **Error blocks** take the empty state's two forms, with the `error` icon in `danger` (or `offline`), Retry first, then a way around it (Open in Google Scholar).
+  - Usage notes rewritten on `surface-raised`, `accent-text`, `danger`, `danger-subtle`, `caution-subtle`, `success`, `info`, `size-popover`, `size-toast` and `duration-toast`.
+
+  Refines D105, D124, D131, D136, D137.
+- ✅ D142 **Overlays (C16).** Nikos chose on 2026-12-07:
+  - **Tooltips are paper.** Nikos's pick over my ink tooltip: `surface-raised`, a hairline, `shadow-popover`, one line of `caption` words. Small and with nothing to click, so they don't read as menus.
+  - **Dialogs have no ×:** Cancel and Esc close them.
+  - **Keycaps show in tooltips and in menus.**
+  - **An action that can't be undone gets the one crimson-filled button, with its icon** (e.g. "Empty Trash" with the trash icon). Nikos added: **Cancel stays the plain quiet button,** no outline, as in the Buttons card. Cancel holds the focus when the dialog opens; like every button, it shows the focus ring to keyboard users only (D129).
+
+  🟡 (my call)
+  - **Dialog:** `size-dialog` (480), or `size-dialog-l` (640) for a comparison, a form or a list; title in `panel-title`; footer Cancel first, then the action (D129); a dialog that only informs has Close in Cancel's place. Long content scrolls between hairlines while the title and buttons stay. Focus starts on the safest choice, is trapped inside, and returns to the opener.
+  - **"Is this the same paper?"** shows the two records side by side (fixture data: Ferracioli-Oda 2013 from PubMed and OpenAlex) and marks only what really differs; fields that match once case, punctuation, initials and date precision are set aside get a ✓. Footer: Cancel · "Different: save it" · "Same paper: join".
+  - **Menu:** the Select menu's surface; items 32 high with a 16 icon; a keycap, a submenu chevron or a check at the end; Delete last, after a separator, in crimson. The keyboard's active item shows the focus ring inside it, because `surface-hover` alone is too faint to see. Context menus open on right-click or Shift F10.
+  - **Popover:** 280 wide, no ×; with controls it's a non-modal dialog and keeps focus inside; a card that only shows (the map's hover card) never takes focus.
+  - **Tooltip:** after 400 ms on hover, at once on keyboard focus; wraps at 280, two lines at most; below its control, above near the bottom edge. An icon button's tooltip repeats its `aria-label`, so it's hidden from screen readers.
+  - **Keycap:** the `keycap` style in a `border-control` outline with a 2 bottom edge; Windows names (Ctrl, Shift, Esc).
+  - The map options menu and the + menu are drawn as samples; the map menu's items and order are C20's (sitting 11).
+
+  Refines D107, D129, D131.
+- ✅ D143 **Export 2.** The Design System's own `tokens.json`, downloaded unchanged on 2026-12-07.
+  - **Tokens:** 132 in 10 families (48 colours, 10 spacing, 5 radii, 3 opacities, 2 border widths, 31 sizes, 5 shadows, 6 layers, 17 durations, 5 easings), the same 16 type styles and 6 fonts; the 60 icons are unchanged.
+  - **New since Export 1.1:** `size-badge` 20, `size-badge-l` 24, `size-status-dot` 10 (sitting 6) and `size-resize-hit` 8 (sitting 7). No value changed. Usage notes rewritten on 13 tokens.
+  - **Generator check:** the generator on `feat/Phase-1-3` (b772c06) writes `theme.gen.ts` with no errors; four lines are added, one per new size, and nothing else changes.
+  - **Design side:** the canvas's installed copy is refreshed (its `tokens.json` and `tokens.css`).
+
+  Refines D101, D109, D132.
+
+### After the sitting (2026-12-07)
+- ✅ D144 **The design follows what the core keeps.** The coding side reported what the core stores (2026-12-07), and Nikos chose from a sheet:
+  - **Retraction details: the label only, in Phase 1.** The core keeps a paper's strongest retraction label, with no date, link or source. The banner says "A source BioVault checks lists this paper as retracted" (or "this preprint as withdrawn") and links to the publisher's page, from the DOI; without a DOI, the paper's PubMed or Europe PMC page; with neither, no link. There's no Notices section. Keeping each notice (kind, date, link, source) moves to Phase 3's retraction alerts (F-32), which re-query Crossref and PubMed anyway.
+  - **Labels you correct: the core keeps your value beside the sources'.** Per label: your value (empty unless you set one) and when you set it. The sources' value stays computed, and the label shows yours when there is one. This gives "Edited by you" and "Back to the sources' value", and Refresh details keeps your correction. It's a core change for 1.3, and it settles the docs/10 question on how corrected labels are stored.
+
+  🟡 (my call)
+  - **The hover** on a label you haven't edited gives one line per kind of label, the same on every paper, because the core doesn't record which source set a label: study type "from the publication types the sources list; the strongest design wins"; species "from the MeSH check tags (Humans, Animals) and cell-culture terms"; peer review "from whether the sources list it as a preprint"; retraction "from the notices PubMed, Europe PMC and Crossref report". On an edited label it says when you changed it and what the sources say.
+  - "Back to <source>'s value" becomes **"Back to the sources' value"**.
+  - **Duplicate detection** gives a verdict only, and "likely" always means the same thing: the same title once case and punctuation are set aside, the same first author, years at most one apart, and no identifier on both records. So the look-alike line's reason is always that one: "same title, first author and year, and no identifier to tell them apart". "Same title, different DOI" can't happen: the core treats that pair as two papers.
+  - **The comparison dialog** appears only for "likely". Its sample is now a paper entered by hand against PubMed's record for Ferracioli-Oda 2013. The earlier pair shared a DOI, so the core would have joined it without asking. An identifier only one record has shows "—".
+  - **The quieter notices** read "A source lists an expression of concern for this paper" / "a correction to this paper", with the same link to the publisher's page.
+  - Sitting 6's cards now draw their tooltips in paper, as D142 set.
+
+  Refines D137, D138, D141, D142.
+
+### Design sitting 8 (2026-12-07)
+- ✅ D145 **The shell (S1).** Nikos chose on 2026-12-07 from sheets drawn on the tokens:
+  - **The selected row keeps the tint and the 600 label, with a darker tint.** `selection` becomes solid **#d1cbbd** (it was `border-subtle` at 60%): 1.20:1 from a hovered row on the sidebar (was 1.03:1), 1.30:1 in lists (was 1.08:1). It changes the token, so selected list rows, the scope switch's chosen part and applied filter chips follow.
+  - **The focus ring stays `accent`.** Rows draw it 2 inside themselves, and on the new tint that is 2.88:1, under the 3:1 a focus indicator needs (WCAG 2.2, 1.4.11). Nikos kept it over a darker ring (`accent-pressed`, 3.78:1). Recorded as a known exception.
+  - **"Saved" on a selected row steps up to `text-primary`;** its check stays `success` (3.9:1 on the tint, enough for an icon), as captions already step up there.
+  - **Offline shows as a small notice card in the sidebar's foot:** "You're offline · Your vault works. Searching waits for the internet." Folded: the `offline` icon above Settings, its tooltip saying the same.
+  - **Placeholders:** "Search your vault" (Home in My vault, and the docked bar) · "Search PubMed, Europe PMC and OpenAlex" (Find papers).
+  - **The Home greeting is bigger and closer to the box** (Nikos, after the sitting, with Claude's home screen as the reference): the `greeting` style becomes 40/48 regular (it was 24/30 medium), `space-6` (24) above the box (it was 40). The box and the stats line stay where they were, so the Home ↔ Map move doesn't change. `space-10` loses its only use.
+
+  🟡 (my call)
+  - **Before step 1.7** (D111): Home's box on the plain dotted ground, no blur, nothing to click through to, and no Map row. D136's toast says "Processed" with no map link.
+  - **First launch** (an empty vault): general prompts only (no name before 1.8); the stats line reads "Your vault is empty. Find papers, or paste a DOI with +."; the Inbox count shows 0. After 1.7 the empty map is the dotted ground behind Home.
+  - **The Inbox count shows 0 too,** on the row and the rail (F-04: visible at all times).
+  - **The offline card** appears when the connection drops and leaves by itself when it's back, with no toast; `role="status"`, announced once. A search waiting on Find papers runs again by itself when the connection returns.
+  - **Home ↔ Map** (F8): one move in `duration-slow` (360) with `easing-enter`. The blurred snapshot cross-fades into the live map (blur 6 → 0, opacity 0.6 → 1; drawn once, never re-blurred per frame); the box glides and shrinks to the docked bar (720 × 116 → 600 × 40, `radius-xl` → `radius-l`); the heading and stats line fade in the first 40%; the map controls and the Legend fade in over the last half; focus stays in the field. The Home row plays it backwards; the map keeps its zoom and position. Reduced motion: a cross-fade in `duration-reduced` (120).
+  - **Focus order:** Home: the search field takes focus on arrival, then +, the scope switch (one stop, ← → choose), Send once there's text. Map: map options, Legend, the docked bar; the map itself becomes a stop with its keyboard model (sitting 10). The paper view: its title first (D140), then its header's actions, More, Close, then the sections.
+  - The selected-row fix and the offline card are in the Design System (Sidebar, the README); the L states, the storyboard and the focus order are on the canvas, page "S1 · Shell".
+
+  Refines D102, D111, D121, D128, D129, D140.
+- ✅ D146 **Find papers (S2).** Nikos chose on 2026-12-07:
+  - **The page's content is held to 1248 and centred:** a new size token, `size-page-max` (1248), the width where the filter bar fits one row. Only L gets margins; at M it's exactly the room there is; at S the column is 992.
+  - **A result opens in the paper view beside the list,** as on the Inbox page (D135); ↑ ↓ move the selection and the preview follows.
+  - **Before a query, your recent searches as a list** at the top of the column, with the tip as one line under it. Before your first search, the centred tip alone.
+
+  🟡 (my call)
+  - **Recent searches:** the last 8, newest first, kept on this device only (not synced). Each row shows how many results it found and when; × removes one (on hover and focus); Clear removes all; Settings gets "Clear search history". Choosing one fills the box and runs it with the filters cleared.
+  - **The page opens with focus in its search box;** `/` from anywhere does the same.
+  - **Streaming, specified** (the brief's rule: nothing moves under the pointer or the focus):
+    - the list keeps the order rows arrived in: the first source to answer fills it in its own ranking, later sources' new papers join the end;
+    - a later copy of a listed paper (the core's "same") merges into that row in place; a row on screen waits to grow until it's out of view or the pointer leaves it;
+    - the source chips count up; a status line says what's still searching, announced when the search starts and ends;
+    - focus, the selection and an open preview stay put; filters apply to everything loaded;
+    - Load more asks each source for its next 25; a failed source can be retried alone;
+    - each source gets a time limit before its chip turns to the warning (10 s drawn; the coding side sets it); new rows enter with `duration-base` and `duration-stagger`, at once under reduced motion.
+  - **States:** pending (skeleton rows, every chip spinning); partial ("25 so far · still searching Europe PMC and OpenAlex"); one source failed (its chip warns; a warning notice names it, Retry asks it alone); all failed (the error block, Retry, Google Scholar); offline (the offline block; the search waits); no results (with Google Scholar); filtered to zero ("No results match your filters", Clear filters).
+  - **Rows:** a paper you have shows its dot, the in-vault tag and **Open instead of Save**; a "likely" match shows the look-alike line with Compare, and Save on it opens the comparison (D142, D144); Saving keeps the row still; Saved shows "Saved" with the check.
+  - **The paper view on a page** sits beside the list (no shadow, nothing covered) at a third of the canvas, like over the map. Under 400 wide, the filter bar's source switch becomes a Select ("All sources · 67") with the same choices and counts.
+  - The cards: PageLayout and RecentSearches (new), FindPapersFilterBar, EmptyState and PaperRow (updated). The screens: canvas page "S2 · Find papers".
+
+  Refines D99, D122, D135, D138, D141, D142, D144.
+- ✅ D147 **Adding by identifier and by hand (S3).** Nikos chose on 2026-12-07:
+  - **Paste DOI is a popover under Home's + button.**
+  - **A paper found by its identifier opens on the Inbox page,** at the top, selected and open, with the toast "Saved to the Inbox · Undo".
+  - **The manual form is the paper view in an edit mode,** on the Inbox page, beside a "New paper" draft row that is selected, so the paper view still shows the selected row. Save turns the draft into the paper; Cancel removes it.
+
+  🟡 (my call)
+  - **The popover:** 360 wide (a DOI doesn't fit 280), with one IdentifierField ("DOI, PMID or PMCID") and Add to Inbox, disabled until something is recognised. It recognises a DOI, a doi.org link, a PMID, a PMCID, and PubMed, Europe PMC, OpenAlex or publisher links with a DOI in them. Enter adds; Esc closes and returns focus to +.
+  - **The search box** recognises the same in either scope; a hint under it says "Looks like a DOI · Enter adds it to the Inbox", and Enter adds instead of searching.
+  - **States:** not an identifier (the field's error: "That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box."); resolving ("Adding…", and where it's looking); **already in your vault** (that paper opens where you are, with the toast "Already in your vault"); **likely the same** as one you have (the comparison); **not found** ("No source has this DOI. Check it, or add the paper by hand.", with Add by hand and Try again); **offline** (Add waits; Add by hand still works).
+  - **The form's fields are final:** Title (required), Authors ("Surname and initials, separated by commas"), Journal, Year, DOI, URL, Abstract. A DOI that wasn't found is filled in; a PMID or PMCID no source has is kept as the paper's identifier, shown above the fields.
+  - **Validation on Save:** an error under each field, a danger notice above the form saying how many need a look, focus to the first. Title can't be empty; Year is four digits; a DOI starts "10." and has a "/"; a URL starts http(s). Errors clear as you type.
+  - **Leaving the form** (Cancel, Esc, ×, or leaving the page) with anything typed asks "Discard this paper?", with Cancel and the crimson Discard (D142).
+  - **Saved:** the paper is "Details unverified" (D138) with unknown labels until a lookup confirms it; the toast offers Undo.
+  - The cards: PasteDoiPopover and NewPaperForm (new), PaperRow (the draft row). The screens: canvas page "S3 · Add by identifier".
+
+  Refines D102, D138, D142, D144.
+- ✅ D148 **The Inbox page (S4).** Nikos chose on 2026-12-07:
+  - **Two empty states.** Before your first save: "Nothing waiting yet · Papers you save from Find papers, or add by their DOI, wait here until you process them." All processed: "Inbox zero · Every paper you've saved is processed. New saves will wait here." Both offer Find papers.
+  - **The paper view drags as on the map, with the list keeping 320** where the map kept 240 (D127's rule). At S that stops it at 672; at M and L its own 760 comes first.
+
+  🟡 (my call)
+  - **The column** follows Find papers: at most `size-page-max`, centred.
+  - **Order:** newest first by when a paper entered the Inbox, so a paper that comes back goes to the top. Sort also offers Oldest first and Year.
+  - **Leaving once processed:** the row's dot fills (D136) and the count drops at once; the row stays, "Processed just now", with More only, while it's selected, so the paper view never shows a paper the list has lost. When the selection moves on or you leave the page, it folds (height and opacity to 0 in `duration-base-exit`, `easing-exit`) and the rows below slide up; at once under reduced motion.
+  - **Coming back:** a paper that loses its takeaway or its last category returns to the top, faint, with "Back in the Inbox · <why>" in `text-secondary`. The notice where you removed it says the same (S6, sitting 13).
+  - **128 papers:** the list draws only what's on screen; ↑ ↓, Home, End, Page Up and Page Down move the selection.
+  - **+ Lead** (D140) is drawn in the header and hidden until leads exist (step 1.5).
+  - **The count** stays in the sidebar on every page, 0 included (F-04).
+  - The screens: canvas page "S4 · Inbox".
+
+  Refines D127, D135, D136, D138, D140.
+
+### After design sitting 8 (2026-12-08), sent with sitting 9
+- ✅ D149 **The design follows the core again: the Inbox's order, bare digits, Undo after a save, the URL.** The coding side committed D145–D148 and answered sitting 8's two questions: the core keeps only `created_at` (the first save) and records neither when a paper went back to the Inbox nor why; status is never written by an op, and deriving it from findings and categories is step 1.4. Its agent flagged five things. Nikos chose from a sheet on 2026-12-08:
+  - **One field in 1.4, `inbox_since`:** set at the first save and set again when a paper goes back. The Inbox sorts by it, so a returning paper comes to the top. In 1.3 nothing can go back, so the Inbox sorts by `created_at`, which is the same thing until then.
+  - **The reason isn't stored.** A returning paper's row says what it lacks now, read from the paper itself: "Back in the Inbox · needs a category", "· needs a takeaway", or "· needs a takeaway and a category". ("Back" is known from `inbox_since` being later than `created_at`.)
+  - **Bare digits in the search box search.** "PMID 23691095", or a PubMed or Europe PMC link, counts as a PMID and Enter adds it. For 5 to 8 bare digits (a PMID's length; a year has 4) a quiet line under the box offers "Add PMID … instead", a text button; Enter still searches. Paste DOI, which takes only identifiers, keeps bare digits as a PMID.
+  - **Undo after "Saved to the Inbox" moves the paper to Trash,** as any delete does; the core can't take a save back, and erasing it outright would change the sync rules. A second toast, "Moved to Trash · Undo", restores it.
+  - **The paper gets a URL:** the core adds `url` in the same migration as the label corrections (D144). The manual form's URL field goes there; Read opens it when there's no free copy and no DOI.
+
+  🟡 (the coding side's fix, and one point for sitting 9)
+  - **Typed author names** ("Ferracioli-Oda E", as the form asks) are stored in the sources' order ("E Ferracioli-Oda"), so the core's first-author match reads the surname. Nothing changes on screen: the form still asks for "Surname and initials", and rows still show "Ferracioli-Oda E".
+  - **A hand-entered paper with no identifier can't be confirmed by a lookup,** because lookups need one. D147's "Details unverified until a lookup confirms it" holds only with a DOI or PMID; without one, the paper is confirmed by joining it with a source's record (the comparison, when a search finds it) or by adding an identifier. Sitting 9 (S5) draws how.
+  - The Design System (PasteDoiPopover, NewPaperForm, PaperRow, the README) and the canvas (S3's states, the found paper, the Inbox's 128 papers and coming back) follow.
+
+  Refines D144, D147, D148.
+
+### Design sitting 9 (2026-12-08)
+- ✅ D150 **The paper view's contents in 1.3 (S5).** Nikos chose on 2026-12-08 from a sheet drawn on the Design System with real papers (the European Insomnia Guideline 2023 with 45 authors, the Cochrane dementia review with 15 trial numbers and a 5,946-character abstract, Ferracioli-Oda 2013 with all four identifiers, Wakefield 1998 with no free copy):
+  - **Authors:** up to 5 show in full. From 6: the first three, " … ", the last author, and the count as a link ("45 authors"), which opens every name in place, ending with "Show fewer". Names aren't links. Rows keep "the first three, et al." (D139).
+  - **Identifiers keep S1's mono line, and each one copies** (Nikos's follow-up, the same day): "doi:… · PMID … · PMC… · OpenAlex …", all four the paper has, in the `identifier` style, `text-secondary`; with all four it wraps, only between identifiers. Each identifier is a button: hover tints it with `surface-hover` (pressed `surface-pressed`), a click copies the bare value with the toast "Copied the DOI". No tooltip.
+  - **The abstract shows whole.** A structured abstract's labels are small headings (the `button` style, sans 600 14/20) above their parts, in sentence case.
+  - **Trial numbers:** up to three chips under the labels, then "and 12 more", which opens the rest in place. Each opens the trial on ClinicalTrials.gov.
+  - **Details arriving after a save:** one quiet caption line under the state line, with the small spinner, names the sources still answering ("Looking up details in Europe PMC, OpenAlex and Unpaywall…"); an empty section says what it waits for ("Looking for an abstract…"). Fields fill in where they belong and nothing above the reader moves; the line goes when the last source answers.
+  - **A paper entered by hand:** an info notice under the header says why it's unverified, with **Edit details** and the way out: **Add a DOI or PMID** when it has none (it opens Paste DOI's popover for this paper), **Look it up again** when it has one. This settles D149's open point.
+  - **More:** Refresh details · Copy DOI · Open in › (PubMed, Europe PMC, OpenAlex, the publisher's page: only the sites that have the paper) · Delete. A hand-entered paper: Edit details · Look it up again · Delete. Link to… joins with links (step 1.5).
+  - **No free copy:** Read says "Read at publisher", and a caption line under the identifiers says "No free copy found · Unpaywall, checked <date>". No tooltip on the button (Nikos).
+
+  🟡 (my call)
+  - **Order, top to bottom:** notices (under the header, loudest first, D137) · the state line · title · authors · journal and year (their own line) · identifiers · labels · trial numbers · Abstract. Findings, links, attachments and categories join at sitting 13 (steps 1.4–1.5), with the processed state and the rest of S5's worst case (6 findings, 12 links).
+  - **The header in 1.3:** Read, then More and Close. Process is designed and hidden until 1.4, when it comes first again. A search result has Save first (D140).
+  - **Read says where it goes:** "Read free copy" (Unpaywall found one), "Read at publisher" (a DOI), "Open link" (a hand-entered paper's `url`, D149), or no button. It appears once Unpaywall has answered, so its words never change under the pointer.
+  - **No contact email:** Unpaywall can't be asked, so the line under the identifiers says "Free copies need a contact email · Sources and keys", the link opening step 1.3's form (D151).
+  - **Refresh details:** the same quiet line ("Refreshing details from PubMed, Europe PMC, OpenAlex and Unpaywall…"). A source that fails leaves a warning notice under the header naming it ("Couldn't reach OpenAlex. The other details are up to date.") with Retry; what arrived is kept, and so are your corrected labels (D144). All failing: "Couldn't reach the sources. Nothing changed."
+  - **A hand-entered paper:** Edit details turns the paper view into the manual form (D147), filled in. A lookup that finds the paper joins the records (D144): the notice and the "Details unverified" tag go.
+  - **Delete from the paper view:** the paper goes to Trash, the paper view closes and focus moves to the next row; "Moved to Trash · Undo" brings it back, opened again.
+  - **A corrected label's tooltip:** "You changed this on <date>. The sources say <their value>."
+  - **Each identifier's hover box** is 4 wider than its text on each side, with `radius-s`; the line is pulled 4 to the left so its text lines up with the title. A Tab stop each (the " · " isn't); focus draws the ring around the same box. "doi:", "PMID " and "OpenAlex " are labels on screen only.
+  - **No new tokens:** the contents use existing styles (`metadata`, `identifier`, `caption`, `button`, `abstract`) and sizes (`size-badge-l` for the trial chips).
+  - The Design System has a new card, **PaperViewContent** (group "Shell parts"), and updated PaperViewFrame and Menu READMEs and a README section; the screens are on the canvas page "S5 · Paper view (1.3)" (L, S, the worst cases, every state).
+
+  Refines D108, D139, D140, D141, D144, D147, D149.
+- ✅ D151 **Step 1.3's temporary form for the email and API keys.** Nikos accepted the form's shape when the sitting began and chose on 2026-12-08 where its values live (10's open question for 1.3):
+  - **Stored on the device:** the contact email and the keys go in the device-local `local` table in 1.3 (10's proposal). At 1.8 the email moves to the synced settings; the keys stay on the device. A changed value opens the core's `Sources` again (its `Config` is fixed when it opens).
+
+  🟡 (my calls, accepted at the start)
+  - **A Dialog of FormRows** (C2, C16), "Before you search", opens at launch while the contact email or the OpenAlex key is missing; focus starts in the first empty field. Fields: Contact email (required; "Sent only to NCBI, Crossref and Unpaywall, which ask for it."), OpenAlex API key (required; "Free from openalex.org (Get a key). Without it, OpenAlex results are limited."), NCBI API key (optional; "Raises PubMed's limit from 3 to 10 requests a second."). Buttons: Later, Save.
+  - **Save needs a valid email** (FormRow's error pattern, D130). Without an OpenAlex key Save still works, with a caution line under the field; the dialog comes back at the next launch until the key is set.
+  - **Later** closes it for this run. Find papers still works: PubMed and Europe PMC answer, OpenAlex shares a small budget, and Read finds no free copies without an email.
+  - **Until Settings exist** (S11, sitting 16), the sidebar's gear opens the same form as "Sources and keys", filled in, keys masked (Cancel, Save). Saved: "Saved. Searches use your email and keys from now on."
+  - On the canvas page "S5 · Paper view (1.3)": at launch, the errors, no key, from the gear, the keyboard.
+
+  Refines D92.
+- 🟡 D152 **Export 3, and G1 ready for CP-1.**
+  - **Export 3** is the Design System's own `tokens.json`, downloaded unchanged (SHA-256 `68ad592d…7dafd`): 133 tokens, carrying sitting 8's changes (`selection` #d1cbbd, `size-page-max` 1248, the `greeting` style 40/48/400) and their usage notes. Sitting 9 added none; fonts and icons are unchanged. On a fresh clone of `feat/Phase-1-3` (1ca44a9) the generator writes `theme.gen.ts` with no errors and its tests pass (9 of 9): four lines change and `--size-page-max` is added.
+  - **G1:** with S5's 1.3 parts and the temporary form drawn, 1.3's design set is complete (`G1-checklist.md`). CP-1 confirms it with Nikos, together with brief r4; development restarts 1.3 after it.
+
+  Refines D101, D109, D143.
+
+### After design sitting 9 (2026-12-08)
+- ✅ D153 **The paper view follows the core: labelled parts, Unpaywall's date, the details line, Read without a DOI.** The coding side committed D149–D152 and Export 3, and settled sitting 9's two questions with the proposals:
+  - **An abstract's labelled parts:** the core keeps a list of `{label?, text}` parts beside the full text: PubMed's `Label` attribute, Europe PMC's `<h4>` headings, Crossref's section titles. The full text stays as it is, so search, trial numbers and SPECTER2 don't change. When records are combined, the parts and the text always come from the same source's record. The Europe PMC fixtures already hold `<h4>` headings to test against.
+  - **When Unpaywall was last asked:** a synced paper field, `oa_checked_at` (Unix milliseconds; not the clock the sync uses for edits), written whenever Unpaywall answers on a save or refresh, whether or not it finds a copy; left as it was when Unpaywall fails or isn't asked; a cached answer is dated when it was fetched, so the line never claims a check that didn't happen.
+
+  It also flagged three things for CP-1 or sitting 10. Nikos chose from a sheet on 2026-12-08 (all recommended):
+  - **The details line names whoever is being asked now.** `Sources::details` answers once at the end, so 1.3 adds per-source updates; and lookups chain (a DOI found by PubMed brings in Crossref and Unpaywall; a PMID found by another source brings in PubMed). So a source joins the line when its lookup starts and leaves when it answers. It stays one caption line; screen readers hear it once when it appears and once when it goes.
+  - **No DOI, no line.** Unpaywall works only from a DOI, so a paper without one never gets a "checked" date; nothing shows under its identifiers.
+  - **No DOI but a PMCID: "Read free copy" opens PubMed Central** (my proposal). With a DOI, Unpaywall still decides. A small core change: Read's address from the PMCID.
+  - **Unpaywall failing on the first save** (the coding side's proposal): Read appears when the lookup ends, as "Read at publisher", and the warning notice names Unpaywall: "Couldn't reach Unpaywall, so free copies weren't checked. The other details are up to date.", with Retry. No "checked" line, since no check happened. A Retry that finds a free copy turns Read into "Read free copy": you asked, so the change is expected.
+
+  🟡 (my call)
+  - **Read appears once Unpaywall has answered, or when the lookup ends** if Unpaywall failed or couldn't be asked (no DOI, no email). D150's rule otherwise stands.
+  - The Design System (PaperViewContent, the README) and the canvas (four more states on "S5 · The paper view's other states"; the just-saved board's note) follow.
+
+  Refines D150.
+
+### Post-Sitting 9 audit (2026-12-08)
+- ✅ D154 **Text and focus on tints (A11Y-1, A11Y-2).** Nikos accepted both on 2026-12-08.
+  - **One rule for every tint:** on `selection` and on hover tints, `text-tertiary` steps up to `text-secondary` (4.93:1 on selection, 5.94 on sidebar + hover) and `accent-text` steps up to `text-primary` with an underline (10.6:1). This covers the chosen segment's count ("All 67"), Compare on a selected look-alike row, and the sidebar's counts on hover. PaperRow's caption lines already did this (D145).
+  - **The ring inside a selected row:** a control's focus ring inside a selected row gets a 2 px `surface-raised` gap between the ring and the control, so the ring sits on the raised colour (4.53:1) and stays the same orange.
+
+  Refines D145 (the 2.88:1 exception is retired).
+- ✅ D155 **The smallest window, and below it (US-2, A11Y-8).** Nikos accepted both on 2026-12-08.
+  - **Minimum window 1280 × 640** (was 1280 × 720), so the window fits a 1920 × 1080 screen at 150% with the taskbar. The S artboards (1280 × 680) stand.
+  - **Below the S canvas** (175–200% scaling, or app zoom): when the list would fall under 320, the paper view overlays the list, as it does the map, instead of squeezing it. Close returns the list. The sidebar still folds only when you fold it.
+
+  Refines D121 ("Nothing collapses by itself" still holds for the sidebar).
+- ✅ D156 **Paper lists are grids, and browsing them with the paper view open (A11Y-3, IX-1).** Nikos chose option A for A11Y-3 and accepted IX-1 on 2026-12-08.
+  - **Grid:** results, the Inbox and the Vault list are `role="grid"`, one row per paper. ↑ ↓ move between papers, → and Tab reach the row's actions (Save, More, Restore), ← and Shift Tab go back to the row, Enter opens the paper, Home and End go to the first and last paper. Replaces the listbox in PaperRow's keyboard rule.
+  - **With the paper view open,** ↑ ↓ swap its content at once (no slide, no fade), scroll it to the top, and keep focus in the list. Enter or F6 moves focus into the panel. Opening a paper from a click still moves focus to its title (PaperViewFrame).
+- ✅ D157 **The paper view's structure and fit (A11Y-4, A11Y-6, ST-1, ST-2, VIS-4, MO-6).** Nikos decided on 2026-12-08 (A11Y-4 option A; the rest as recommended).
+  - **Headings throughout:** the title is an `h2`; each SectionHeader's button sits inside an `h3`; each abstract label is an `h4`. Nothing changes visually.
+  - **Identifier hit area:** each identifier button is 24 tall (3 px padding top and bottom, the tint unchanged), and wrapped lines are 24 apart (D119).
+  - **A long DOI** that can't fit its line may break after "/", ".", "(" or ":"; every other identifier still never breaks.
+  - **Missing metadata:** a missing journal or year drops out with its separator; with neither, no line. With no authors: "No authors listed" in `caption`.
+  - **The abstract's measure:** its text is capped at 64ch (about 69 characters a line, measured); the rest of the panel keeps the full width.
+  - **A late failure notice** doesn't move what you're reading: the scroll position is anchored to the text in view, and the notice expands in `duration-base` only when you're at the top.
+
+  Refines D150, D153.
+- ✅ D158 **Evidence labels in sentence case (VIS-1).** Nikos chose option A on 2026-12-08 from a sheet of four styles on real rows. The `badge` style becomes sans 600, **12/16, sentence case, no extra tracking**. Outlines, tints, icons and the wording (D137) are unchanged. Measured: the worst row at 320 keeps 3 label lines and typical rows 1, as before. Section headers keep their capitals.
+
+  Refines D117 (the 11 px floor for badges goes: interface text is at least 12 px; only the map's category label and the folded sidebar's Inbox count stay at 11), D137.
+- ✅ D159 **Failure states and their words (JR-1, JR-2, CP-1, CP-2, CP-3).** Nikos accepted all five on 2026-12-08.
+  - **Drawn before the build:**
+    - a save that fails: the row says "Couldn't save · Retry";
+    - a lookup that errors (timeout, server error), apart from not found: "Couldn't reach the sources. Your DOI may be fine. · Retry";
+    - a source that needs you to act: a notice naming the fix ("OpenAlex didn't accept your key · Sources and keys"; the same for a used-up budget and a rejected Unpaywall email);
+    - Refresh details while offline: the offline notice;
+    - the vault itself: an S1 state with the ErrorBlock, "Your vault couldn't be opened", with the reason, Try again and Show the vault's folder; a write that fails is a toast with Retry.
+  - **Add by DOI or PMID:** Home's + menu item and the popover's title become "Add by DOI or PMID". Not found names what was pasted ("No source has PMID 4123456."), and **Add by hand** is the primary button; editing the field and pressing Enter tries again.
+  - **One wording per failure:** "Retry" everywhere; "Couldn't reach <source>" everywhere; one offline sentence, "Your vault works. Searching waits for the internet."
+  - **The year filter** has two messages: "Use a year from 1800 to 2027." and "From must come before To."
+
+  Refines D147.
+- ✅ D160 **Counts and metadata in lists (DD-1, DD-2, ST-3, ST-4).** Nikos decided on 2026-12-08 (DD-2, ST-3 and ST-4 option A; DD-1 as recommended).
+  - **The merged total:** screen readers hear the merged count ("67 papers from 3 sources"); the All chip's tooltip says "67 papers · 8 found by more than one source". The source chips keep their own counts.
+  - **Numbers:** every count uses English grouping ("1,284", "1,024 authors").
+  - **A row's metadata line** is clamped to 2 lines, the journal truncating first; the full line is in the tooltip and the paper view.
+  - **Trial numbers:** each number opens its own registry where a direct link exists (ClinicalTrials.gov, ISRCTN, the EU register, DRKS); the rest open WHO ICTRP. The chip's tooltip names where it goes. The coding side confirms which numbers the core keeps and the URL patterns.
+- ✅ D161 **Smaller items (A11Y-5, A11Y-9, JR-3, DS-1, IX-2, US-1, US-3).** Nikos decided on 2026-12-08.
+  - **Resizing without a drag** (A11Y-5, option C, modified from my double-click proposal): Settings gets a width preference for the paper view and the list pane (Narrow, Default, Wide) at step 1.8. The drag and the keyboard stay. The 8 px edge remains a known 2.5.8 exception, since Settings isn't on the same screen.
+  - **Tooltips are hoverable:** a tooltip stays while the pointer is on its control or on the tooltip, and goes on Esc, on click, or when the pointer leaves both.
+  - **The temporary form's Later** keeps what you typed as a draft on the device and fills it in next time; it becomes a setting only on Save (D151).
+  - **Two new tokens:** `danger-hover` and `danger-pressed`, 8% and 16% darker than `danger`, for the one crimson button.
+  - **Undo of a fresh save:** the coding side is asked for a true undo (the paper removed for good) of a save made seconds ago; D149's Trash route stays until then.
+  - **The canvas:** the ten sitting-8 boards that still show Process and the old paper view are redrawn on S5's paper view (D150), and the leaving-the-Inbox boards are marked "step 1.4"; one S2 board shows the end of the results ("Load 25 more", then "That's everything the sources found").
+- ✅ D162 **Motion changes (MO-1, MO-3, MO-5).** Nikos accepted on 2026-12-08 (MO-3 option A, after playing the versions).
+  - **`easing-exit`** becomes an ease-out curve, cubic-bezier(0.23, 1, 0.32, 1); exit durations are unchanged.
+  - **The sidebar folds with transform:** it slides over the page during the fold, and the page reflows once at the end.
+  - **Details:** once a tooltip has shown, the next opens at once (no delay, no fade); menus and popovers scale from their trigger; buttons scale to 0.97 while pressed; the spinner turns in 700 ms (`duration-spin`).
+
+  Refines D124.
+- ✅ D163 **Kept as decided (A11Y-7, VIS-2, VIS-3, MO-2, MO-4).** Nikos decided on 2026-12-08 to keep these:
+  - **No rules for Windows contrast themes** (A11Y-7): "I find no need for it."
+  - **The visual system stays as it is** (VIS-2): it was built from Nikos's design choices, and it doesn't change unless he says so (D112, D117).
+  - **More stays two lines** (VIS-3, D128).
+  - **Search results keep their stagger** (MO-2, D124), after playing the versions.
+  - **Home ↔ Map keeps its spec** (MO-4, D124).
+
+### After the coding side's answers (2026-12-09)
+- ✅ D164 **The coding side's answers to the audit's four questions, and Nikos's three decisions.** The coding side answered after committing Export 3.2 and D153–D163 (2dc0e7b); Nikos decided on 2026-12-09.
+  - **Trial numbers (D160):** the core kept NCT numbers only. Nikos accepted the coding side's proposal: keep every registry PubMed names for a paper (20), and also find ISRCTN, ACTRN, DRKS and ChiCTR numbers in abstracts; an EudraCT number counts in an abstract only after the word "EudraCT", since its bare form is ambiguous. The chips open:
+
+    | Registry | Address | Tooltip |
+    |---|---|---|
+    | NCT | `https://clinicaltrials.gov/study/<id>` | Open on ClinicalTrials.gov |
+    | ISRCTN | `https://www.isrctn.com/<id>` | Open on ISRCTN |
+    | EudraCT | `https://www.clinicaltrialsregister.eu/ctr-search/search?query=<id>` (a trial page needs a country code the number doesn't carry) | Search the EU Clinical Trials Register |
+    | DRKS | `https://drks.de/search/en/trial/<id>` | Open on DRKS |
+    | Any other | `https://trialsearch.who.int/Trial2.aspx?TrialID=<id>` | Open on the WHO trial registry platform |
+
+    The DRKS, EU register and WHO addresses loaded real trials; ClinicalTrials.gov and ISRCTN are to be checked in the app.
+  - **Not found or an error (D159):** not found means no source found the paper and none failed; if any source failed, it is "Couldn't reach …", since the failed one might have had it. Nikos chose to name the failed sources when only some failed: "Couldn't reach Europe PMC, and the other sources don't have this DOI. It may still be fine. · Retry". When all failed it stays "Couldn't reach the sources. Your DOI may be fine. · Retry".
+  - **Kinds of failure (D159):** a timeout, a server error and no connection aren't told apart yet; 1.3 keeps the kind (already planned for the offline card). A rejected key, a used-up budget and a rejected email aren't either, and the status code alone may not be enough (OpenAlex may answer a spent budget and its per-second limit alike): 1.3 first records one real answer of each from OpenAlex and Unpaywall, and until then each shows as "Couldn't reach <source>". A missing Unpaywall email is already told apart.
+  - **Counts (D160):** no core change. The search update holds the merged list, whose length is the "67"; each result lists the sources that found it, so "found by more than one source" is counted by the interface. Look-alikes fold into the paper they resemble and count with it, as the source chips already do.
+  - **A true undo of a fresh save (D161):** possible, as a delete followed at once by a permanent removal; with one device it leaves nothing behind, but once devices pair a device that already received the paper keeps it in Trash for 30 days, which changes the sync spec's purge rule (05). Nikos chose to keep D149's move-to-Trash for Phase 1 and decide the true undo with sync in Phase 2.
+
+  Refines D159, D160, D161.
+
+### Brief r4 (2026-12-09)
+- ✅ D165 **Brief r4, and the usability test on the 1.3 build.** Nikos decided on 2026-12-09, at the start of brief r4:
+  - **Brief r4** folds in D112–D165: the rest of sitting 2, sittings 3–9, the Post-Sitting 9 audit and the coding side's answers. Items that are done are updated in place: each keeps its Purpose and Done when, gains a status line, and says what was decided, pointing to its Design System card. r3 is archived. CP-1 reads r4 together with G1.
+  - **The usability test** (the audit's plan, its report §4) runs on the 1.3 build once step 1.3 is done, not on a clickable prototype at CP-1. Its findings feed CP-2 (sitting 15) and the plan for sittings 16–18. The restart doesn't wait for it.
+
+  🟡 (my call, kept as defaults on the plan sheet) Decisions run D112–D165 in r4 (the dev map's "D115–D163" had left out D112–D114 and D164); r4 keeps r3's shape (two parts in the project, one file on the owner's machine); the brief's prose is in British spelling, the interface's copy stays US (AS-8); the audit's entry brief stays a separate page; the order of sittings 10–18 is unchanged.
+
+  Settles the timing left open by D154–D163 (`docs/09`, `docs/10`).
+
+### CP-1 (2026-12-09)
+- ✅ D166 **CP-1: G1 is confirmed and development restarts step 1.3.** Nikos confirmed on 2026-12-09, from a review sheet with that day's re-checks:
+  - **The four groups of G1:** foundations, theme and icons (F2–F8, A1, Export 3.2); the shell, the window, feedback and overlays (S1, C7, C15, C16); Find papers and adding papers (S2, S3, C2, C3, C6); the Inbox page and the paper view (S4, S5's 1.3 parts, C4, C5, step 1.3's form). Every row of G1 is designed, on the canvas and in the Design System.
+  - **G1's checks,** re-run that day: the branch's `app/src/theme/tokens.json` is the Design System's own file (Export 3.2, 135 tokens); the window's 1280 × 640 minimum and the overlay rule are in; the generator ran on 2dc0e7b with no errors and its tests passing (9 of 9), and the branch hadn't moved since.
+  - **Brief r4** (D165) is the handoff for sittings 10–18.
+  - **D164 and D165** are on Nikos's local branch and go in with this entry in one commit, before 1.3 restarts, so the coding side reads one consistent log.
+
+  **What follows:** step 1.3 restarts on Export 3.2 (D92, D152). The coding side starts from the audit's entry brief, G1 and brief r4. Design moves on to sitting 10 (C17, C18; period B, ending at G2 with sitting 13). The usability test runs once 1.3 is built, before CP-2 (D165).
+
+  Refines D92, D152.
+
+### P1 step 1.3 (2026-12-10)
+- 🟡 D167 (my calls; nothing human-owned) **Search, saving, adding papers, the paper view and the shell** (F-01, F-02, F-03, F-05; built on Export 3.2 from the design D144–D166). (1) **The boundary:** tauri-specta 2.0.0-rc.30 with specta 2.0.0-rc.29 and specta-typescript 0.0.16, pinned exactly (chosen on 2026-12-10 over ts-rs, for typed commands, events and errors end to end, docs/04); Tauri moves to 2.13 and the minimum Rust to 1.95. The core's types derive `specta::Type` and `serde`; `biovault-tauri` exports `app/src/bindings.gen.ts` from a test, and CI fails on a stale file. `Record` is `SourceRecord` in TypeScript, which has a `Record` of its own. A build script gives the bridge's test binary the Common Controls v6 manifest, without which Windows refuses to start it. Links open in the system browser through tauri-plugin-opener, http(s) only. (2) **Search:** a `Search` holds each source's next page (PubMed `retstart`, OpenAlex `page`, Europe PMC the `cursorMark` its last answer gave); `identity::Rows` keeps rows in their order of arrival, merging a later copy into its row in place, and D90's agreement ranking is gone (D146). Each source gets 15 s, retries included; a late answer is dropped, and one source can be asked alone (Retry). (3) **Failures** keep their kind (`Failure`: offline, timed out, server error, rate limited, rejected, unreadable, no email). Recorded on 2026-12-10: OpenAlex refuses a bad key with HTTP 401 ("Invalid or missing API key"), Unpaywall a bad email with 422 ("Please use your own email address"), so both read as "didn't accept your key/email" (D159, D164); a spent OpenAlex budget isn't recorded yet. (4) **Lookups** (`details`, also for Add by DOI or PMID, replacing 06's fixed order) start each source as soon as the identifier it needs turns up and report each answer; Refresh skips the cache, Retry asks only the failed sources; Unpaywall's answer, found or not, sets `oa_checked_at`. (5) **Schema v3:** `url`, `abstract_parts`, `oa_checked_at` and the four corrections `label_*_own`, each `{value, at}` in one column so one op sets both (D144). Saving a paper you have, even in Trash, returns it instead of a copy. (6) **The interface** follows 07, with these calls: the Vault and Categories rows and Home's scope switch stay hidden until their steps; keys show as dots and their last 4, with Show, and no Paste button (Ctrl V pastes); the theme is installed as a constructed stylesheet, since the CSP refuses inline styles; a long Inbox draws only what's on screen with `content-visibility`; a result waits to grow while the pointer is on it (holding it while on screen too waits for the usability test). (7) **Fixtures** re-recorded on 2026-12-10, with Load more's second pages, a paper whose data banks name ISRCTN (PMID 32184313), and the refused answers in `fixtures/errors/`. Europe PMC's search took 0.4 s, 10 s and over 30 s on the same request that day, so recording may need a second try. What's left for later steps is in docs/10 (carried over from step 1.3).
+
+  Refines D90, D92, D146, D147, D150, D151, D153, D159, D164.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

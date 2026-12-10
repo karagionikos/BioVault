@@ -10,7 +10,14 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - One search box queries PubMed, Europe PMC and OpenAlex in parallel.
 - Results are merged so each paper appears once; source chips narrow to one source.
 - Each result shows title, authors (first 3 + "et al."), journal, year, and evidence labels.
-- Results already in your vault are marked ("in vault · processed" / "in vault · inbox").
+- Results already in your vault are marked ("in vault · processed" / "in vault · inbox") and offer **Open** instead of Save (D146).
+- Results stream in without moving: rows keep their order of arrival, a later source's copy merges into its row in place, and focus, the selection and an open preview stay put. Load more asks each source for its next 25 (D146, [06](06-sources-and-search.md#search-flow-f-01)).
+- The page's states (D146): before a query (your recent searches, or a tip before your first), pending, partial ("25 so far · still searching …"), one source failed, all failed (Retry, Google Scholar), offline (the search waits and runs by itself when the connection returns), no results, filtered to zero (Clear filters). A result opens in the paper view beside the list; with it open, ↑ ↓ swap the paper at once and keep focus in the list, and Enter or F6 moves into the paper view (D156).
+- Each source chip shows its own progress: a spinner while the source searches, its count when it answers, a warning mark if it fails. A source that fails gets a notice naming it and saying which results are shown: "Couldn't reach Europe PMC. Results from PubMed and OpenAlex are below. Retry" (D141; one wording per failure, D159, [06](06-sources-and-search.md#search-flow-f-01)). A source that needs you to act says what fixes it ("OpenAlex didn't accept your key · Sources and keys"; the same for a used-up budget and a rejected Unpaywall email, D159).
+- Counts (D160): screen readers hear the merged total ("67 papers from 3 sources"), and the All chip's tooltip explains the overlap ("67 papers · 8 found by more than one source"); the source chips keep their own counts. Every count uses English grouping ("1,284"). A row's metadata line is clamped to 2 lines, the journal truncating first.
+- The year filter has two messages: "Use a year from 1800 to 2027." and "From must come before To." (D159).
+- Saving a result that may be a paper already seen ("May be the same as …") asks first, in a dialog showing the two records side by side: Cancel saves nothing, "Different: save it" saves it as its own paper, "Same paper: join" joins the records (D142, [06](06-sources-and-search.md#identity-merge-d71)).
+- On the desktop the results fill a **Find papers** page of their own, from Home's search box or the sidebar's Find papers row; the map isn't shown there (D122).
 - *Done when:* a query that hits the same paper in all three sources shows it once; a source failing (offline, error) shows a non-blocking notice and results from the others; results appear progressively.
 
 **F-02 "Open in Google Scholar"** *(D29)*
@@ -20,28 +27,42 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 **F-03 Add by identifier / manual entry** *(D28)*
 - Paste a DOI, PubMed ID, PMC ID or URL containing one → details are fetched and the paper goes to the Inbox.
 - No identifier → manual entry form; paper is marked **"details unverified"**.
+- On the desktop (D147): **Add by DOI or PMID** (D159) is a popover under Home's +, and the search box recognises identifiers in either scope (Enter adds instead of searching). A paper found goes to the Inbox, and the Inbox page opens with it selected ("Saved to the Inbox · Undo"). One already in your vault opens where you are ("Already in your vault"); a likely match opens the comparison; not found names what was pasted ("No source has PMID 4123456.") with **Add by hand** as the primary button, and editing the field and pressing Enter tries again (D159); a lookup that errors (a timeout, a server error) says "Couldn't reach the sources. Your DOI may be fine." with Retry (D159), and when only some sources failed and the rest found nothing it names the failed ones: "Couldn't reach Europe PMC, and the other sources don't have this DOI. It may still be fine." (D164); offline, adding waits. The manual form is the paper view in an edit mode beside a "New paper" draft row; leaving it with anything typed asks "Discard this paper?" ([06](06-sources-and-search.md#add-by-identifier-f-03), [07](07-map-and-interface.md#other-screens-p1-unless-noted)).
+- Bare digits in the search box search (D149): "PMID 23691095", or a PubMed or Europe PMC link, adds the paper; 5 to 8 bare digits offer "Add PMID … instead" under the box, and Enter still searches. The Add by DOI or PMID popover keeps bare digits as a PMID.
+- Undo after "Saved to the Inbox" moves the paper to Trash, as any delete does; "Moved to Trash · Undo" restores it (D149). A true undo of a save made seconds ago (the paper removed for good, D161) changes the sync spec's purge rule, so it is decided with sync in Phase 2; through Phase 1 Undo moves the paper to Trash (D164).
+- A save that fails leaves the row saying "Couldn't save · Retry" (D159).
+- A hand-entered paper stays "details unverified" until a source confirms it: with a DOI or PMID, a lookup ("Look it up again"); without one, adding one ("Add a DOI or PMID") or joining it with a source's record found by a search (D149, D150).
 - *Done when:* DOI, PMID, PMCID, `doi.org/…` and `pubmed.ncbi.nlm.nih.gov/…` URLs all resolve; duplicates of an existing vault paper open the existing one instead of creating a copy.
 
 **F-04 Save → Inbox → Process** *(D59)*
 - Saving puts a paper in the Inbox (status `inbox`).
 - Processing = adding ≥1 finding with a non-empty takeaway + choosing ≥1 category → status `processed`.
 - Optional at save: "found via" note or link (e.g. the Reddit thread / podcast episode) as an attachment.
-- *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone.
+- On the desktop the Inbox is a page of its own; selecting a paper opens the paper view on the right, where you process it (D135). When a paper becomes processed there, its row's dot fills and a toast offers "See it on the map" (D136).
+- The Inbox page lists papers newest first by when they entered the Inbox, so one that comes back goes to the top saying what it lacks now ("Back in the Inbox · needs a category"); a processed row stays, "Processed just now", until the selection moves on, then folds away (D148, D149). Entering and coming back wait for 1.4, when papers can first leave the Inbox and `inbox_since` records when one entered ([03](03-data-model.md#paper)).
+- *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone, 0 included (D145).
 
-**F-05 Paper page** *(D24, D26)*
+**F-05 Paper page** *(D24, D26, D108)*
 - Abstract, full details, evidence labels, identifiers, categories, findings, links, attachments.
-- **Read** button: opens the best free copy (Unpaywall) if one exists, otherwise the publisher/DOI page, in the system browser.
-- Trial registration numbers mentioned in metadata are shown with a link out to ClinicalTrials.gov (D23).
-- You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong).
+- Order: a processed paper shows its findings right after its labels and actions, above its categories and abstract. Previews and Inbox papers lead with the abstract; once processing starts, the finding editor appears above it (D108).
+- **Read** button: opens the best free copy (Unpaywall) if one exists, otherwise the publisher/DOI page, in the system browser. Its words say which: "Read free copy", "Read at publisher", or "Open link" for a hand-entered paper's URL; with none of them there's no button (D150). With no DOI but a PMCID, "Read free copy" opens PubMed Central; with a DOI, Unpaywall decides (D153). With no free copy, a line says "No free copy found · Unpaywall, checked <date>"; a paper with no DOI gets no line, since Unpaywall can't be asked (D153).
+- Each identifier copies its bare value on click ("Copied the DOI"); More's **Open in ›** opens the paper on PubMed, Europe PMC, OpenAlex or the publisher's page, only those that have it (D150).
+- Authors: up to 5 in full; from 6, the first three, " … ", the last, and the count, which opens every name (D150).
+- A structured abstract keeps its labels, drawn as small headings (D150).
+- Trial registration numbers mentioned in metadata are shown with a link out (D23): three chips, then "and N more" (D150). Each opens its own registry where a direct link exists (ClinicalTrials.gov, ISRCTN, the EU register, DRKS), the rest WHO ICTRP, and the chip's tooltip names where it goes (D160; the registries and addresses are in [06](06-sources-and-search.md#trial-numbers-d160-d164), D164).
+- In 1.3 the paper view shows the paper's details, labels, trial numbers and abstract, with Read, More and Close; Process appears with step 1.4. Details arriving after a save or a refresh, a refresh that failed, a hand-entered paper and Delete are in [07](07-map-and-interface.md#other-screens-p1-unless-noted) (D150, D153). Refresh details while offline shows the offline notice, and a source that needs you to act names the fix (D159).
+- The vault itself failing has its own screen: "Your vault couldn't be opened", with the reason, Try again and Show the vault's folder; a write that fails is a toast with Retry (D159).
+- You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong). Your value is kept beside the sources' value: Refresh details keeps your correction, and "Back to the sources' value" clears it (D144).
 - *Done when:* every label shows a value or an explicit "unknown"/"n/a"; Read never opens a paywalled page when a free legal copy is known.
 
-**F-06 Findings & takeaways** *(D21, D41, D67)*
-- A paper holds 1..n findings. A finding is an ordered **stack of blocks**: `key_result` (objective), `takeaway` (yours, required for "processed"), optional `note` blocks. (Sketch blocks arrive in P3 — the block structure exists from day one.)
+**F-06 Findings & takeaways** *(D21, D41, D67, D96)*
+- A paper holds 1..n findings. A finding is an ordered **stack of blocks**: `key_result` (objective), `takeaway` (yours, required for "processed"), optional `note` blocks; a note can have subnotes, one level deep (D96). (Sketch blocks arrive in P3 — the block structure exists from day one.)
+- Each finding, note and sketch also shows on the map as a small node tied to its paper (D96).
 - *Done when:* blocks can be added, reordered and deleted; no AI ever writes into a takeaway block (enforced in the core, not just the UI).
 
-**F-07 Typed links** *(D21, D35)*
+**F-07 Typed links** *(D21, D35, D98)*
 - Link any two of: paper, finding, lead. Types: **supports →**, **extends →** (one-way); **contradicts ↔**, **same mechanism ↔**, **related ↔** (two-way). Optional note.
-- *Done when:* a link can be created from the paper page, from the "related" prompt, and by dragging between dots on the map; a link between findings is visible on both papers' pages.
+- *Done when:* a link can be created from the paper page, from the "related" prompt, and on the map by Shift-dragging from one dot to another or with "Link to…" from the keyboard (D98); a link between findings is visible on both papers' pages.
 
 **F-08 Leads & attachments** *(D20, D27)*
 - Attachments: URL or screenshot (image file), attached to a paper, finding or lead.
@@ -54,8 +75,9 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Suggestions **learn**: once you map a topic/term to your category, future papers with it are pre-suggested there.
 - *Done when:* nothing is ever assigned without your confirmation; a move that would put a category inside its own descendant is refused.
 
-**F-10 Vault search** *(D39)*
+**F-10 Vault search** *(D39, D99)*
 - Keyword search (titles, abstracts, findings, takeaways, notes, lead text) and meaning search (fingerprints).
+- Reached through the same search box as F-01, with a scope switch (Find papers / My vault); the placeholder names the current scope (D99).
 - *Done when:* "muscle recovery" finds a saved paper about post-exercise soreness that never uses those words; results show which field matched.
 
 **F-11 "Related" prompt** *(D12, D39, D59, D66, [08](08-ml.md))*
@@ -63,15 +85,17 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Each suggestion: **Link** (choose type) or **Dismiss**. Every decision is logged with a snapshot of its features (D66).
 - *Done when:* suggestions appear in under 1 second on desktop for a 1,000-paper vault; decisions are logged even when you just close the prompt ("ignored").
 
-**F-12 The map** *(D32, D33, D58, D72, D73, [07](07-map-and-interface.md))*
+**F-12 The map** *(D32, D33, D58, D72, D73, D94, D96, [07](07-map-and-interface.md))*
 - Desktop home screen. Global view; tap/click a dot for **focus mode** (its neighborhood); category filter.
-- Layers: base (papers + your links, colored by category), findings, leads. (Suggestion and keyword-hub layers come in P3.)
+- Layers: base (papers, your links, and the findings, notes and sketches you add, always shown, D96) and leads. (Suggestion and keyword-hub layers come in P3.)
+- Papers are one main color, muted in the Inbox and solid once processed; everything you add is one neutral color; no category colors (D94).
 - Stable positions saved and synced; new dots settle near what they link to; drag to pin; **Tidy up** re-runs layout.
 - Faint dots = Inbox papers; full dots = processed.
 - *Done when:* 1,000 dots + 3,000 links pan and zoom smoothly on desktop; positions survive restart; Tidy up keeps pinned dots in place.
 
 **F-13 Trash** *(D53)*
 - Deleted papers, findings, links, leads, categories go to Trash for 30 days, restorable.
+- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Deleting shows the toast "Moved to Trash · Undo", and Ctrl Z undoes it while the toast is up (D141). Only an action that can't be undone (emptying Trash) gets a crimson-filled button (D142).
 - *Done when:* restore brings back the item with its links; items are purged automatically after 30 days.
 
 **F-14 Manual export** *(D53)*
@@ -81,12 +105,15 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 **F-15 Stats** *(D78)*
 - Settings → Stats: share processed, links per processed paper, suggestion acceptance rate. (Sync health added in P2.)
 
-**F-16 Settings & first run** *(D49, D65)* — my call
+**F-16 Settings & first run** *(D49, D65, D102)* — my call
 - First launch: research-only notice; enter contact email (used for NCBI/Crossref/Unpaywall etiquette) and API keys (OpenAlex required, NCBI optional). Keys stored in settings, never in code.
+- Until first run and Settings exist (step 1.8), step 1.3's form asks for the email and keys: a dialog, "Before you search", at launch while the email or the OpenAlex key is missing (Later, Save), and the sidebar's gear opens it as "Sources and keys". Its values are kept on the device (D151, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Later keeps what you typed as a draft on the device and fills it in next time; it becomes a setting only on Save (D161).
+- Settings gets a width preference for the paper view and the list pane (Narrow, Default, Wide), so resizing doesn't need a drag (D161).
+- The name for Home's greeting and the sidebar arrives here; until then Home shows general prompts only and the sidebar reads "Your vault" (D102). Whether it is one name or a separate vault name, synced or device-local, is designed with first run and Settings.
 
 ### Phase 2 — Android + sync (Milestone M2 "one vault, two devices")
 
-**F-20 Android app** *(D44, D58)* — Same features as desktop; home = Inbox; tabs Inbox · Search · Map · Vault. Map on phone: dots + colors, labels on zoom, tap for focus mode (D33).
+**F-20 Android app** *(D44, D58)* — Same features as desktop; home = Inbox; tabs Inbox · Search · Map · Vault. Map on phone: dots (no category colors, D94), labels on zoom, tap for focus mode (D33).
 - **Receive shares** from other apps (D18): a URL shared from the browser or a podcast app → if it contains a paper identifier, add by identifier (F-03); otherwise offer "New lead with this link". Needs an Android share-target intent — likely a small Kotlin plugin (verify early in P2).
 - *Done when:* every P1 feature works on the phone; sharing a PubMed URL from Chrome lands the paper in the Inbox in two taps.
 
@@ -137,6 +164,8 @@ flowchart TD
   J --> K[Status = processed<br/>dot turns full, settles near its links]
 ```
 
+On the desktop, steps D to K happen on the Inbox page, with the paper view on the right (D135). There the completion moment plays on the paper's row, and the toast's "See it on the map" shows the dot settling (D136).
+
 ### Flow 2 — From a lead to a paper
 1. Hear a claim on a podcast → on the phone, **New lead**: "X improves Y — find source", attach the episode link.
 2. Later at the desk, search for it; save the paper; process it.
@@ -152,6 +181,8 @@ Desktop: Settings → Devices → **Pair a phone** shows a QR. Phone: **Pair wit
 Map → **Timelapse** → the map empties and replays: dots appear as they were saved, fill in as they were processed, links draw as they were made. Scrub to any date.
 
 ## Screens
+
+The desktop sketch below is D58's three-pane layout. D102's shell replaces it: a narrow sidebar and the map, with Home over the blurred map ([07](07-map-and-interface.md#other-screens-p1-unless-noted)). The sidebar's rows are Home · Map · Find papers · Inbox · Vault · Categories (D122). Find papers results and the Inbox get pages of their own (D122, D135). Vault and Categories open a list pane beside the sidebar, and the paper view opens on the right, over the map or over the Inbox page (D123, D135).
 
 ```
 DESKTOP — home = map

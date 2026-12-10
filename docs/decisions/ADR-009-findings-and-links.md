@@ -13,5 +13,5 @@ You cross-reference papers for connected *findings*. A paper-to-paper link loses
 
 ## Consequences
 - The typed links are what make an evidence map ("three findings support each other, one contradicts them").
-- The map shows papers by default and expands into findings via a layer.
+- The map shows papers by default and expands into findings via a layer. *Changed by D96:* findings, notes and sketches are always on the map, as small nodes tied to their paper.
 - Block stacks from day one let sketches drop in later without a data migration.

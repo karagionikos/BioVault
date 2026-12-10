@@ -45,6 +45,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Includes the sync simulator (core/sync-sim), mandatory for any sync change (D69).
       - run: cargo test --workspace --locked
+      # The tests regenerate the interface's command bindings (tauri-specta, docs/04): the committed
+      # file must match, as theme.gen.ts must.
+      - run: git diff --exit-code -- app/src/bindings.gen.ts
 
   rust-licenses:
     needs: detect
@@ -73,8 +76,12 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       # Script contract: app/README.md § Scripts CI runs.
+      # theme.gen.ts is committed and never edited by hand: it must match a fresh run (D91, D110).
+      - run: npm run theme && git diff --exit-code -- src/theme/theme.gen.ts
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
       - run: npm run licenses
+      # The web build: catches what only bundling resolves, such as the font files theme.gen.ts imports.
+      - run: npm run build

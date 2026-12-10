@@ -4,15 +4,28 @@
 use serde_json::Value;
 
 use super::{
-    Author, Mesh, Notice, PAGE, Record, Source, encode, list, orcid, strip_tags, text, trial_ids,
+    Author, Mesh, Notice, PAGE, Record, Source, encode, labelled_parts, list, orcid, strip_tags,
+    text, trial_ids,
 };
 use crate::{Result, identity};
 
 const BASE: &str =
     "https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=core";
 
-pub(super) fn search_url(query: &str) -> String {
-    format!("{BASE}&pageSize={PAGE}&query={}", encode(query))
+/// A page of results: the first, then the page after `cursor`, the `nextCursorMark` the
+/// previous page's answer gave (Europe PMC pages only that way).
+pub(super) fn search_url(query: &str, cursor: Option<&str>) -> String {
+    let after = cursor.map_or(String::new(), |c| format!("&cursorMark={}", encode(c)));
+    format!("{BASE}&pageSize={PAGE}{after}&query={}", encode(query))
+}
+
+/// A search page's records, how many papers match, and the cursor of the page after it.
+pub(super) fn page(body: &str) -> Result<(Vec<Record>, Option<u32>, Option<String>)> {
+    let answer: Value = serde_json::from_str(body)?;
+    let total = answer["hitCount"]
+        .as_u64()
+        .map(|n| n.min(u32::MAX as u64) as u32);
+    Ok((parse(body)?, total, text(&answer["nextCursorMark"])))
 }
 
 /// A search for exactly this paper, by its DOI, PMID or PMC ID.
@@ -97,7 +110,8 @@ fn record(r: &Value) -> Record {
         })
         .collect();
 
-    let r#abstract = strip_tags(r["abstractText"].as_str().unwrap_or_default());
+    let markup = r["abstractText"].as_str().unwrap_or_default();
+    let r#abstract = strip_tags(markup);
     Record {
         sources: vec![Source::EuropePmc],
         doi: r["doi"].as_str().and_then(identity::doi),
@@ -106,6 +120,7 @@ fn record(r: &Value) -> Record {
         title,
         trial_ids: trial_ids(&r#abstract),
         r#abstract,
+        abstract_parts: labelled_parts(markup, "<h4>", "</h4>"),
         authors,
         // Preprints have no journal: their server is the publisher.
         journal: text(&r["journalInfo"]["journal"]["title"])

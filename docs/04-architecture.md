@@ -76,8 +76,8 @@ flowchart TB
 
 ## Core ↔ interface boundary
 
-- **Commands** (UI → core): request/response, typed with shared TypeScript types generated from Rust (e.g. with `ts-rs` or `specta`, my call).
-- **Events** (core → UI): `vault_changed {entities}`, `search_results {batch}`, `sync_status`, `suggestions_ready`. The UI re-queries what it shows; it never assumes.
+- **Commands** (UI → core): request/response, typed end to end by **tauri-specta** (my call, 2026-12-10, D167): the core's types derive `specta::Type`, which keeps the core free of Tauri, and `biovault-tauri` collects the commands and events and exports one TypeScript file with the types, a typed function per command (argument names, result and error included) and a typed listener per event. A test regenerates it and CI fails on a diff, as with the theme file. ts-rs was the alternative: stable, but types only, leaving every command name, argument and event name as hand-typed strings. tauri-specta is a release candidate, so it is pinned exactly (`=2.0.0-rc.30`, with `specta =2.0.0-rc.29` and `specta-typescript =0.0.16`) and moved to 2.0 once released; it needs Tauri ≥ 2.13 and Rust ≥ 1.95. It refuses to export `i64` and `u64` until each is marked; Unix-ms timestamps are marked as numbers, which hold them exactly.
+- **Events** (core → UI): `vault_changed {entities}`, `search_results {batch}`, `sync_status`, `suggestions_ready`. The UI re-queries what it shows; it never assumes. **Built in 1.3 (D167):** `VaultChanged`, `SearchEvent` (a search's update with its "in vault" marks), `DetailsEvent` (a paper's lookup as each source joins and answers) and `LookupEvent` (Add by DOI or PMID's progress); the commands are in `core/biovault-tauri/src/lib.rs`, the bindings in `app/src/bindings.gen.ts`.
 - Long jobs (fingerprinting, sync, search fan-out) run on background threads in the core; the UI shows progress from events.
 
 ## Platform specifics

@@ -12,23 +12,27 @@ The files that make this folder a Vite + React + TypeScript project (`package.js
 ## Rules
 
 - **The interface never writes to the database.** It calls core commands and listens to events ([04](../docs/04-architecture.md#core--interface-boundary)).
-- **One theme file.** Everything visual (colors, sizes, fonts, line styles, animation timings) reads from it, so your future design drops in without code changes (D75, [07 · Design brief](../docs/07-map-and-interface.md#design-brief)).
+- **One theme file.** Everything visual (colors, sizes, fonts, line styles, animation timings) reads from it, so your future design drops in without code changes (D75, [07 · Design brief](../docs/07-map-and-interface.md#design-brief)). Fonts and icons are bundled from the Design System's export: the design canvas sketches load fonts from Google Fonts, the app loads nothing from the web (CSP `default-src 'self'`, D100).
 - **English interface.** The desktop's core flows (search, save, process, link) are fully usable by keyboard.
 - **npm license check (D63).** `package.json` is `"private": true, "license": "UNLICENSED"`, and `npm run licenses` fails on any production dependency whose license is outside the policy. It runs [`scripts/licenses.ts`](scripts/licenses.ts), which checks what `npm query .prod` lists against [`scripts/license-policy.ts`](scripts/license-policy.ts) and skips private packages (BioVault's own). It replaced `license-checker-rseidelsohn` in step 1.1, whose own dependencies carried 19 `npm audit` advisories (D89); the policy's test rejects GPL and AGPL. An SPDX expression it can't judge simply (nested, or AND mixed with OR) fails: decide that one by hand. List every new dependency in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Scripts CI runs
 
-CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) starts as soon as `package.json` exists and runs `npm ci` followed by these scripts, so `package.json` needs all five:
+CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) starts as soon as `package.json` exists and runs `npm ci` followed by these scripts, so `package.json` needs all seven:
 
 ```json
 "scripts": {
+  "build": "tsc -b && vite build",
   "typecheck": "tsc -b",
   "lint": "eslint .",
   "format:check": "prettier --check .",
   "test": "vitest run",
-  "licenses": "node scripts/licenses.ts"
+  "licenses": "node scripts/licenses.ts",
+  "theme": "node scripts/theme.ts"
 }
 ```
+
+`npm run theme` is the theme generator (D101, D110, D118): it reads `src/theme/tokens.json`, exported unchanged from the BioVault Design System, and writes `src/theme/theme.gen.ts`. CI runs it first and fails if the committed `theme.gen.ts` differs. After a new export, run it and commit both files, plus any new font files in `src/assets/fonts/`, which `theme.gen.ts` imports. When it reports problems, fix them in the Design System and export again; neither file is edited by hand. Prettier skips both. The logic is in [`scripts/theme-generator.ts`](scripts/theme-generator.ts), tested in `theme-generator.test.ts` against Export 0 and the sitting 3 `tokens.json` in `scripts/fixtures/` (the first with type), both kept as downloaded.
 
 Lint and format config is already here: [`eslint.config.js`](eslint.config.js), [`.prettierrc.json`](.prettierrc.json), [`.prettierignore`](.prettierignore). Vite's React template now ships oxlint and TypeScript 7. When you scaffold, keep these files, skip oxlint, and install:
 

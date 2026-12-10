@@ -3,7 +3,9 @@
 
 use serde_json::Value;
 
-use super::{Author, Notice, Record, Source, encode_doi, list, orcid, strip_tags, text};
+use super::{
+    Author, Notice, Record, Source, encode_doi, labelled_parts, list, orcid, strip_tags, text,
+};
 use crate::{Result, identity};
 
 pub(super) fn url(doi: &str) -> String {
@@ -50,7 +52,8 @@ pub(super) fn parse(body: &str) -> Result<Record> {
         format!("{year}{rest}")
     });
 
-    let r#abstract = strip_tags(m["abstract"].as_str().unwrap_or_default());
+    let markup = m["abstract"].as_str().unwrap_or_default();
+    let r#abstract = strip_tags(markup);
     Ok(Record {
         sources: vec![Source::Crossref],
         doi: m["DOI"].as_str().and_then(identity::doi),
@@ -59,6 +62,7 @@ pub(super) fn parse(body: &str) -> Result<Record> {
             .unwrap_or_default(),
         trial_ids: super::trial_ids(&r#abstract),
         r#abstract,
+        abstract_parts: labelled_parts(markup, "<jats:title>", "</jats:title>"),
         authors,
         // Preprints have no container; their server is the group.
         journal: first(&m["container-title"]).or_else(|| text(&m["group-title"])),

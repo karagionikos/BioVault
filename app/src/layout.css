@@ -1,0 +1,64 @@
+/* The shell's two pane widths (D121). Step 1.3's shell imports this file. The limits come from the
+   theme file's variables; the shares (a third, a quarter) are D121's. Nothing folds by itself: both
+   panes narrow with the window, between their limits. */
+
+/* The canvas is everything right of the sidebar. The panes measure it with container units (cqi),
+   so nothing between the canvas and a pane may be a size container itself. --list-pane-width is
+   the list pane's width while it is rendered, and 0 otherwise. The panes that lie over the map,
+   or over a page's list (below), are placed against the canvas. */
+.canvas {
+  container-type: inline-size;
+  position: relative;
+  --list-pane-width: 0px;
+}
+.canvas:has(.list-pane) {
+  --list-pane-width: clamp(var(--size-list-pane-min), 25cqi, var(--size-list-pane));
+}
+
+/* The vault list pane: a quarter of the canvas, held between 320 and 400. */
+.list-pane {
+  width: var(--list-pane-width);
+}
+
+/* The paper view: a third of the canvas, or the share you dragged it to (--panel-share, stored on
+   the device, never synced), held between 480 and 760. That gives 560 at 1920 and 480 at 1280.
+   A drag is also capped so the map keeps 240 (size-map-min) beside both panes (D127): at the
+   smallest window, with the list pane open, that cap is exactly the panel's 480 minimum. Below
+   that, on the map, both panes lie over the map, and the paper view lies over the list pane. */
+.paper-panel {
+  width: clamp(
+    var(--size-panel-min),
+    calc(var(--panel-share, 1 / 3) * 100cqi),
+    min(var(--size-panel-max), 100cqi - var(--list-pane-width) - var(--size-map-min))
+  );
+}
+
+/* A page (Find papers, the Inbox) is the canvas with no map (D122). Its column is the canvas less
+   two space-6 margins, at most size-page-max (D146): 992 at S. The paper view sits beside the
+   list, which keeps 320 (D148): the drag stops at 760 or at the column less 320, so 672 at S. */
+.canvas.page {
+  --page-column: min(var(--size-page-max), 100cqi - 2 * var(--space-6));
+}
+.canvas.page .paper-panel {
+  width: clamp(
+    var(--size-panel-min),
+    calc(var(--panel-share, 1 / 3) * 100cqi),
+    min(var(--size-panel-max), var(--page-column) - var(--size-list-pane-min))
+  );
+}
+
+/* Below the S canvas (175% scaling and up, or app zoom, D155): once the list would fall under 320
+   beside the paper view's 480 minimum, the paper view lies over the list instead, as it does over
+   the map, and the list keeps the whole column. Close returns the list. The breakpoint is that
+   column, 320 + 480, plus the two space-6 margins: 848. A container query can't read variables, so
+   scripts/layout.test.ts checks the number against the theme file. */
+@container (width < 848px) {
+  .canvas.page .paper-panel {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(var(--size-panel-min), 100cqi);
+    z-index: var(--z-panel);
+    box-shadow: var(--shadow-panel);
+  }
+}

@@ -2,26 +2,39 @@
 //! Anything uncertain is `unknown`, never a guess. The year label is the record's year; sample
 //! size stays "n/a" until the bring-your-own-model connector (P3).
 
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
 use crate::sources::{Notice, Record, Source};
 
 /// `label!(Name { Variant = "column value", … })`: a label, its text as the `paper.label_*`
-/// columns store it (docs/03), and `Unknown` as the default. Variants are listed in order of
-/// precedence: when several apply, the first one listed wins.
+/// columns store it (docs/03) and as the interface receives it, and `Unknown` as the default.
+/// Variants are listed in order of precedence: when several apply, the first one listed wins.
 macro_rules! label {
     ($name:ident { $($variant:ident = $text:literal),* $(,)? }) => {
-        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+        #[derive(
+            Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Type,
+        )]
         pub enum $name {
-            $($variant,)*
+            $(#[serde(rename = $text)] $variant,)*
             #[default]
+            #[serde(rename = "unknown")]
             Unknown,
         }
 
         impl $name {
+            pub const ALL: &[$name] = &[$(Self::$variant,)* Self::Unknown];
+
             pub fn as_str(self) -> &'static str {
                 match self {
                     $(Self::$variant => $text,)*
                     Self::Unknown => "unknown",
                 }
+            }
+
+            /// The label a `paper.label_*` column holds; an unknown text reads as `Unknown`.
+            pub fn from_column(text: &str) -> Self {
+                Self::ALL.iter().copied().find(|l| l.as_str() == text).unwrap_or_default()
             }
         }
     };
@@ -56,7 +69,7 @@ label!(Retraction {
     Clear = "none",
 });
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct Labels {
     pub study_type: StudyType,
     pub species: Species,

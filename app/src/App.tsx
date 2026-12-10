@@ -1,21 +1,253 @@
-import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useState } from "react";
+// The desktop shell (S1, D102, D140, D145): a sidebar and the canvas right of it. Until the map
+// renderer (step 1.7) the canvas is the plain dotted ground, with no Map row (D111). Vault and
+// Categories wait for their screens too. Tab goes sidebar → main area → paper view → a toast's
+// action; F6 and Shift F6 jump between those regions; `/` goes to the search box.
 
-// The app shell until step 1.3 brings the first screens: it shows that the vault opened.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { commands, type AppState } from "./bindings.gen";
+import { Empty, ToastView, type Toast } from "./components/feedback";
+import { Icon } from "./components/Icon";
+import { Tip } from "./components/overlays";
+import { duration, focusables, isTyping } from "./lib/dom";
+import { SettingsDialog } from "./dialogs/SettingsDialog";
+import { count } from "./lib/format";
+import { FindPapers } from "./pages/FindPapers";
+import { Home } from "./pages/Home";
+import { Inbox } from "./pages/Inbox";
+import { leaving, ShellContext, useVault, type Page, type Shell, type Then } from "./state";
+
 export default function App() {
-  const [status, setStatus] = useState("Opening the vault…");
+  const [state, setState] = useState<AppState | null>(null);
+  const [page, setPage] = useState<Page>("home");
+  const [findRequest, setFindRequest] = useState<{ query: string; n: number } | null>(null);
+  const [inboxRequest, setInboxRequest] = useState<Then | null>(null);
+  // One toast at a time; a new one replaces it, its number restarting the timer (D141).
+  const [toast, setToast] = useState<{ toast: Toast; n: number } | null>(null);
+  // Stable, so the toast's timer isn't restarted every time the shell redraws.
+  const closeToast = useCallback(() => setToast(null), []);
+  const [settings, setSettings] = useState<"launch" | "gear" | null>(null);
+  const [emailSaved, setEmailSaved] = useState(false);
+  const [folded, setFolded] = useState(() => localStorage.getItem("sidebar-folded") === "1");
+  const [folding, setFolding] = useState(false);
+  const [systemOnline, setSystemOnline] = useState(navigator.onLine);
+  const [offlineReported, setOfflineReported] = useState(false);
+  const [focusKey, setFocusKey] = useState(0);
+
+  // Step 1.3's form opens at launch while the email or the OpenAlex key is missing (D151).
+  const askedAtLaunch = useRef(false);
+  const load = useCallback(() => {
+    void commands.appState().then((s) => {
+      setState(s);
+      if (s.settings_needed && !askedAtLaunch.current) {
+        askedAtLaunch.current = true;
+        setSettings("launch");
+      }
+    });
+    void commands.settings().then((s) => setEmailSaved(!!s.saved.email));
+  }, []);
+  useVault(load);
 
   useEffect(() => {
-    invoke<number>("vault_status").then(
-      (version) => setStatus(`Vault open · schema version ${version}`),
-      (err) => setStatus(`The vault could not be opened: ${String(err)}`),
-    );
+    const on = () => {
+      setSystemOnline(true);
+      setOfflineReported(false);
+    };
+    const off = () => setSystemOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+  const online = systemOnline && !offlineReported;
+
+  const go = useCallback(async (to: Page, then?: Then) => {
+    if (leaving.guard && !(await leaving.guard())) return;
+    setPage(to);
+    if (to === "find" && then?.query)
+      setFindRequest((r) => ({ query: then.query!, n: (r?.n ?? 0) + 1 }));
+    if (to === "inbox" && (then?.paper || then?.manual)) setInboxRequest({ ...then });
+    setFocusKey((n) => n + 1);
   }, []);
 
+  const shell: Shell = useMemo(
+    () => ({
+      toast: (t) => setToast((now) => ({ toast: t, n: (now?.n ?? 0) + 1 })),
+      go: (to, then) => void go(to, then),
+      openSettings: () => setSettings("gear"),
+      online,
+      reportOffline: setOfflineReported,
+      emailSaved,
+    }),
+    [go, online, emailSaved],
+  );
+
+  // F6 and Shift F6 move between the regions; `/` goes to the search box (D140, D146).
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "F6") {
+        e.preventDefault();
+        const regions = [...document.querySelectorAll<HTMLElement>("[data-region]")].filter(
+          (r) => !r.closest("[hidden]"),
+        );
+        if (!regions.length) return;
+        const here = regions.findLastIndex((r) => r.contains(document.activeElement));
+        const next = regions[(here + (e.shiftKey ? -1 : 1) + regions.length) % regions.length];
+        const target =
+          next.querySelector<HTMLElement>(".paper-title") ??
+          next.querySelector<HTMLElement>('[role=row][tabindex="0"]') ??
+          next.querySelector<HTMLElement>("[aria-current=page]") ??
+          focusables(next)[0];
+        target?.focus();
+      } else if (e.key === "/" && !isTyping(e.target) && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        if (page !== "home") void go("find");
+        setFocusKey((n) => n + 1);
+      }
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [page, go]);
+
+  const fold = () => {
+    // The sidebar slides over the page during the fold; the page reflows once, at the end (D162).
+    setFolding(true);
+    setFolded(!folded);
+    localStorage.setItem("sidebar-folded", folded ? "0" : "1");
+    window.setTimeout(() => setFolding(false), duration("base"));
+  };
+  const inbox = state?.counts?.inbox ?? 0;
+  const rows: { page: Page; label: string; icon: string; count?: number }[] = [
+    { page: "home", label: "Home", icon: "home" },
+    { page: "find", label: "Find papers", icon: "find-papers" },
+    { page: "inbox", label: "Inbox", icon: "inbox", count: inbox },
+  ];
+  const column = folding ? !folded : folded;
+
   return (
-    <main>
-      <h1>BioVault</h1>
-      <p>{status}</p>
-    </main>
+    <ShellContext.Provider value={shell}>
+      <div className={`shell${column ? " folded" : ""}`}>
+        <nav
+          className={`sidebar${folded ? " folded" : ""}${folding ? " folding" : ""}`}
+          aria-label="BioVault"
+          data-region="sidebar"
+        >
+          <div className="sidebar-top">
+            {!folded && <span className="wordmark">BioVault</span>}
+            <Tip text={folded ? "Expand the sidebar" : "Collapse the sidebar"}>
+              <button
+                type="button"
+                className="button quiet icon-only"
+                aria-label={folded ? "Expand the sidebar" : "Collapse the sidebar"}
+                aria-expanded={!folded}
+                onClick={fold}
+              >
+                <Icon name="sidebar-collapse" />
+              </button>
+            </Tip>
+          </div>
+          <ul className="sidebar-rows">
+            {rows.map((row) => {
+              const button = (
+                <button
+                  type="button"
+                  className="sidebar-row"
+                  aria-current={page === row.page ? "page" : undefined}
+                  aria-label={
+                    folded
+                      ? `${row.label}${row.count === undefined ? "" : `, ${row.count}`}`
+                      : undefined
+                  }
+                  onClick={() => void go(row.page)}
+                >
+                  <span className="sidebar-icon">
+                    <Icon name={row.icon} />
+                    {folded && row.count !== undefined && (
+                      <span className="rail-count">{count(row.count)}</span>
+                    )}
+                  </span>
+                  {!folded && <span className="sidebar-label">{row.label}</span>}
+                  {!folded && row.count !== undefined && (
+                    <span className="count">{count(row.count)}</span>
+                  )}
+                </button>
+              );
+              return (
+                <li key={row.page}>{folded ? <Tip text={row.label}>{button}</Tip> : button}</li>
+              );
+            })}
+          </ul>
+          <div className="sidebar-foot">
+            {!online &&
+              (folded ? (
+                <Tip
+                  text="You're offline. Your vault works. Searching waits for the internet."
+                  describes
+                >
+                  <span
+                    className="offline-icon"
+                    tabIndex={0}
+                    role="status"
+                    aria-label="You're offline"
+                  >
+                    <Icon name="offline" />
+                  </span>
+                </Tip>
+              ) : (
+                <div className="offline-card" role="status">
+                  <Icon name="offline" />
+                  <p>
+                    <strong>You're offline</strong> · Your vault works. Searching waits for the
+                    internet.
+                  </p>
+                </div>
+              ))}
+            <div className="sidebar-vault">
+              {!folded && <span className="vault-name">Your vault</span>}
+              <Tip text="Sources and keys">
+                <button
+                  type="button"
+                  className="button quiet icon-only"
+                  aria-label="Sources and keys"
+                  onClick={() => setSettings("gear")}
+                >
+                  <Icon name="settings" />
+                </button>
+              </Tip>
+            </div>
+          </div>
+        </nav>
+        <div className={`canvas${page === "home" ? "" : " page"}`}>
+          {state?.vault_error ? (
+            <main className="home" data-region="main">
+              <Empty icon="error" error title="Your vault couldn't be opened">
+                {state.vault_error}
+              </Empty>
+            </main>
+          ) : (
+            <>
+              <Home counts={state?.counts ?? null} active={page === "home"} focusKey={focusKey} />
+              <FindPapers active={page === "find"} request={findRequest} focusKey={focusKey} />
+              <Inbox
+                active={page === "inbox"}
+                request={inboxRequest}
+                anyPapers={(state?.counts?.papers ?? 0) > 0}
+              />
+            </>
+          )}
+          {toast && <ToastView key={toast.n} toast={toast.toast} onDone={closeToast} />}
+        </div>
+      </div>
+      {settings && (
+        <SettingsDialog
+          atLaunch={settings === "launch"}
+          onClose={() => {
+            setSettings(null);
+            load();
+          }}
+        />
+      )}
+    </ShellContext.Provider>
   );
 }

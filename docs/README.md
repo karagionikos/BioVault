@@ -21,9 +21,9 @@ BioVault is a personal research vault for life-science and health research. It r
 | 07 | [Map & interface](07-map-and-interface.md) | Own map renderer, layers, stable layout, timelapse, phone behavior, design brief, sketch canvas |
 | 08 | [Machine learning](08-ml.md) | SPECTER2 on-device, the v1 "related" score, decision logging, your own link model, BYO-model connector |
 | 09 | [Testing & release](09-testing-and-release.md) | Test layers, sync simulator, builds, signing, versioning, repo layout |
-| 10 | [Roadmap](10-roadmap.md) | Phases 0–4, milestones M1/M2, hour estimates, open items |
+| 10 | [Roadmap](10-roadmap.md) | Phases 0–4, milestones M1/M2, hour estimates, the carry-overs, open items |
 | 11 | [Risks](11-risks.md) | Risk register with mitigations |
-| — | [Decision log](decision-log.md) | Every decision, numbered D1–D89 (D1–D79 from the interview, D80–D83 from repo setup, D84–D88 from Spike 0, D89 from P1 step 1.1) |
+| — | [Decision log](decision-log.md) | Every decision, numbered D1–D167, grouped by where it was made: the interview (D1–D79), repo setup, Spike 0, each P1 step, the design sittings and their checkpoints |
 | — | [Decision records](decisions/) | Short ADRs for the ten decisions that shape everything else |
 
 ## The design in one diagram

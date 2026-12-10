@@ -12,11 +12,26 @@ const BASE: &str = "https://api.openalex.org/works";
 const SELECT: &str = "id,doi,ids,display_name,publication_year,publication_date,authorships,\
                       primary_location,type,topics,referenced_works,abstract_inverted_index,mesh";
 
-pub(super) fn search_url(query: &str) -> String {
+/// Page `number` of a search, counted from 1 (Load more asks for the next).
+pub(super) fn search_url(query: &str, number: usize) -> String {
+    let page = if number > 1 {
+        format!("&page={number}")
+    } else {
+        String::new()
+    };
     format!(
-        "{BASE}?search={}&per_page={PAGE}&select={SELECT}",
+        "{BASE}?search={}&per_page={PAGE}{page}&select={SELECT}",
         encode(query)
     )
+}
+
+/// A search page's works and how many works match.
+pub(super) fn page(body: &str) -> Result<(Vec<Record>, Option<u32>)> {
+    let answer: Value = serde_json::from_str(body)?;
+    let total = answer["meta"]["count"]
+        .as_u64()
+        .map(|n| n.min(u32::MAX as u64) as u32);
+    Ok((parse(body)?, total))
 }
 
 /// One work, by DOI, PMID or OpenAlex ID.

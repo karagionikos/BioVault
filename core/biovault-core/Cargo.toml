@@ -2,14 +2,17 @@
 name = "biovault-core"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92" # ort 2.0.0-rc.15 needs it
+rust-version = "1.95" # specta 2.0.0-rc.29 needs it (ort 2.0.0-rc.15 needs 1.92)
 publish = false
 
 [dependencies]
 # SQLite compiled in (FTS5 included), so both devices run the same version.
 rusqlite = { version = "0.43", features = ["bundled"] }
-uuid = { version = "1.29", features = ["v7"] }
+uuid = { version = "1.29", features = ["v7", "serde"] }
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+# The types the interface sees derive specta::Type; biovault-tauri exports them (docs/04).
+specta = { version = "=2.0.0-rc.29", features = ["derive", "uuid1"] }
 # Exact pin: ort's release candidates break their API between versions (rc.13 → rc.15 did).
 ort = "=2.0.0-rc.15"
 # Pure-Rust regex instead of the default C libraries (onig, esaxx), so it cross-compiles for Android.

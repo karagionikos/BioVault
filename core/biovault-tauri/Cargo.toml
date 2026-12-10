@@ -2,9 +2,16 @@
 name = "biovault-tauri"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95" # tauri-specta's specta crates need it (docs/04)
 publish = false
 
 [dependencies]
 biovault-core = { path = "../biovault-core" }
-tauri = { version = "2.12.7", features = [] }
+tauri = { version = "2.13", features = [] }
+tauri-plugin-opener = "2.7"
+# Release candidates, pinned exactly until 2.0 (docs/04 § Core ↔ interface boundary).
+tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+specta-typescript = "=0.0.16"
+serde = { version = "1", features = ["derive"] }
+uuid = { version = "1.29", features = ["serde"] }

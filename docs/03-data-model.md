@@ -41,8 +41,10 @@ erDiagram
 |---|---|---|
 | id | uuid | |
 | doi, pmid, pmcid, openalex_id | text, nullable | Identity keys, normalized (lowercase DOI, no prefix) — see identity merge in [06](06-sources-and-search.md) |
-| title, abstract | text | |
-| authors | json | `[{name, orcid?}]` |
+| title, abstract | text | `abstract` is the whole text, as now: search, trial numbers and SPECTER2 read it |
+| abstract_parts | json | **Since 1.3 (D150, D153).** `[{label?, text}]`, the abstract's parts as the source gives them, so the paper view can draw each label as a heading: PubMed's `AbstractText` with its `Label` attribute, Europe PMC's `<h4>` headings, Crossref's JATS section titles (none in the fixtures yet). Empty for an unstructured abstract (OpenAlex has none) and a hand-typed one. Parts and `abstract` always come from the same record when records are combined (`identity::combine`), so they never disagree |
+| authors | json | `[{name, orcid?}]`. `name` in the sources' "Given Family" order: names typed in the manual form as "Surname Initials" are stored that way too ("Ferracioli-Oda E" → "E Ferracioli-Oda"), since `identity::surname` reads the last word, and are shown as typed (D149) |
+| url | text, nullable | **Since 1.3 (D149),** in the migration with the label corrections: a hand-entered paper's link, from the manual form. Read opens it ("Open link") when there's neither a free copy nor a DOI (D150) |
 | journal, year, pub_date | text/int | |
 | pub_types | json | Raw publication types from sources |
 | mesh_terms | json | Raw MeSH headings incl. check tags: `[{name, major}]`, `major` when the heading or one of its qualifiers is a major topic (category suggestions use those, D90) |
@@ -53,14 +55,19 @@ erDiagram
 | label_peer_review | enum | `peer_reviewed, preprint, unknown` |
 | label_retraction | enum | `none, retracted, correction, expression_of_concern, withdrawn_preprint, unknown` |
 | label_sample_size | int, nullable | Only via BYO model (P3); else shown "n/a" (F11) |
-| trial_ids | json | NCT numbers found in metadata |
+| label_study_type_own, label_species_own, label_peer_review_own, label_retraction_own | json, nullable | **Since 1.3 (D144).** Beside each of the four `label_*` enums above: `{value, at}`, your value (a value of that enum) and when you set it (Unix ms), or null unless you set one; one field, so one op sets both. The `label_*` columns stay the sources' computed values, recomputed by Refresh details; the label shown is yours when there is one. "Back to the sources' value" empties it |
+| trial_ids | json | Trial registration numbers found in metadata, every registry's (since 1.3), as strings whose form tells the registry (D160, D164; which numbers, and where each chip goes, are in [06](06-sources-and-search.md#trial-numbers-d160-d164)) |
 | best_oa_url | text, nullable | From Unpaywall |
-| details_verified | bool | false for manual entries (D28) |
+| oa_checked_at | integer, nullable | **Since 1.3 (D150, D153),** for "No free copy found · Unpaywall, checked <date>". When Unpaywall last answered for this paper, whether or not it found a copy: written on save and Refresh details, left as it was when Unpaywall fails or isn't asked (no DOI, no contact email): a paper without a DOI never gets one, and shows no line (D153). A wall-clock time in Unix milliseconds, not an HLC: it dates a check, not an edit. An answer from `api_cache` keeps the time it was fetched. Synced like `best_oa_url`, so both devices show the same check (D153) |
+| details_verified | bool | false for manual entries (D28), which keep unknown labels until a lookup confirms them (D147). The column defaults to false, so saving a paper found by the sources sets it true |
 | status | enum | `inbox, processed` — **derived** (see below), stored for speed |
+| inbox_since | hlc | **Planned for 1.4 (D149).** Set at the first save and set again when the derived status goes back to `inbox`. The Inbox sorts by it, so a returning paper comes to the top; "Back in the Inbox" means it is later than `created_at` |
 | sources | json | Which sources returned it |
 | created_at / updated_at / deleted_at | hlc | |
 
 **Derived status:** `processed` ⇔ ≥1 live finding with a non-empty takeaway block **and** ≥1 live category membership. Recomputed on every relevant change on each device (deterministic → no sync conflict).
+
+**Entering the Inbox (D149):** step 1.4 adds `inbox_since` (above), since `created_at` (the save) is the only date and `status` is derived, never written by an op. The reason isn't stored: a returning paper's row says what it lacks now, read from the paper itself ("Back in the Inbox · needs a category"). Until 1.4 nothing can leave the Inbox, so the Inbox sorts by `created_at`, which gives the same order.
 
 ### Finding
 | Field | Type | Notes |
@@ -77,6 +84,7 @@ erDiagram
 | order | fractional index | |
 | text | text | For text kinds |
 | sketch | json, nullable | P3: `{strokes:[{points:[[x,y,pressure]...], color, width}], background_attachment_id?}` |
+| parent_id | uuid, nullable | A subnote's parent: a top-level `note` block in the same finding. Set only on `note` and `sketch` blocks, one level deep (D96). Arrives with a migration in step 1.4 |
 | base_version | op id | The version this edit was based on — used for text conflict detection ([05](05-sync-spec.md)) |
 | ai_generated | bool | Must be **false** for `takeaway` — enforced in core (D41) |
 
@@ -108,14 +116,14 @@ A lead resolves automatically when a link to it is created from a paper or findi
 Binary content (screenshots, later PDFs) is stored as files named by content hash (SHA-256) in the app data folder; the database holds the hash. Blobs sync separately by hash ([05](05-sync-spec.md)).
 
 ### Category & membership
-- **Category:** id, name, parent_id (nullable = root), color (optional, for the theme), order.
+- **Category:** id, name, parent_id (nullable = root), color (unused: the map has no category colors, D94), order.
 - **Membership:** `(paper_id, category_id)` with add/remove operations (observed-remove set semantics, [05](05-sync-spec.md)).
 
 ### Topic mapping (learned suggestions, D31)
 | source (`openalex_topic`, `mesh`), source_key, category_id, times_used |
 
 ### Map position (D73)
-| node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame).
+| node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame). `node_kind` ∈ paper, lead: findings, notes and sketches take their place from their parent (D96).
 
 ### Fingerprint (D39, D52, D61)
 | node_kind, node_id, model_id, variant (`proximity`, `adhoc_query`), content_hash, vector (blob, 768 × f32 or f16) |
@@ -139,8 +147,8 @@ Snapshotting features at decision time is what makes later training honest (no l
 | id, kind (`query, topic, author`), value, filters (json) |
 
 ### Settings
-- **Synced:** contact email, followed items (P3), feed filters, theme choice.
-- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state.
+- **Synced:** contact email, followed items (P3), feed filters, theme choice. Until step 1.8 the contact email is kept on the device with the keys, in the `local` table, by step 1.3's form (D151); it moves to the synced settings at 1.8.
+- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)
 `devices` (paired peers: id, name, public key, last_seen) · `op_log` and `version_vector` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `trash_purge_queue`.
