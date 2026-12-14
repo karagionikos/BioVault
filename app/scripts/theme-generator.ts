@@ -49,10 +49,16 @@ const FAMILIES: Record<string, Family> = {
   spacing: px,
   radius: px,
   size: px,
+  "map-size": px,
   "border-width": px,
   opacity: {
     form: "a number from 0 to 1",
     valid: (v) => /^\d*\.?\d+$/.test(v) && Number(v) <= 1,
+    toMap: Number,
+  },
+  number: {
+    form: "a number above 0",
+    valid: (v) => /^\d*\.?\d+$/.test(v) && Number(v) > 0,
     toMap: Number,
   },
   "z-index": { form: "an integer", valid: (v) => /^-?\d+$/.test(v), toMap: Number },
@@ -397,14 +403,11 @@ function render(
     }
     const spec = FAMILIES[t.family];
     const toMap = t.name.startsWith("map-");
-    // A map- colour is also a CSS variable, so screen marks that mirror the map share it (D110).
-    if (!toMap || t.family === "color") {
-      if (!spec.themed) root.push(`  --${t.name}: ${t.values[0]};`);
-      else
-        t.values.forEach((v, i) =>
-          themed[i].push(`  --${t.name}: ${v.replace(REF, "var(--$1)")};`),
-        );
-    }
+    // Every token is a CSS variable; a map- token is also in the map object, so screen marks that
+    // mirror the map share its values (D110; every family since sitting 10).
+    if (!spec.themed) root.push(`  --${t.name}: ${t.values[0]};`);
+    else
+      t.values.forEach((v, i) => themed[i].push(`  --${t.name}: ${v.replace(REF, "var(--$1)")};`));
     if (toMap) {
       themes.forEach((_, i) => {
         const raw = t.family === "color" ? resolved.get(t.name)![i] : t.values[spec.themed ? i : 0];

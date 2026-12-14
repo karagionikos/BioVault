@@ -121,6 +121,8 @@ export const css = `:root {
   --size-home-blur: 6px;
   --border-width-hairline: 1px;
   --border-width-focus: 2px;
+  --map-dimmed-alpha: 0.25;
+  --map-lead-resolved-alpha: 0.4;
   --opacity-home-map: 0.6;
   --z-map: 0;
   --z-chrome: 10;
@@ -138,8 +140,18 @@ export const css = `:root {
   --duration-stagger: 30ms;
   --duration-toast: 5000ms;
   --duration-spin: 700ms;
+  --map-duration-camera: 360ms;
+  --map-duration-dim: 240ms;
+  --map-duration-appear: 360ms;
+  --map-duration-fill: 480ms;
+  --map-duration-settle: 720ms;
+  --map-duration-fill-reduced: 200ms;
+  --map-duration-tidy: 600ms;
   --easing-enter: cubic-bezier(0.2, 0, 0, 1);
   --easing-exit: cubic-bezier(0.23, 1, 0.32, 1);
+  --map-easing-enter: cubic-bezier(0.2, 0, 0, 1);
+  --map-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --map-easing-settle: cubic-bezier(0.65, 0, 0.35, 1);
 }
 :root, [data-theme="light"] {
   --surface-app: #f4f1e9;

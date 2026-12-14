@@ -97,6 +97,7 @@ const allFamilies = {
       { name: "map-link-supports-width", value: "1.4px", usage: "Line 1.\nLine 2 with */ inside." },
     ],
   },
+  "map-size": { tokens: [{ name: "map-paper-radius", value: "6px" }] },
   "border-width": { tokens: [{ name: "border-width-1", value: "1px" }] },
   opacity: {
     tokens: [
@@ -104,6 +105,7 @@ const allFamilies = {
       { name: "map-dim-alpha", value: 0.25 },
     ],
   },
+  number: { tokens: [{ name: "map-swell-scale", value: "1.2" }] },
   "z-index": { tokens: [{ name: "z-toast", value: "50" }] },
   duration: {
     tokens: [
@@ -229,11 +231,17 @@ describe("routing and values (D110)", () => {
         --type-quote-weight: 400;
         --type-quote-tracking: 0.2px;
         --size-control: 32px;
+        --map-link-supports-width: 1.4px;
+        --map-paper-radius: 6px;
         --border-width-1: 1px;
         --opacity-disabled: 0.4;
+        --map-dim-alpha: 0.25;
+        --map-swell-scale: 1.2;
         --z-toast: 50;
         --duration-panel: 200ms;
+        --map-duration-fill: 600ms;
         --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+        --map-easing-camera: cubic-bezier(0.3, 0, 0, 1);
       }
       :root, [data-theme="light"] {
         --accent: #b85a1a;
@@ -267,7 +275,9 @@ describe("routing and values (D110)", () => {
            * Line 2 with *\\/ inside.
            */
           "map-link-supports-width": 1.4,
+          "map-paper-radius": 6,
           "map-dim-alpha": 0.25,
+          "map-swell-scale": 1.2,
           "map-duration-fill": 600,
           "map-easing-camera": [0.3, 0, 0, 1],
         },
@@ -284,7 +294,9 @@ describe("routing and values (D110)", () => {
            * Line 2 with *\\/ inside.
            */
           "map-link-supports-width": 1.4,
+          "map-paper-radius": 6,
           "map-dim-alpha": 0.25,
+          "map-swell-scale": 1.2,
           "map-duration-fill": 600,
           "map-easing-camera": [0.3, 0, 0, 1],
         },

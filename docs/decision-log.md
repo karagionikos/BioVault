@@ -893,6 +893,67 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D90, D92, D146, D147, D150, D151, D153, D159, D164.
 
+### Design period B: the plan (2026-12-10)
+- ✅ D168 **Period B's order, and 1.3's two notes for the Design System.** On 2026-12-10, at the start of period B, Nikos decided from the plan sheet:
+  - **Order:** sittings 10 → 12 → 13, then 11. Development waits for G2, and sitting 11 (C19, C20, S7) only feeds step 1.7, so G2 now closes at sitting 13. Sitting 11 runs after it, while 1.4 is built, and is still well ahead of 1.7. Sitting 10 stays first, because S6's fill and the finding nodes need its geometry.
+  - **SecretField:** the card now matches the 1.3 build (D167): dots and the last 4 characters, with Show and Hide, and **no Paste button**. Ctrl V pastes.
+  - **`size-popover-l` (360):** a token for the Add by DOI or PMID popover, which 1.3 drew by borrowing `size-toast` (docs/10's design-side carry-over).
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan sheet)
+  - **Export 3.3 at G2.** It carries the tokens that sittings 10, 12 and 13 add, including `size-popover-l`. Export 4 stays at sitting 14.
+  - **S5 at sitting 13.** Findings and categories are final there. Links and attachments get their section headers and empty states at 13; their rows come with C11 and C14 at sitting 14, since step 1.5 builds them. The 6-findings worst case is checked at 13, the 12-links one at 14.
+  - **S8 browse.** It is designed whole at 13. Step 1.4 builds what the Categories row opens (the tree, then a category's papers); the Vault row comes with 1.6, where D167 placed it.
+  - **Where things go.** The sitting's records live in `phase 1 design\step 1.4\sitting N\` and `claude/design/step-1.4/sitting-N/`, with a zip. The drafts and exports go on `feat/Phase-1-4-design`.
+
+  Refines D92, D130, D147, D165, D167.
+
+### Design sitting 10 (2026-12-11 to 2026-12-14)
+- ✅ D169 **Map nodes (C17).** Nikos picked from a sheet that showed every option in colour and in greyscale:
+  - **Growth: balanced, k = 2.** A paper's radius is r₀ · √(1 + n / 2) for n typed links in both directions, then a smooth cap: r · R / (R⁴ + r⁴)^¼. Here r₀ is `map-paper-radius` (6) and R is `map-paper-max-radius` (14). That gives 0 links 6 · 1 → 7.2 · 2 → 8.2 · 4 → 9.7 · 8 → 11.5 · 16 → 12.9 · 32 → 13.7. An Inbox paper stays at 6.
+  - **The selection halo: 5 past the dot's edge, colour unchanged** (16 %). This is half the sitting 1 sketch's 10, his ask from sitting 3 (D115). Focus mode dims everything else anyway, so the halo is a second cue.
+
+  🟡 (my calls, shown on the sheet as "What I set myself")
+  - **Sizes.** The Inbox outline is 1.2. The retraction ring is 1.8 wide, its inner edge 3 out from the dot, so with the 5 halo it sits on the halo's edge. A finding is 3 and a note 2.25. A lead ◇ is 7 from its centre to each point, with a 1.2 outline. The tether is 1.
+  - **Slots for findings and notes.** They sit 10 out from their paper's edge, in the widest gap between its links: the middle first, then +45°, −45°, +90°, and so on. This replaces "clockwise from the upper right", which put them on top of links.
+  - **On screen.** Dots and nodes scale with zoom, but a paper never draws under 2 and a node never under 1. Past zoom 2 they stop growing, and only the space between them grows. Lines, markers, the focus ring and the pin keep their screen size.
+  - **Hit areas.** The drawn radius plus 4 on screen, never under 12 (half of `size-hit-min`). Where two overlap, the nearest centre wins. A line's hit band is 8.
+  - **Keyboard focus.** `map-focus-ring` (the accent), 2 wide and 6 out, outside the halo and the ring.
+  - **Selection and pins.** A selected finding, note or lead gets the same halo as a paper, so a halo always means selected. A pinned dot shows the A1 `pin` icon at 12, in `text-tertiary`, but only on hover or selection.
+  - **Dragging and drawing.** A dragged dot draws on top of everything. While you Shift-drag a link, a valid target shows the halo.
+  - **Draw order, back to front:** the ground and its grid · tethers · links · the selected link · halos · paper dots · retraction rings · findings and notes · leads · pins · the focus ring · labels · the line being drawn · the dot being dragged.
+  - **The dot grid.** 1.2 dots every 14, as on the sketch and every canvas board. It pans with the map and never scales, and it is CSS behind the map's canvas. The 1.3 build's ground (2 every 24, stand-ins until now) moves to these tokens.
+  - **Motion.** The swell is 1.2 times the dot's size (F8's "about 120 %"), and a new dot starts at 0.6 (D124). If processing added links, the dot settles at its new size. The Inbox row's status dot swells by the same scale.
+
+  **Density studies** (canvas page "C17–C18 · Map nodes & links"): a made-up vault of 10, 200 and 1,000 papers, laid out by a force layout. At 1,000 papers framed (zoom 0.44) the dots hold at 2 on screen and read as dots, but full-width links make a tangle, so far-zoom thinning is sitting 11's first problem (C19). Inbox papers, having no links and no category, sit at the map's edge, as D73 places them. Card: MapNode.
+
+  Refines D73, D94, D95, D96, D107, D115, D124, D136.
+- ✅ D170 **Map links (C18).** Nikos picked **the sketch's tones**: supports, extends and contradicts at graphite 70 % (`map-link-stroke`), same mechanism at 50 % (`map-link-same-mechanism-stroke`), related at 40 % (`map-link-related-stroke`). Hover, selection, focus and drawing raise any line to full graphite (`map-link-active-stroke`, 3.4:1).
+
+  🟡 (my calls)
+  - **Widths and markers, from the sketch.** Supports and extends are 1.4 wide. Contradicts is two lines of 0.9 whose centres are 3.6 apart. Same mechanism is 2.8 with round ends; related is 1. The supports arrowhead is 7 long and 7 across, at the target. The extends chevron sits mid-line with arms of 6.5 and a 1.5 stroke. Markers take their line's colour.
+  - **Geometry.** Lines stop 2 from each dot. Two links between one pair run side by side, 6 apart. A finding's link starts at the finding node.
+  - **Contrast.** At rest, lines are under WCAG's 3:1 for meaningful graphics (70 % is 2.2:1). That is accepted because the paper view lists every link in words (C11), hover and focus raise a line to 3.4:1, and the list pane is the map's equivalent (AS-16).
+  - **Reserved token.** `map-suggestion-stroke` (ink blue 40 %, dashed) is named for Phase 3's suggestions. It is not drawn in Phase 1, and its value is confirmed then.
+
+  Card: MapLink. Refines D94, D98, D115, D128.
+- ✅ D171 **The map's keyboard model.** Nikos picked **arrows move between dots.** The map stays one Tab stop (D145).
+  - **Arriving.** Focus goes to the selected paper, else to the paper nearest the middle of the view.
+  - **Arrows.** ← ↑ → ↓ move focus to the nearest paper or lead in that direction, within 45° either side. The camera follows when the focus comes within 64 of the map's edge.
+  - **Enter** opens the paper: focus mode and the paper view, with focus kept on the map (F6 moves into the panel). In focus mode, the arrows move only among what stays bright: the paper, its findings and notes, and its neighbours. **Esc** leaves focus mode first (C7's order).
+  - **Shift F10** or the Menu key opens the dot's menu: Open, Link to… (D98), Pin or Unpin. Shift with the arrows pans by 64. + and − zoom about the focused dot. F and T as in D107.
+  - **Screen readers.** The map is an application region, "Map of your vault: arrows move between papers, Enter opens". Each focused dot is announced: "Paper, Inbox: <title>, <year>, 3 links"; "Finding of <title>: <first words>"; "Lead, open: <claim>". The list pane stays the accessible equivalent (AS-16).
+
+  Refines D33, D98, D107, D145.
+- 🟡 D172 (my calls; the coding side's generator implements them) **The map's tokens: two new families, and every `map-` token is a CSS variable.**
+  - **New family `map-size`** (`<n>px`): the map's 32 sizes. The F2 spec planned this move out of `size` once it neared 60, and it would have reached 65.
+  - **New family `number`** (a plain number above 0): `map-paper-growth-links` 2, `map-node-max-zoom` 2, `map-swell-scale` 1.2 and `map-appear-scale` 0.6. Sitting 11's zoom levels for labels join it.
+  - **Every `map-` token is now also a CSS variable**, as colours have been since D110. The shell's dotted ground and the Inbox row's swelling dot read the same values as the map.
+  - **New colours:** `map-link-stroke`, `map-link-same-mechanism-stroke`, `map-link-related-stroke`, `map-link-active-stroke`, `map-suggestion-stroke`, `map-focus-ring` → `{focus-ring}`, `map-pin` → `{text-tertiary}`.
+  - **The Design System now holds 179 tokens** (Export 3.2 had 135). Its own `tokens.css` and `api/tokens.md` had not been regenerated since sitting 2 (they still held the probe tokens); both are now regenerated from `tokens.json`.
+  - **The generator change**, before Export 3.3 runs: `"map-size": px` and `number` in `FAMILIES`, and the CSS block written for every token, not only non-map ones and map colours. That is three edits; `generator-sitting-10.diff` in the sitting's folder shows them. With them, Export 3.3's `tokens.json` generates without errors. Two tests change: the committed `theme.gen.ts` (regenerate it, as on every export) and "writes every family as the spec says", whose expected CSS now includes the `map-` numbers.
+
+  Refines D101, D110, D114, D118.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 
