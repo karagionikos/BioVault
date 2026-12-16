@@ -61,7 +61,7 @@ export function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void 
       {toast.action && (
         <button
           type="button"
-          className="text-button"
+          className="button quiet small toast-action"
           onClick={() => {
             onDone();
             toast.action?.run();
@@ -76,6 +76,8 @@ export function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void 
 
 const noticeIcons = {
   info: "info",
+  /** Correction issued: the EvidenceBadge's notice outline, words and icon in `notice`. */
+  correction: "info",
   success: "check",
   warning: "warning",
   danger: "error",

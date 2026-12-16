@@ -26,13 +26,104 @@ import {
   trialLink,
 } from "../lib/format";
 import { startLookup, useLookup, useShell, useVault, type Lookup } from "../state";
-import { InVault, PanelLabels, StatusDot, Unverified } from "./badges";
+import { InVault, PanelLabels, Unverified } from "./badges";
 import { Empty, Notice } from "./feedback";
 import { Icon, Spinner } from "./Icon";
 import { MenuButton, Tip, type MenuItem } from "./overlays";
 
 export type ViewTarget =
   { kind: "preview"; record: SourceRecord; match: Match | null } | { kind: "paper"; id: string };
+
+/** What the paper's More menu does (Menu, D150). */
+type MenuActions = {
+  refresh: () => void;
+  copy: (what: string, value: string) => void;
+  edit?: (paper: Paper) => void;
+  deleted?: (id: string) => void;
+};
+
+/**
+ * The paper's More menu in step 1.3 (Menu, D150): Refresh details, Copy DOI, Open in ›, Delete;
+ * a hand-entered paper: Edit details, Look it up again, Delete. The paper view and its row in the
+ * Inbox share it (D178).
+ */
+function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): MenuItem[] {
+  const handEntered = paper ? !paper.details_verified && paper.record.sources.length === 0 : false;
+  const sites = openIn(record);
+  const more: MenuItem[] = [];
+  if (paper && handEntered) {
+    more.push({ label: "Edit details", icon: "edit", onSelect: () => on.edit?.(paper) });
+    if (record.doi || record.pmid || record.pmcid)
+      more.push({ label: "Look it up again", icon: "refresh", onSelect: on.refresh });
+  } else {
+    if (paper) more.push({ label: "Refresh details", icon: "refresh", onSelect: on.refresh });
+    if (record.doi)
+      more.push({ label: "Copy DOI", icon: "copy", onSelect: () => on.copy("DOI", record.doi!) });
+    if (sites.length)
+      more.push({
+        label: "Open in",
+        icon: "open-external",
+        items: sites.map((s) => ({
+          label: s.label,
+          onSelect: () => void commands.openLink(s.url),
+        })),
+      });
+  }
+  if (paper)
+    more.push({
+      label: "Delete",
+      icon: "delete",
+      danger: true,
+      separatorBefore: true,
+      onSelect: () => void commands.deletePaper(paper.id).then(() => on.deleted?.(paper.id)),
+    });
+  return more;
+}
+
+/**
+ * A row's More (PaperRow: on hover, focus and the selected row, D178): the paper's More menu. The
+ * row has only what a list shows, so the paper loads when the pointer or focus reaches the button.
+ */
+export function RowMore({
+  id,
+  onEdit,
+  onDeleted,
+}: {
+  id: string;
+  onEdit?: (paper: Paper) => void;
+  onDeleted?: (id: string) => void;
+}) {
+  const shell = useShell();
+  const [paper, setPaper] = useState<Paper | null>(null);
+  const load = () => {
+    if (!paper || paper.id !== id)
+      void commands.paper(id).then(
+        (p) => setPaper(p),
+        () => setPaper(null),
+      );
+  };
+  // A change to the vault (a refresh, an edit) makes the next opening load it again.
+  useVault(useCallback(() => setPaper(null), []));
+  const items = paper
+    ? paperMenu(paper.record, paper, {
+        refresh: () => {
+          startLookup(paper.id, true);
+          void commands.refreshDetails(paper.id, null);
+        },
+        copy: (what, value) => {
+          void navigator.clipboard.writeText(value);
+          shell.toast({ text: `Copied the ${what}`, icon: "check" });
+        },
+        edit: onEdit,
+        deleted: onDeleted,
+      })
+    : [];
+  return (
+    <span className="row-more" onPointerEnter={load} onFocus={load}>
+      <MenuButton label="More" icon="more" className="button quiet icon-only small" items={items} />
+    </span>
+  );
+}
 
 export function PaperView({
   target,
@@ -106,35 +197,12 @@ export function PaperView({
     void navigator.clipboard.writeText(value);
     shell.toast({ text: `Copied the ${what}`, icon: "check" });
   };
-  const sites = openIn(record);
-  const more: MenuItem[] = [];
-  if (paper && handEntered) {
-    more.push({ label: "Edit details", icon: "edit", onSelect: () => onEdit?.(paper) });
-    if (record.doi || record.pmid || record.pmcid)
-      more.push({ label: "Look it up again", icon: "refresh", onSelect: () => refresh(null) });
-  } else {
-    if (paper)
-      more.push({ label: "Refresh details", icon: "refresh", onSelect: () => refresh(null) });
-    if (record.doi)
-      more.push({ label: "Copy DOI", icon: "copy", onSelect: () => copy("DOI", record.doi!) });
-    if (sites.length)
-      more.push({
-        label: "Open in",
-        icon: "open-external",
-        items: sites.map((s) => ({
-          label: s.label,
-          onSelect: () => void commands.openLink(s.url),
-        })),
-      });
-  }
-  if (paper)
-    more.push({
-      label: "Delete",
-      icon: "delete",
-      danger: true,
-      separatorBefore: true,
-      onSelect: () => void commands.deletePaper(paper.id).then(() => onDeleted?.(paper.id)),
-    });
+  const more = paperMenu(record, paper, {
+    refresh: () => refresh(null),
+    copy,
+    edit: onEdit,
+    deleted: onDeleted,
+  });
 
   const header = (
     <>
@@ -143,7 +211,8 @@ export function PaperView({
         {read && (
           <button
             type="button"
-            className={`button ${save ? "secondary" : "primary"}`}
+            // Secondary: Save comes first on a preview, Process (step 1.4) in the Inbox (S5).
+            className="button secondary"
             onClick={() => void commands.openLink(read.url)}
           >
             <Icon name="open-external" />
@@ -296,25 +365,27 @@ function Notices({
       </div>,
     );
   } else if (retraction === "expression_of_concern" || retraction === "correction") {
+    // The quieter notices in the badge's own form and colour, the link inside the words (S5,
+    // InlineNotice, D178).
+    const correction = retraction === "correction";
     notices.push(
-      <Notice
-        key="quiet"
-        tone={retraction === "correction" ? "info" : "warning"}
-        actions={
-          link && (
+      <Notice key="quiet" tone={correction ? "correction" : "warning"}>
+        <b>{correction ? "Correction issued." : "Expression of concern."}</b>{" "}
+        {correction
+          ? "A source lists a correction to this paper."
+          : "A source lists an expression of concern for this paper."}
+        {link && (
+          <>
+            {" "}
             <button
               type="button"
-              className="text-button"
+              className="text-button inline-link"
               onClick={() => void commands.openLink(link)}
             >
               {linkText}
             </button>
-          )
-        }
-      >
-        {retraction === "correction"
-          ? "A source lists a correction to this paper."
-          : "A source lists an expression of concern for this paper."}
+          </>
+        )}
       </Notice>,
     );
   }
@@ -404,27 +475,34 @@ function Notices({
   return <div className={`paper-notices${atTop ? " grow" : ""}`}>{notices}</div>;
 }
 
-/** Where the paper is: a result's sources and whether you have it, or your paper's state. */
+/**
+ * Where the paper is (PaperViewContent, D178): "Not saved yet · PubMed · Europe PMC" (the sources
+ * that found it), "In your vault · inbox", "Inbox · saved 3 Dec 2026 · entered by hand".
+ */
 function StateLine({ target, paper }: { target: ViewTarget; paper: Paper | null }) {
   if (target.kind === "preview") {
+    const mine = target.match && target.match.same === "Yes" && !target.match.deleted;
     return (
       <p className="state-line">
-        {target.match && target.match.same === "Yes" && !target.match.deleted && (
+        {mine && target.match ? (
           <InVault status={target.match.status} />
+        ) : (
+          <span>
+            Not saved yet · {target.record.sources.map((s) => sourceNames[s]).join(" · ")}
+          </span>
         )}
-        <span>From {target.record.sources.map((s) => sourceNames[s]).join(" · ")}</span>
       </p>
     );
   }
   if (!paper) return null;
+  const byHand = !paper.details_verified && paper.record.sources.length === 0;
   return (
     <p className="state-line">
-      <StatusDot
-        status={paper.status}
-        retracted={["retracted", "withdrawn_preprint"].includes(paper.labels.retraction)}
-      />
       <span>
-        {paper.status === "Processed" ? "Processed" : "In your Inbox"} · Saved {day(paper.saved_at)}
+        {paper.status === "Processed"
+          ? "In your vault · processed"
+          : `Inbox · saved ${day(paper.saved_at)}`}
+        {byHand && " · entered by hand"}
       </span>
       {!paper.details_verified && <Unverified />}
     </p>
@@ -499,7 +577,6 @@ function Identifiers({
     <p className="identifiers">
       {present.map((id, i) => (
         <span key={id.what} className="identifier-item">
-          {i > 0 && <span aria-hidden="true"> · </span>}
           <button
             type="button"
             className={`identifier${id.what === "DOI" ? " doi" : ""}`}
@@ -511,6 +588,12 @@ function Identifiers({
               {id.what === "DOI" ? breakableDoi(id.value!) : id.value}
             </span>
           </button>
+          {/* The dot stays with the identifier before it, so a new line starts with one (S5). */}
+          {i < present.length - 1 && (
+            <span className="identifier-sep" aria-hidden="true">
+              {"\u00a0·"}
+            </span>
+          )}
         </span>
       ))}
     </p>
@@ -557,18 +640,19 @@ function Trials({ ids }: { ids: string[] }) {
   return (
     <p className="trials">
       {shown.map((id) => {
+        // Where it opens is its accessible description, not a tooltip (D178).
         const { url, tooltip } = trialLink(id);
         return (
-          <Tip key={id} text={tooltip} describes>
-            <button
-              type="button"
-              className="trial-chip"
-              onClick={() => void commands.openLink(url)}
-            >
-              {id}
-              <Icon name="open-external" />
-            </button>
-          </Tip>
+          <button
+            key={id}
+            type="button"
+            className="trial-chip"
+            aria-description={tooltip}
+            onClick={() => void commands.openLink(url)}
+          >
+            {id}
+            <Icon name="open-external" />
+          </button>
         );
       })}
       {!all && ids.length > 3 && (
@@ -693,8 +777,12 @@ function ResizeHandle() {
         if (!c) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.classList.add("dragging");
-        const right = c.getBoundingClientRect().right;
-        const move = (m: PointerEvent) => toWidth(right - m.clientX);
+        // From where you grabbed it: the panel keeps its width until the pointer moves (D178;
+        // measuring from the canvas's edge snapped it wider on a page, where the panel ends
+        // inside the page's column).
+        const startX = e.clientX;
+        const startWidth = panel()?.getBoundingClientRect().width ?? 0;
+        const move = (m: PointerEvent) => toWidth(startWidth + startX - m.clientX);
         const up = () => {
           handle.current?.classList.remove("dragging");
           window.removeEventListener("pointermove", move);

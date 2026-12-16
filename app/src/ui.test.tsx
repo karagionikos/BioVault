@@ -3,7 +3,7 @@
 // 1.3's form (D151), the paper view in 1.3 (D150, D157) and the Esc order (D140). The core is
 // mocked: these test what the interface does with its answers.
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -22,6 +22,8 @@ const core = vi.hoisted(() => {
     listeners,
     send: (name: string, payload: unknown) => listeners[name]?.forEach((h) => h({ payload })),
     commands: {
+      appState: vi.fn(),
+      online: vi.fn(),
       paper: vi.fn(),
       settings: vi.fn(),
       saveSettings: vi.fn(() => Promise.resolve(null)),
@@ -50,6 +52,7 @@ const core = vi.hoisted(() => {
 });
 vi.mock("./bindings.gen", () => core);
 
+import App from "./App";
 import { savedToast } from "./adder";
 import { AddPopover } from "./adding";
 import type { Paper, PaperRow, SourceRecord } from "./bindings.gen";
@@ -57,6 +60,7 @@ import { MenuButton, Tip } from "./components/overlays";
 import { PaperGrid, type Row } from "./components/PaperList";
 import { PaperView } from "./components/PaperView";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
+import { PanelLabels } from "./components/badges";
 import { FindPapers } from "./pages/FindPapers";
 import { Inbox } from "./pages/Inbox";
 import { ManualForm } from "./pages/ManualForm";
@@ -150,7 +154,7 @@ describe("the manual form (D147)", () => {
     });
     withShell(<ManualForm start={{}} onSaved={vi.fn()} onCancel={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Year"), { target: { value: "13" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to Inbox" }));
     await screen.findByText("2 fields need a look.");
     expect(document.activeElement?.id).toBe("manual-Title");
     expect(screen.getByText("Add the paper's title.")).toBeTruthy();
@@ -196,6 +200,26 @@ describe("step 1.3's form (D151, D161)", () => {
       openalex_api_key: null,
       ncbi_api_key: null,
     });
+  });
+
+  it("typing doesn't move focus to another field (D178)", async () => {
+    withShell(<SettingsDialog atLaunch onClose={vi.fn()} />);
+    await screen.findByRole("dialog", { name: "Before you search" });
+    const email = screen.getByLabelText(/Contact email/);
+    await waitFor(() => expect(document.activeElement).toBe(email));
+    fireEvent.change(email, { target: { value: "n" } });
+    expect(document.activeElement).toBe(email);
+    const key = screen.getByLabelText(/OpenAlex API key/);
+    key.focus();
+    fireEvent.change(key, { target: { value: "a" } });
+    expect(document.activeElement).toBe(key);
+  });
+
+  it("asks only for the email: the OpenAlex key is optional (D178)", async () => {
+    withShell(<SettingsDialog atLaunch onClose={vi.fn()} />);
+    await screen.findByRole("dialog");
+    expect(screen.getByText(/an OpenAlex key is optional/)).toBeTruthy();
+    expect(screen.queryByText(/OpenAlex API key.*required/)).toBeNull();
   });
 
   it("Later keeps a draft and saves no setting", async () => {
@@ -288,6 +312,26 @@ describe("the paper view in 1.3 (D150, D157)", () => {
   });
 });
 
+describe("labels in the paper view (D144, D178)", () => {
+  it("choosing the sources' own value goes back to it, so nothing is marked edited", () => {
+    const onSet = vi.fn();
+    const shown = { ...labels, study_type: "review" } as const;
+    render(
+      <PanelLabels
+        shown={shown}
+        sources={labels}
+        own={{ study_type: { value: "review", at: Date.UTC(2026, 11, 6) } } as never}
+        onSet={onSet}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    // The menu opens with where the label comes from at its top, not as a tooltip.
+    expect(screen.getByText(/The sources say Randomized trial/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Randomized trial" }));
+    expect(onSet).toHaveBeenCalledWith("StudyType", null);
+  });
+});
+
 describe("Esc closes the topmost thing first (D140)", () => {
   it("a menu takes Esc before the page, and gives focus back to its button", () => {
     const page = vi.fn();
@@ -370,7 +414,7 @@ describe("adding by DOI or PMID (D147, D159, D164)", () => {
     });
     await screen.findByText("Looks like a PMID");
     fireEvent.click(screen.getByRole("button", { name: "Add to Inbox" }));
-    await screen.findByText("No source has PMID 4123456.");
+    await screen.findByText("No source has PMID 4123456. Check it, or add the paper by hand.");
     fireEvent.click(screen.getByRole("button", { name: "Add by hand" }));
     expect(byHand).toHaveBeenCalledWith({ kind: "Pmid", value: "4123456" });
   });
@@ -483,6 +527,60 @@ describe("Find papers (D146)", () => {
     expect(screen.getAllByRole("row").filter((row) => row.tabIndex === 0)).toHaveLength(1);
   });
 
+  it("the box's × clears the search and brings back recent searches (D178)", async () => {
+    core.commands.recentSearches.mockResolvedValue([
+      { query: "caffeine", count: 12, at: 0 },
+    ] as never);
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      core.send("searchEvent", { ...update([result("First paper")]), search: n });
+      return Promise.resolve(null);
+    });
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    await screen.findByText("First paper");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the search" }));
+    await screen.findByRole("button", { name: "Search again: caffeine" });
+    expect(screen.queryByText("First paper")).toBeNull();
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
+  });
+
+  it("stops at the 200 best matches, with no Load more after them (D178)", async () => {
+    const many = Array.from({ length: 230 }, (_, i) => ({
+      ...result(`Paper ${i}`),
+      doi: `10.1/${i}`,
+    }));
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      const u = update(many);
+      core.send("searchEvent", {
+        ...u,
+        update: { ...u.update, pages: [{ source: "PubMed", total: 900, more: true }] },
+        search: n,
+      });
+      return Promise.resolve(null);
+    });
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    await screen.findByText("That's the 200 best matches. Narrow your search to see others.");
+    expect(screen.getAllByRole("row")).toHaveLength(200);
+    expect(screen.queryByRole("button", { name: /Load .* more/ })).toBeNull();
+  });
+
+  it("no results: no Load more, and the card's words (D178)", async () => {
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      const u = update([]);
+      core.send("searchEvent", {
+        ...u,
+        update: { ...u.update, pages: [{ source: "PubMed", total: 0, more: true }] },
+        search: n,
+      });
+      return Promise.resolve(null);
+    });
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("zzz");
+    await screen.findByText("No papers found for “zzz”");
+    expect(screen.queryByRole("button", { name: /Load .* more/ })).toBeNull();
+  });
+
   it("offline, a search waits, and Retry runs it once the internet is back (D145)", async () => {
     Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
     core.commands.search.mockResolvedValue(null);
@@ -495,6 +593,30 @@ describe("Find papers (D146)", () => {
     await waitFor(() =>
       expect(core.commands.search).toHaveBeenCalledWith("melatonin", expect.any(Number)),
     );
+  });
+});
+
+describe("offline is checked, not assumed (D145, D178)", () => {
+  it("shows the card when the check says so, and an older check never overrules a newer one", async () => {
+    core.commands.appState.mockResolvedValue({
+      vault_error: null,
+      schema_version: 3,
+      counts: { papers: 0, inbox: 0, last_saved: null },
+      settings_needed: false,
+    });
+    core.commands.settings.mockResolvedValue({ saved: { email: "me@example.org" }, draft: null });
+    core.commands.inbox.mockResolvedValue([]);
+    const answers: ((up: boolean) => void)[] = [];
+    core.commands.online.mockImplementation(() => new Promise((r) => answers.push(r)));
+    render(<App />);
+    fireEvent.focus(window);
+    expect(answers).toHaveLength(2); // at launch, and when the window came back
+    await act(async () => answers[1](true));
+    await act(async () => answers[0](false));
+    expect(screen.queryByText(/You're offline/)).toBeNull();
+    fireEvent.focus(window);
+    await act(async () => answers[2](false));
+    expect(screen.getByText(/You're offline/)).toBeTruthy();
   });
 });
 
@@ -535,7 +657,9 @@ describe("the Inbox page (D148, D150)", () => {
     withShell(<Inbox active request={null} anyPapers />);
     fireEvent.click(await screen.findByText("First"));
     await screen.findByRole("heading", { level: 2, name: "First" });
-    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    // The paper view's More (each row has its own since D178).
+    const header = document.querySelector<HTMLElement>(".paper-header")!;
+    fireEvent.click(within(header).getByRole("button", { name: "More" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await waitFor(() => expect(document.activeElement?.getAttribute("data-key")).toBe("p2"));
     expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Moved to Trash" }));

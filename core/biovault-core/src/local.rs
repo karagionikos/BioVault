@@ -55,18 +55,31 @@ impl Settings {
     }
 }
 
-/// An email the sources will take: one `@`, something before it, a dotted domain after it, and no
-/// spaces. The form says the same before saving (D151).
+/// An email the sources will take (D151, D178): one `@`, a name that doesn't start or end with a
+/// dot, a domain of dot-separated parts (letters, digits, dashes) that ends in two or more letters,
+/// no spaces and no "..". The form says the same before saving. Whether it exists, no one can tell.
 pub fn valid_email(email: &str) -> bool {
     let Some((name, domain)) = email.split_once('@') else {
         return false;
     };
+    let parts: Vec<&str> = domain.split('.').collect();
+    let part_ok = |p: &&str| {
+        !p.is_empty()
+            && !p.starts_with('-')
+            && !p.ends_with('-')
+            && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
     !name.is_empty()
+        && !name.starts_with('.')
+        && !name.ends_with('.')
         && !domain.contains('@')
-        && domain.contains('.')
-        && !domain.starts_with('.')
-        && !domain.ends_with('.')
+        && !email.contains("..")
         && !email.contains(char::is_whitespace)
+        && parts.len() > 1
+        && parts.iter().all(part_ok)
+        && parts
+            .last()
+            .is_some_and(|tld| tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 impl Vault {
@@ -242,7 +255,20 @@ mod tests {
             assert!(valid_email(good), "{good}");
         }
         for bad in [
-            "", "a", "a@b", "@b.co", "a@.co", "a@b.", "a b@c.de", "a@b@c.de",
+            "",
+            "a",
+            "a@b",
+            "@b.co",
+            "a@.co",
+            "a@b.",
+            "a b@c.de",
+            "a@b@c.de",
+            // D178: a domain ending in letters, no "..", no stray dots or dashes.
+            "a@b.c",
+            "a@example.123",
+            "a@example..org",
+            "a.@example.org",
+            "a@-example.org",
         ] {
             assert!(!valid_email(bad), "{bad}");
         }

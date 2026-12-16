@@ -10,6 +10,7 @@ import {
   readReady,
   rowAuthors,
   sentenceCase,
+  shortDay,
   shortName,
   trialLink,
   validEmail,
@@ -78,8 +79,24 @@ describe("words", () => {
   });
 
   it("an email by the core's rule", () => {
-    expect(validEmail("me@example.org")).toBe(true);
-    for (const bad of ["", "me", "me@x", "@x.org", "me@x@y.org", "me @x.org", "me@.org"]) {
+    for (const good of ["me@example.org", "first.last@uni-x.ac.uk", "n+tag@mail.example.com"]) {
+      expect(validEmail(good)).toBe(true);
+    }
+    // D178: a domain that ends in letters, no "..", no stray dots or dashes.
+    for (const bad of [
+      "",
+      "me",
+      "me@x",
+      "@x.org",
+      "me@x@y.org",
+      "me @x.org",
+      "me@.org",
+      "a@b.c",
+      "me@example.123",
+      "me@example..org",
+      "me.@example.org",
+      "me@-example.org",
+    ]) {
       expect(validEmail(bad)).toBe(false);
     }
   });
@@ -172,5 +189,14 @@ describe("results", () => {
     ]);
     expect(bySource.PubMed).toBe(3);
     expect(overlap).toBe(2);
+  });
+});
+
+describe("dates", () => {
+  it("drops the year of a recent search made this year (RecentSearches, D178)", () => {
+    const now = Date.UTC(2026, 11, 15);
+    expect(shortDay(Date.UTC(2026, 11, 3, 12), now)).toBe("3 Dec");
+    expect(shortDay(Date.UTC(2025, 10, 28, 12), now)).toBe("28 Nov 2025");
+    expect(shortDay(null, now)).toBe("");
   });
 });

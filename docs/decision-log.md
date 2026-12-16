@@ -954,6 +954,111 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D101, D110, D114, D118.
 
+### Design sitting 12 (2026-12-14)
+- ✅ D173 **The category tree (C8).** Nikos picked from the option sheet:
+  - **Indent with guide lines.** Each level indents 16 (`space-4`), and a `border-subtle` hairline runs down each level. Top-level rows are 32 high in `body` 600; sub-categories are 28 high in `metadata`, `text-secondary`: one step smaller, as C8 asks.
+  - **Alphabetical at every level,** case-insensitive, in the locale's collation. The interface sorts by name; the core still writes `order` (the coding side's answer D), so a later "your order" needs no migration. Dragging only moves a category under another; it never reorders.
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan sheet)
+  - **Where it lives.** The list pane's Categories view (D123, D140): the title "Categories" with the number of categories, New category (an IconButton) before Close, no filter bar, and the tree as the body.
+  - **Rows.** A chevron only on a category with sub-categories. The count is the papers in the category and all its sub-categories, each paper once, as a bare number (D160). Hover `surface-hover`; selected `selection` (the category you last opened, so coming back keeps your place); keyboard focus the inset ring (D154). More shows on hover, focus and the selected row.
+  - **Long names and deep trees.** A name truncates with "…", and its tooltip gives the full path, eliding middle levels past two lines. No depth limit; at the pane's narrowest (320) six levels still leave a readable name.
+  - **Menu.** New sub-category · Rename (F2) · Move to… · Delete (Del), last, in crimson, after a separator.
+  - **Opening a category** (a click or Enter) drills in, as D140 set. What its list holds is S8's (sitting 13); what the map shows meanwhile is C20's (sitting 11).
+  - **Keyboard: the WAI-ARIA tree pattern.** ↑ ↓; → opens or goes to the first sub-category; ← closes or goes to the parent; Home, End; Enter opens; F2 renames; Del deletes; type-ahead; Shift F10 for the menu. Each row reads "Sleep, 12 papers". Brief C8 said "Enter renames"; Enter opens instead, as it does everywhere else in the app, and F2 renames, as in Windows Explorer.
+  - **Empty.** EmptyState's compact form: "No categories yet", "Categories come from processing papers: pick a suggestion or type a name. You can also add one here.", and a New category button.
+
+  Cards: CategoryTree, and ListPane's Categories view. Refines D30, D123, D138, D140, D160.
+- ✅ D174 **Category names, moves and delete.** From the coding side's answer C: nothing is enforced yet, not even the cycle check, so step 1.4 enforces these in the core. The design sets the rules:
+  - **Names:** 1 to 60 characters, trimmed at both ends. Under one parent, no two names may match in any case; the same name under different parents is fine. The messages are "A category needs a name.", "Use 60 characters or fewer." and "There's already a category called Insomnia here.", under the field, in `danger`.
+  - **Moves:** by drag, or Move to…, a `size-popover-l` popover with a field and the tree. A move into the category itself or one of its sub-categories is refused, and the refusal says why: "Can't move Sleep into its own sub-category" (F-09). A category moves with its sub-categories and papers, and a toast offers Undo.
+  - **Across devices,** the core can't stop two devices creating "Sleep" under one parent before they sync. How the merge treats that is a Phase 2 merge rule, Nikos's to decide (D77). It is listed as an open item.
+
+  🟡 (my call, changing one plan default)
+  - **Delete never asks (D129).** The plan sheet had a dialog first when papers would lose their last category. D129 already settles this: delete moves to Trash, can be undone, and so never asks. The category and its sub-categories go to Trash; papers are never deleted with them. A paper left with no live category goes back to the Inbox, since its status is derived (docs/03), and the toast says so: "Moved Sleep and its 4 sub-categories to Trash. 3 papers are back in the Inbox. · Undo". Undo, or restoring from Trash, puts the categories and the papers' memberships back. If you want the dialog after all, it's a one-line change on the card.
+
+  Refines D53, D129, F-09.
+- ✅ D175 **The category picker (C9).** Nikos picked **the row adds**: a click, Enter or Space on a suggestion adds it, and the row leaves the list. Rename (on new categories only) and Ignore are IconButtons at the row's end. That makes C9's "Accept / Rename / Ignore in one action" three single actions, each reachable by keyboard.
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan sheet)
+  - **Suggestions:** up to 5, learned mappings first ("Used 4× for the MeSH heading Melatonin", with the category's path), then the paper's OpenAlex topics, best first, and its major MeSH headings, as new categories ("New, at the top level" · "OpenAlex topic"). Past 5: "Show N more".
+  - **Where a new one goes** (the coding side's answer B): `suggest_categories` returns each topic's subfield and field. A new category goes under your category whose name matches the subfield, else the field, exactly and in any case; otherwise at the top level. Parent levels are names only, so "Sleep research" doesn't match "Sleep". A MeSH heading always starts at the top level, since it has no place in a tree. Only papers OpenAlex found have topics. The form can change the placement.
+  - **The field** ("Find or create a category") matches words from their start, in any case: your categories first, then matching suggestions, and last, always, 'Create "…"'. The first row is highlighted while focus stays in the field; ↓ ↑ move it and Enter adds it.
+  - **Rename or Create** opens a form in place: the name (D174's rules) and "Under" (top level or any category), then Cancel and "Create and add".
+  - **Browse all categories** opens the tree, read-only, inside the picker; it scrolls at 240, and a chosen category shows a check.
+  - **States:** nothing chosen ("No category yet. A paper needs one to be processed."), chosen chips, ignored, typing, creating, browsing, no suggestions (a paper with no OpenAlex topics or MeSH headings), loading (two still skeleton rows), and your first category (no "Your categories", no Browse). It works the same with 0, 1 and 50+ categories.
+  - **Keyboard:** Tab goes from the field into the rows, a grid: ↑ ↓ between rows, → ← to Rename and Ignore. Backspace in an empty field reaches the last chip.
+
+  Card: CategoryPicker. Refines D31, D138.
+- ✅ D176 **Ignored suggestions are kept, every one.** From the coding side's answer A: ignores aren't stored today. Under docs/05 a plain per-paper list would be a scalar field, latest edit wins, so one device's ignores could be lost after a sync. Nikos picked **keep every ignore**: ignored suggestions are a per-paper set keyed by source (`openalex_topic` or `mesh`) and key (the OpenAlex topic id or the MeSH heading), and they merge as category memberships do (an observed-remove set, D77). An ignored suggestion doesn't come back for that paper unless you show it ("Show 1 ignored"); adding it un-ignores it.
+
+  Refines D31, D77.
+- ✅ D177 **The finding editor and card (C10).** Nikos picked:
+  - **Labels above** each block (Key result, Takeaway, Note, Subnote) in `caption`, `text-tertiary`. The key result is upright in `abstract`; the takeaway and notes are your words: `abstract` italic in `your-words-text` on ruled lines (D112, D117). A subnote is indented `space-6`, one level (D96).
+  - **A hairline and a small header** between findings: "Finding 1" in `caption` 600 with the finding's More. A single finding has no header.
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan sheet)
+  - **A new finding** opens with an empty key result ("What did the paper find? Optional.") and an empty takeaway, focused, labelled "· Needed to process", with the placeholder "In your words: what does this mean for you?". "+ Note" and, when there is none, "+ Key result".
+  - **Editing in place.** Each block is a plain-text field that grows; no toolbar, no formatting. Hover and focus show a drag handle in the left margin (inside the paper view's padding) and the block's More: Move up, Move down, Make it a subnote (or a note), Delete. The takeaway can move but not be deleted.
+  - **Keys:** Enter a new line; Ctrl Enter adds a note; Alt ↑ ↓ move the block; Tab and Shift Tab subnote and back; Backspace in an empty note deletes it. Focus goes to the new block, to a moved block where it lands, and after a delete to the block above.
+  - **Saving.** Every block saves as you type (AS-10), each save carrying the version the block showed when the edit began (D89). "Saved" is a quiet caption; "Saving…" shows only after a second. A failed save keeps the text, and a Danger notice under the block says "Couldn't save this note. Your text is still here." with Retry. A deleted block or finding leaves an Undo toast.
+  - **The finding's More:** Move up, Move down, Link to… (from step 1.5; C11 at sitting 14), Delete finding. Add finding is the Findings section header's action.
+  - **Read mode** (FindingCard) is the same blocks without the controls, edited in place by a click or Enter. There is no Edit button.
+  - **No AI near your words** (D41): no suggestion, no autocomplete, nothing generated.
+  - **Reserved, not drawn:** Phase 2's mark on a block edited on two devices, with both versions kept; Phase 3's sketch blocks.
+
+  Cards: FindingEditor, FindingCard. Refines D41, D89, D96, D108, D112, D117.
+
+**Sitting 12 adds no tokens.** The Design System has the four new cards and ListPane's Categories view. The canvas has the page "C8–C10 · Categories and findings (sitting 12)", with 33 boards: the tree in the list pane, and the picker and the findings in the paper view at 560 and 480.
+
+### The 1.3 usability fixes (2026-12-15)
+- ✅ D178 **Fixes from the 1.3 usability test.** Four testers used the 1.3 build (c364309) over three days and reported 72 findings in 11 groups, with 12 screenshots (`usability-fixes-report.md` lists every one with its status). Nikos answered the eight questions on the plan sheet:
+  - **The build fixes come as a tested patch** (Q1): `usability-fixes.diff` on `c885543`, checked here with the app's tests, typecheck, lint and format, the core's tests and clippy, and every screen drawn in a browser against its board. The coding side applies it and checks what only Windows shows.
+  - **The focus ring follows the keyboard only** (Q2). It shows while Tab, F6, the arrows or a shortcut move focus. A field you click shows its caret and keeps its line; a menu opened with the mouse marks no item; the search box gets no ring from a click. The rule replaces TextField's "any focus, mouse too".
+  - **Step 1.3's form opens at launch only while the email is missing** (Q3). The OpenAlex key is optional: no "required", no warning on Save; its help says what happens without it. The core's `settings_needed` checks the email alone.
+  - **Tooltips only on controls that show no name of their own** (Q4): icon-only buttons and the folded sidebar's rows. Labels, trial chips and the All segment lose theirs: an editable label's source line opens at the top of its menu, a trial chip's registry is its accessible description, and the overlap of sources is a line above the results. **And the placements:** tooltips, menus and popovers draw in the window's top layer, so nothing that clips can cut them off; they open below their control (a submenu beside its item, 4 apart), flip or shift to stay 8 inside the window, and a control's tooltip never shows while its menu is open.
+  - **Home's + gets a third item, Add by hand** (Q5): the manual form, empty, on the Inbox page, without a failed lookup first.
+  - **Load more stops at the 200 best matches** (Q6): "That's the 200 best matches. Narrow your search to see others."
+  - **Scroll bars are thin and quiet, always there** (Q7): a 6 thumb with round ends in `border-control`, `text-tertiary` under the pointer, in an 8 gutter (`size-scrollbar`, new), no track, no arrows. The gutter stays when nothing scrolls, so text never re-wraps.
+  - **Keyboard shortcuts on `?` and in the sidebar's foot** (Q8): a dialog listing every shortcut, opened by `?` when you're not typing or by a keyboard button beside the gear. Settings take the list over at step 1.8 (S11).
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan sheet)
+  - **Where focus starts in step 1.3's form:** chosen once, when it opens; typing never moves it. At launch, the email field; from the gear, the dialog's title, so no caret blinks.
+  - **The search box:** its × and Esc clear the search, results included, and bring back the recent searches; leaving and coming back keeps both. A link with no DOI or PMID gets a hint: "That link has no DOI or PMID in it, so searching it finds nothing. Copy the DOI from the paper's page, or add it by hand." A lookup's message goes whenever the text changes, however it changed.
+  - **Every save can be undone the same way:** saving from Find papers shows "Saved to the Inbox · Undo", as adding by identifier does.
+  - **A hand-entered year** is four digits from 1800 to next year, the year filter's rule: "Use a year from 1800 to 2027."
+  - **Choosing a label's sources' value** counts as Back to the sources' value, so it isn't marked edited.
+  - **An email's form** is checked more strictly, in the interface and the core (one @, a domain of parts ending in letters, no "..", no stray dots or dashes). Whether an address exists, no app can tell.
+  - **Offline is checked, not assumed:** a new `online` command asks OpenAlex for one small answer at launch, when the window comes back to the front, and every 60 s. Any answer means the internet is there; only a timeout or no connection means offline.
+  - **Clear all** follows the filters once one is on (FindPapersFilterBar's own name for it).
+
+  🟡 (my calls while fixing; each brings the build to a card or a board, and none changes the visual system, D163)
+  - **The sidebar's fold:** the page keeps the narrow column for the whole fold, so the sidebar always slides over it and nothing shows beside it. The page reflows once: when a fold starts, or when an unfold ends. Refines D162's "at the end".
+  - **Pages, as S2 and S4 draw them:** the paper view lies against the window's right edge, full height, and the column takes the rest, less its margins; the list sits in a raised card; toasts centre on the column's area. The drag limits are unchanged (760; 672 at S).
+  - **Find papers before a query** shows the filter bar without counts, and its filters apply to the next search; running a recent search clears them (S2-L-Before-first's note, RecentSearches).
+  - **Three values the cards named but the tokens didn't**, so the build can use them: `size-scrollbar` (8), the `wordmark` type style (serif 18/24 600, Sidebar) and the `rail-count` style (11/14 600, Sidebar). They go out with Export 3.3; until then the build falls back to 20/26 and 12/16.
+  - **Everything else the screenshots showed** follows its card: the Home box (SearchField), the popover (PasteDoiPopover), the form (NewPaperForm), the filter bar, recent searches, Read as secondary in 1.3 (S5), a preview's Save as primary, the state line's words, the Correction issued chip and notice, icons in `text-secondary`, toasts, Newest first, More on Inbox rows. `build-against-design.html` lists each difference.
+
+  Cards: new ShortcutsDialog; updated Dialog, EvidenceBadge, FindPapersFilterBar, IconButton, InlineNotice, Menu, NewPaperForm, PageLayout, PasteDoiPopover, RecentSearches, SearchField, SecretField, SegmentedControl, Sidebar, TextField, Toast, Tooltip; the README. Canvas: the board S1-L-Shortcuts; the sidebar's foot on every board; the form boards without Paste (stale since D168); Add by hand on S3-States; the 200 cap on S2-L-End-of-results. Refines D92, D140, D142, D145, D146, D147, D148, D150, D151, D154, D159, D160, D161, D162.
+- ✅ D179 **Kept as designed after the test.**
+  - **The gear opens only Sources and keys** (2.2) until Settings exist (S11, step 1.8).
+  - **"Moved to Trash" with no Trash page yet** (6.6): it comes at step 1.8 (S12); until then Undo is the way back.
+  - **The selected row stays tinted** after the paper view closes (7.4, D156): you keep your place, and the tester liked it.
+  - **Compare shows only on a look-alike** (11.2, D144).
+  - **No automatic retry for Europe PMC** (8.2). Nikos: "leave that as is because retry works anyway."
+
+  Refines D144, D156.
+
+**Not fixed here: 5.7, retracted papers from OpenAlex.** OpenAlex's own retraction flag isn't read, so a paper only OpenAlex returns says "Retraction status unknown". The fix needs the live sources and newly recorded fixtures, so it goes to the coding side (the report's list has the steps).
+
+**Coding side, 2026-12-15.** The patch is applied, and 5.7 is done with it. OpenAlex's `is_retracted` joins the fields asked of it and, when true, gives the Retracted label; `false` says nothing, so a paper only OpenAlex has still says "Retraction status unknown" (my call). Its fixtures are recorded again. Running the app on Windows (WebView2) confirmed the one eye in the key fields, the scroll bars, the focus ring and the offline card, and found six things, fixed here:
+- **The focus rule was too strong:** it overrode the components' own outlines, so the search box showed two rings and a list row's inset ring was cut off. It is as weak as a plain `:focus-visible` again, and Home's box no longer shows a ring while + or Send has the focus.
+- **The offline check gives up after 5 s** (my call), not the request's own 30 s: a dead uplink swallows requests, so the card came up to 90 s late.
+- **An older check never overrules a newer one,** which put the card back for up to a minute after the connection returned.
+- **Menus and tooltips are placed by their full size,** not the size they have while they scale open, which put "Open in" 8 over its menu.
+- **The Correction issued notice's colours** had reached every notice; they are its own again.
+- **The retraction label's source line** now names OpenAlex: "From the notices PubMed, Europe PMC, OpenAlex and Crossref report."
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

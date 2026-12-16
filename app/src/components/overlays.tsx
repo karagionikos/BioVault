@@ -14,8 +14,84 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { duration, focusables } from "../lib/dom";
+import { createPortal } from "react-dom";
+import { byKeyboard, duration, focusables, gap } from "../lib/dom";
 import { Icon } from "./Icon";
+
+type Side = "below" | "beside";
+type Align = "start" | "end" | "center";
+
+/**
+ * Where a tooltip, menu or popover goes (D178): drawn above everything, in the window's top layer,
+ * so nothing that clips its own content (the sidebar, a list, a pane) can cut it off. Below its
+ * control (or beside it, for a submenu), aligned to it, flipped above (or to the other side) when
+ * there's no room, and shifted to stay `space-2` inside the window.
+ */
+function place(anchor: DOMRect, size: { width: number; height: number }, side: Side, align: Align) {
+  const margin = gap("space-2");
+  const space = side === "beside" ? 0 : gap("space-1");
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  let top: number;
+  let left: number;
+  if (side === "beside") {
+    left = anchor.right + gap("space-1");
+    if (left + size.width > W - margin) left = anchor.left - gap("space-1") - size.width;
+    top = anchor.top - gap("space-1");
+  } else {
+    top = anchor.bottom + space;
+    if (top + size.height > H - margin && anchor.top - space - size.height >= margin)
+      top = anchor.top - space - size.height;
+    left =
+      align === "start"
+        ? anchor.left
+        : align === "end"
+          ? anchor.right - size.width
+          : anchor.left + anchor.width / 2 - size.width / 2;
+  }
+  left = Math.max(margin, Math.min(left, W - margin - size.width));
+  top = Math.max(margin, Math.min(top, H - margin - size.height));
+  return { top, left };
+}
+
+/**
+ * Keeps `floating` placed against `anchor` while it's open, as the window scrolls or resizes, and
+ * as its own content changes size (a popover's message).
+ */
+function useAnchored(
+  anchor: RefObject<Element | null>,
+  floating: RefObject<HTMLElement | null>,
+  side: Side,
+  align: Align,
+) {
+  useLayoutEffect(() => {
+    const update = () => {
+      const a = anchor.current;
+      const f = floating.current;
+      if (!a || !f) return;
+      // Its layout size: while it opens it's drawn scaled down (open-from-trigger).
+      const size = { width: f.offsetWidth, height: f.offsetHeight };
+      const { top, left } = place(a.getBoundingClientRect(), size, side, align);
+      f.style.setProperty("top", `${Math.round(top)}px`);
+      f.style.setProperty("left", `${Math.round(left)}px`);
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+    if (floating.current) watch?.observe(floating.current);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+      watch?.disconnect();
+    };
+  }, [anchor, floating, side, align]);
+}
+
+/** The top layer: overlays render at the end of the page, not inside their control. */
+function Layer({ children }: { children: ReactNode }) {
+  return createPortal(children, document.body);
+}
 
 /** Keeps Tab inside `root` (dialogs, popovers with controls). */
 function trapTab(e: KeyboardEvent, root: HTMLElement | null) {
@@ -36,24 +112,30 @@ function trapTab(e: KeyboardEvent, root: HTMLElement | null) {
 let warmUntil = 0;
 
 /**
- * A tooltip (D142, D161): paper, one line of caption words, after the hover delay or at once on
- * keyboard focus. It stays while the pointer is on its control or on itself, and goes on Esc, on
- * a click, or when the pointer leaves both. `keys` adds keycaps. An icon button's tooltip repeats
- * its name, so it's hidden from screen readers; `describes` makes it the control's description.
+ * A tooltip (D142, D161, D178): paper, one line of caption words, after the hover delay or at once
+ * on keyboard focus. Since D178 only controls that show no name of their own have one (icon-only
+ * buttons, the sidebar's rail). It stays while the pointer is on its control or on itself, and
+ * goes on Esc, on a click, or when the pointer leaves both; never while `off` (its menu is open).
+ * `keys` adds keycaps. An icon button's tooltip repeats its name, so it's hidden from screen
+ * readers; `describes` makes it the control's description.
  */
 export function Tip({
   text,
   keys,
   describes,
+  off,
   children,
 }: {
   text: string;
   keys?: string[];
   describes?: boolean;
+  off?: boolean;
   children: ReactElement<{ "aria-describedby"?: string }>;
 }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
   const id = useId();
   const show = (now: boolean) => {
     window.clearTimeout(timer.current);
@@ -65,33 +147,89 @@ export function Tip({
     if (open) warmUntil = Date.now() + 600;
     setOpen(false);
   };
+  // Leaving the control for the tooltip itself keeps it (D161).
+  const leave = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(hide, duration("fast"));
+  };
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  const shown = open && !off;
   return (
     <span
+      ref={anchor}
       className="tip-anchor"
       onMouseEnter={() => show(false)}
-      onMouseLeave={hide}
-      onFocus={(e) => (e.target as HTMLElement).matches(":focus-visible") && show(true)}
+      onMouseLeave={leave}
+      onFocus={() => byKeyboard() && show(true)}
       onBlur={hide}
       onMouseDown={hide}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
+        if (e.key === "Escape" && shown) {
           e.preventDefault();
           hide();
         }
       }}
     >
       {describes ? cloneElement(children, { "aria-describedby": id }) : children}
-      {open && (
-        <span className="tooltip" role="tooltip" id={id} aria-hidden={describes ? undefined : true}>
+      {describes && !shown && (
+        <span className="sr-only" id={id}>
           {text}
-          {keys?.map((k) => (
-            <kbd key={k} className="keycap">
-              {k}
-            </kbd>
-          ))}
         </span>
       )}
+      {shown && (
+        <Layer>
+          <TipBody
+            tip={tip}
+            anchor={anchor}
+            id={id}
+            text={text}
+            keys={keys}
+            hidden={!describes}
+            onEnter={() => window.clearTimeout(timer.current)}
+            onLeave={leave}
+          />
+        </Layer>
+      )}
+    </span>
+  );
+}
+
+function TipBody({
+  tip,
+  anchor,
+  id,
+  text,
+  keys,
+  hidden,
+  onEnter,
+  onLeave,
+}: {
+  tip: RefObject<HTMLSpanElement | null>;
+  anchor: RefObject<HTMLSpanElement | null>;
+  id: string;
+  text: string;
+  keys?: string[];
+  hidden: boolean;
+  onEnter: () => void;
+  onLeave: () => void;
+}) {
+  useAnchored(anchor, tip, "below", "center");
+  return (
+    <span
+      ref={tip}
+      className="tooltip"
+      role="tooltip"
+      id={id}
+      aria-hidden={hidden ? true : undefined}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+    >
+      {text}
+      {keys?.map((k) => (
+        <kbd key={k} className="keycap">
+          {k}
+        </kbd>
+      ))}
     </span>
   );
 }
@@ -119,14 +257,20 @@ export function MenuButton({
   icon,
   text,
   items,
+  note,
   className = "button quiet",
   align = "end",
   buttonRef,
+  trailing,
 }: {
   label: string;
   icon?: string;
   text?: string;
+  /** An icon after the words: a Select's chevron-down. */
+  trailing?: string;
   items: MenuItem[];
+  /** A line of caption words above the items (a label's source, D178). */
+  note?: string;
   className?: string;
   align?: "start" | "end";
   /** For a popover a menu item opens, anchored to this button. */
@@ -153,20 +297,31 @@ export function MenuButton({
     >
       {icon && <Icon name={icon} />}
       {text}
+      {trailing && <Icon name={trailing} />}
     </button>
   );
   return (
     <span className="menu-anchor">
-      {text ? button_ : <Tip text={label}>{button_}</Tip>}
+      {text ? (
+        button_
+      ) : (
+        <Tip text={label} off={open}>
+          {button_}
+        </Tip>
+      )}
       {open && (
-        <Menu
-          items={items}
-          align={align}
-          onClose={(chosen) => {
-            setOpen(false);
-            if (!chosen) button.current?.focus();
-          }}
-        />
+        <Layer>
+          <Menu
+            items={items}
+            note={note}
+            align={align}
+            anchor={button}
+            onClose={(chosen) => {
+              setOpen(false);
+              if (!chosen) button.current?.focus();
+            }}
+          />
+        </Layer>
       )}
     </span>
   );
@@ -174,26 +329,38 @@ export function MenuButton({
 
 function Menu({
   items,
+  note,
   align,
+  anchor,
   onClose,
   submenu,
 }: {
   items: MenuItem[];
+  note?: string;
   align: "start" | "end";
+  /** The button it opened from, or for a submenu the item. */
+  anchor: RefObject<HTMLElement | null>;
   onClose: (chosen: boolean) => void;
   submenu?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<number | null>(null);
+  const subAnchor = useRef<HTMLElement | null>(null);
+  useAnchored(anchor, root, submenu ? "beside" : "below", align);
+  // Focus goes to the first item, so the arrows work at once; the ring shows only when the menu
+  // was opened from the keyboard (D178).
   useLayoutEffect(() => root.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus(), []);
   useEffect(() => {
     const away = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) onClose(true);
+      const target = e.target as Node;
+      if (root.current?.contains(target) || anchor.current?.contains(target)) return;
+      if ((target as Element).closest?.(".menu")) return;
+      onClose(true);
     };
     if (submenu) return;
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
-  }, [onClose, submenu]);
+  }, [onClose, submenu, anchor]);
   const move = (by: number | "first" | "last") => {
     const all = [
       ...(root.current?.querySelectorAll<HTMLElement>(":scope > [role^=menuitem]") ?? []),
@@ -213,6 +380,8 @@ function Menu({
       ref={root}
       role="menu"
       className={`menu menu-${align}${submenu ? " submenu" : ""}`}
+      // Drawn in the top layer, but its clicks stay its own (a row under it doesn't open).
+      onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         const keys: Record<string, () => void> = {
           ArrowDown: () => move(1),
@@ -231,6 +400,7 @@ function Menu({
         }
       }}
     >
+      {note && <p className="menu-note">{note}</p>}
       {items.map((item, i) => (
         <div key={item.label} className="menu-entry">
           {item.separatorBefore && <div role="separator" className="menu-separator" />}
@@ -242,10 +412,14 @@ function Menu({
             aria-expanded={item.items ? sub === i : undefined}
             className={`menu-item${item.danger ? " danger" : ""}`}
             tabIndex={-1}
-            onClick={() => choose(item, i)}
+            onClick={(e) => {
+              if (item.items) subAnchor.current = e.currentTarget;
+              choose(item, i);
+            }}
             onKeyDown={(e) => {
               if (item.items && e.key === "ArrowRight") {
                 e.preventDefault();
+                subAnchor.current = e.currentTarget;
                 setSub(i);
               }
             }}
@@ -260,6 +434,7 @@ function Menu({
             <Menu
               items={item.items}
               align="start"
+              anchor={subAnchor}
               submenu
               onClose={(chosen) => {
                 setSub(null);
@@ -295,7 +470,30 @@ export function Popover({
   wide?: boolean;
   children: ReactNode;
 }) {
+  return (
+    <Layer>
+      <PopoverBody label={label} anchor={anchor} onClose={onClose} wide={wide}>
+        {children}
+      </PopoverBody>
+    </Layer>
+  );
+}
+
+function PopoverBody({
+  label,
+  anchor,
+  onClose,
+  wide,
+  children,
+}: {
+  label: string;
+  anchor: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   const root = useRef<HTMLDivElement>(null);
+  useAnchored(anchor, root, "below", "start");
   useLayoutEffect(() => focusables(root.current)[0]?.focus(), []);
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -311,10 +509,12 @@ export function Popover({
       role="dialog"
       aria-label={label}
       className={`popover${wide ? " wide" : ""}`}
+      onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         trapTab(e, root.current);
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
+          e.stopPropagation();
           onClose();
           anchor.current?.focus();
         }
@@ -347,14 +547,20 @@ export function Dialog({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Focus starts once, when it opens (D178: typing never moves it). `initial` is a selector, or
+  // "title" for the dialog's title, so nothing is focused for typing until you click or Tab.
+  const start = useRef(initial);
   useLayoutEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    const first = initial
-      ? root.current?.querySelector<HTMLElement>(initial)
-      : focusables(root.current?.querySelector(".dialog-body") ?? null)[0];
+    const first =
+      start.current === "title"
+        ? root.current?.querySelector<HTMLElement>(".dialog-title")
+        : start.current
+          ? root.current?.querySelector<HTMLElement>(start.current)
+          : focusables(root.current?.querySelector(".dialog-body") ?? null)[0];
     (first ?? focusables(root.current)[0])?.focus();
     return () => opener?.focus?.();
-  }, [initial]);
+  }, []);
   return (
     <div className="scrim">
       <div
@@ -371,7 +577,7 @@ export function Dialog({
           }
         }}
       >
-        <h2 id={titleId} className="dialog-title">
+        <h2 id={titleId} className="dialog-title" tabIndex={-1}>
           {title}
         </h2>
         <div className="dialog-body">{children}</div>

@@ -4,13 +4,16 @@
 
 use serde_json::Value;
 
-use super::{Author, Mesh, PAGE, Record, Source, Topic, encode, encode_doi, list, orcid, text};
+use super::{
+    Author, Mesh, Notice, PAGE, Record, Source, Topic, encode, encode_doi, list, orcid, text,
+};
 use crate::{Result, identity};
 
 const BASE: &str = "https://api.openalex.org/works";
 /// Only the fields BioVault reads: a work is several times bigger in full.
 const SELECT: &str = "id,doi,ids,display_name,publication_year,publication_date,authorships,\
-                      primary_location,type,topics,referenced_works,abstract_inverted_index,mesh";
+                      primary_location,type,topics,referenced_works,abstract_inverted_index,mesh,\
+                      is_retracted";
 
 /// Page `number` of a search, counted from 1 (Load more asks for the next).
 pub(super) fn search_url(query: &str, number: usize) -> String {
@@ -125,6 +128,11 @@ fn work(w: &Value) -> Record {
             .filter_map(|id| id.as_str().and_then(identity::openalex_id))
             .collect(),
         preprint,
+        // Only `true` says something: `false` can also mean OpenAlex hasn't heard (D178, 5.7).
+        notices: (w["is_retracted"] == true)
+            .then_some(Notice::Retracted)
+            .into_iter()
+            .collect(),
         ..Record::default()
     }
 }

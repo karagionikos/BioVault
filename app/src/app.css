@@ -44,7 +44,15 @@ button {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* The focus ring shows only while the keyboard moves focus (D178; lib/dom.ts watchInput): a
+   click, or a field you click into, shows no ring. A text field's caret is its sign. `:where`
+   keeps this rule as weak as a plain :focus-visible, so a row's or the search input's own outline
+   still wins. */
+:focus,
 :focus-visible {
+  outline: none;
+}
+:where(:root[data-input="keyboard"]) :focus-visible {
   outline: var(--border-width-focus) solid var(--focus-ring);
   outline-offset: var(--size-focus-offset);
 }
@@ -61,6 +69,30 @@ button {
 .count {
   color: var(--text-tertiary);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- Scroll bars (D178) -------------------------------------------------------------------- */
+/* Thin and quiet, always there: a 6-wide rounded thumb in border-control (text-tertiary under the
+   pointer) in an 8-wide gutter, no track and no arrows. size-scrollbar comes with Export 3.3. */
+::-webkit-scrollbar {
+  width: var(--size-scrollbar, var(--space-2));
+  height: var(--size-scrollbar, var(--space-2));
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: var(--border-width-hairline) solid transparent;
+  border-radius: var(--radius-round);
+  background: var(--border-control) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-tertiary);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* ---- Icons -------------------------------------------------------------------------------- */
@@ -132,6 +164,27 @@ button {
 .button.small {
   height: var(--size-control-s);
   padding: 0 var(--space-2);
+}
+/* Icons are quieter than words (Button, IconButton, D178): text-secondary in secondary and quiet
+   buttons, text-primary on hover and pressed; an M button's icon is 20, an S button's 16. */
+.button:not(.small) > .icon-s {
+  width: var(--size-icon-m);
+  height: var(--size-icon-m);
+}
+.button.secondary .icon,
+.button.quiet .icon {
+  color: var(--text-secondary);
+}
+.button.secondary:hover:not(:disabled) .icon,
+.button.quiet:hover:not(:disabled) .icon,
+.button.secondary:active:not(:disabled) .icon,
+.button.quiet:active:not(:disabled) .icon,
+.button.secondary[aria-expanded="true"] .icon,
+.button.quiet[aria-expanded="true"] .icon {
+  color: var(--text-primary);
+}
+.button:disabled .icon {
+  color: var(--text-disabled);
 }
 .button.icon-only {
   width: var(--size-control-m);
@@ -213,7 +266,7 @@ textarea.text-field {
   resize: vertical;
   font-family: var(--type-abstract-family);
 }
-.text-field:focus {
+:root[data-input="keyboard"] .text-field:focus {
   outline: var(--border-width-focus) solid var(--focus-ring);
   outline-offset: var(--size-focus-offset);
 }
@@ -233,6 +286,7 @@ textarea.text-field {
   font-weight: var(--type-button-weight);
 }
 .form-required {
+  margin-left: var(--space-2);
   color: var(--text-tertiary);
   font-weight: var(--type-caption-weight);
   font-size: var(--type-caption-size);
@@ -251,12 +305,38 @@ textarea.text-field {
 .form-note.caution {
   color: var(--caution-text);
 }
+.dialog-lead {
+  margin-bottom: var(--space-4);
+  color: var(--text-secondary);
+}
 .form-note.ok {
   color: var(--success);
 }
+.form-note.ok .ok-words {
+  color: var(--text-secondary);
+}
+/* SecretField (D178): the eye inside the field, at its end. */
 .secret {
+  position: relative;
   display: flex;
-  gap: var(--space-2);
+}
+.secret .text-field {
+  padding-right: calc(var(--size-control-s) + var(--space-2));
+}
+.secret-eye {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+}
+.secret-eye:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.97);
+}
+/* WebView2 draws its own reveal and clear buttons in fields; the app has its own (D178). */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
 }
 .switch {
   display: inline-flex;
@@ -295,8 +375,9 @@ textarea.text-field {
   transform: translateX(var(--space-3));
 }
 
-/* ---- The shell (S1, C7, D121, D145, D162) ------------------------------------------------- */
+/* ---- The shell (S1, C7, D121, D145, D162, D178) ------------------------------------------- */
 .shell {
+  position: relative;
   display: grid;
   grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
   height: 100%;
@@ -304,13 +385,20 @@ textarea.text-field {
 .shell.folded {
   grid-template-columns: var(--size-sidebar-collapsed) minmax(0, 1fr);
 }
+/* The page keeps its column while the sidebar folds over it (D178: it used to jump into the
+   sidebar's column for the length of the fold). */
+.shell > .canvas {
+  grid-column: 2;
+  grid-row: 1;
+}
 .sidebar {
   position: relative;
   z-index: var(--z-chrome);
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
   width: var(--size-sidebar);
-  padding: var(--space-2);
+  padding: var(--space-5) var(--space-3);
   background: var(--surface-sidebar);
   border-right: var(--border-width-hairline) solid var(--border-subtle);
   overflow: hidden;
@@ -324,23 +412,33 @@ textarea.text-field {
   position: absolute;
   inset-block: 0;
   left: 0;
+  grid-row: 1;
+}
+/* The rail: icons in the middle of its 56, once the fold has ended (D178). */
+.sidebar.rail {
+  align-items: center;
+  padding-inline: 0;
 }
 .sidebar-top {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  height: var(--size-control-l);
+  height: var(--size-control-m);
   padding-left: var(--space-2);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-4);
+  white-space: nowrap;
 }
-.sidebar.folded .sidebar-top {
+.sidebar.rail .sidebar-top {
   padding-left: 0;
 }
+/* The Design System's wordmark: Source Serif 4, 18/24 600 (Export 3.3 adds its type style). */
 .wordmark {
-  font-family: var(--type-panel-title-family);
-  font-size: var(--type-panel-title-size);
-  line-height: var(--type-panel-title-line-height);
-  font-weight: var(--type-panel-title-weight);
+  font-family: var(--type-wordmark-family, var(--font-serif));
+  font-size: var(--type-wordmark-size, var(--type-panel-title-size));
+  line-height: var(--type-wordmark-line-height, var(--type-panel-title-line-height));
+  font-weight: var(--type-wordmark-weight, var(--type-panel-title-weight));
+  color: var(--text-primary);
 }
 .sidebar-rows {
   display: flex;
@@ -350,18 +448,28 @@ textarea.text-field {
   padding: 0;
   list-style: none;
 }
+.sidebar.rail .sidebar-rows {
+  align-items: center;
+}
 .sidebar-row {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
   height: var(--size-control-m);
   padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-m);
   background: none;
+  color: var(--text-primary);
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+}
+.sidebar.rail .sidebar-row {
+  justify-content: center;
+  width: var(--size-control-m);
+  padding: 0;
 }
 .sidebar-row:hover {
   background: var(--surface-hover);
@@ -376,22 +484,41 @@ textarea.text-field {
 .sidebar-row[aria-current="page"] .count {
   color: var(--text-secondary);
 }
+.sidebar-row .count {
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  font-weight: var(--type-metadata-weight);
+}
 .sidebar-label {
   flex: 1;
+  overflow: hidden;
 }
 .sidebar-icon {
   position: relative;
   display: inline-flex;
+  color: var(--text-secondary);
 }
+.sidebar-row[aria-current="page"] .sidebar-icon {
+  color: var(--text-primary);
+}
+/* The Inbox's count on the rail: at the icon's top right, on a patch of the sidebar's colour,
+   11/14 600 (the rail-count style comes with Export 3.3; the badge style until then). */
 .rail-count {
   position: absolute;
-  top: calc(var(--space-2) * -1);
-  left: var(--space-3);
-  font-family: var(--type-badge-family);
-  font-weight: var(--type-badge-weight);
-  font-size: var(--type-caption-size);
-  line-height: 1;
+  top: calc(var(--space-1) * -1);
+  left: calc(var(--size-icon-m) - var(--space-1));
+  padding: 0 calc(var(--space-1) / 2);
+  border-radius: var(--radius-s);
+  background: var(--surface-sidebar);
+  font-family: var(--type-rail-count-family, var(--type-badge-family));
+  font-weight: var(--type-rail-count-weight, var(--type-badge-weight));
+  font-size: var(--type-rail-count-size, var(--type-badge-size));
+  line-height: var(--type-rail-count-line-height, var(--type-badge-line-height));
   color: var(--text-secondary);
+}
+.sidebar-row[aria-current="page"] .rail-count {
+  background: var(--selection);
 }
 .sidebar-foot {
   margin-top: auto;
@@ -399,14 +526,25 @@ textarea.text-field {
   flex-direction: column;
   gap: var(--space-2);
 }
+.sidebar.rail .sidebar-foot {
+  align-items: center;
+}
 .sidebar-vault {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-2);
+  height: var(--size-control-m);
   padding-left: var(--space-2);
   color: var(--text-secondary);
+  white-space: nowrap;
 }
-.sidebar.folded .sidebar-vault {
+.vault-name {
+  flex: 1;
+}
+.sidebar.rail .sidebar-vault {
+  flex-direction: column;
+  gap: var(--space-1);
+  height: auto;
   padding-left: 0;
 }
 .offline-card {
@@ -435,18 +573,19 @@ textarea.text-field {
 .home {
   display: flex;
   justify-content: center;
-  align-items: flex-start;
+  align-items: center;
   height: 100%;
   padding: var(--space-16);
   background-color: var(--map-ground);
   background-image: radial-gradient(var(--map-grid) var(--border-width-focus), transparent 0);
   background-size: var(--space-6) var(--space-6);
 }
+/* Centred in the canvas and lifted a little, as on S1 (D145, D178). */
 .home-column {
   position: relative;
   width: 100%;
   max-width: var(--size-home-box);
-  margin-top: var(--space-16);
+  margin-bottom: calc(var(--space-16) * 3);
 }
 .greeting {
   margin-bottom: var(--space-6);
@@ -454,10 +593,15 @@ textarea.text-field {
   font-size: var(--type-greeting-size);
   line-height: var(--type-greeting-line-height);
   font-weight: var(--type-greeting-weight);
+  text-align: center;
 }
 .stats-line {
-  margin-top: var(--space-3);
-  color: var(--text-secondary);
+  margin-top: var(--space-4);
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+  text-align: center;
 }
 
 /* ---- The search box (C2) ------------------------------------------------------------------ */
@@ -475,15 +619,34 @@ textarea.text-field {
   background: var(--surface-raised);
   color: var(--text-secondary);
 }
-.search-box:focus-within {
+/* The box wears its field's ring; + and Send inside it have their own. */
+:root[data-input="keyboard"] .search-box:has(.search-input:focus) {
   outline: var(--border-width-focus) solid var(--focus-ring);
   outline-offset: var(--size-focus-offset);
 }
+/* Home's box (SearchField): the input on top, then + and Send (the scope switch comes at 1.6). */
 .home-box {
+  flex-wrap: wrap;
+  row-gap: 0;
   height: auto;
-  min-height: calc(var(--size-control-l) + var(--space-4));
+  padding: var(--space-4);
+  border-color: var(--border-subtle);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-float);
+}
+.home-box .search-input {
+  flex: 1 0 100%;
+  height: auto;
+  padding: var(--space-1) var(--space-1) var(--space-6);
+  font-family: var(--type-input-family);
+  font-size: var(--type-input-size);
+  line-height: var(--type-input-line-height);
+}
+.home-box .send {
+  margin-left: auto;
+}
+.home-box .send .icon {
+  color: var(--text-inverse);
 }
 .search-input {
   flex: 1;
@@ -534,7 +697,6 @@ textarea.text-field {
   padding-bottom: var(--space-3);
 }
 .page-split {
-  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -543,12 +705,35 @@ textarea.text-field {
   flex: 1;
   min-width: var(--size-list-pane-min);
   overflow-y: auto;
+  /* The scroll bar keeps its place, so nothing re-wraps when it comes and goes (D178). */
+  scrollbar-gutter: stable;
   padding-bottom: var(--space-12);
+}
+/* A page's list is a raised card (S2, S4, D178); empty states and recent searches sit on the page. */
+.page-list:has(> [role="grid"]) {
+  margin-bottom: var(--space-6);
+  padding-bottom: 0;
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+}
+.page-list:has(> [role="grid"]) .paper-row:last-child {
+  border-bottom: 0;
 }
 .page-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+.page-header .count {
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+}
+/* A Select's look for a menu that picks a value (Sort: Newest first). */
+.button.select {
+  font-weight: var(--type-body-weight);
 }
 .page-title {
   font-family: var(--type-panel-title-family);
@@ -560,11 +745,6 @@ textarea.text-field {
   margin-left: auto;
   display: flex;
   gap: var(--space-2);
-}
-.tip.centred {
-  margin-top: var(--space-16);
-  text-align: center;
-  color: var(--text-secondary);
 }
 .tip {
   margin-top: var(--space-3);
@@ -579,7 +759,11 @@ textarea.text-field {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: var(--space-3) 0 var(--space-1);
+  height: var(--size-control-m);
+  margin-top: var(--space-3);
+}
+.recent-header .section-label {
+  color: var(--text-tertiary);
 }
 .section-label,
 .section-toggle {
@@ -591,36 +775,68 @@ textarea.text-field {
   text-transform: uppercase;
   color: var(--text-secondary);
 }
+/* RecentSearches (D178): rows 40 high with radius-m, no lines between them; under the pointer
+   the row tints, the end text steps up and its × shows, which keeps its place while hidden. */
 .recent-row {
   display: flex;
   align-items: center;
-  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+  height: var(--size-control-l);
+  padding-right: var(--space-2);
+  border-radius: var(--radius-m);
+}
+.recent-row:hover {
+  background: var(--surface-hover);
 }
 .recent-query {
   display: flex;
   flex: 1;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--size-control-l);
-  padding: 0 var(--space-2);
+  height: 100%;
+  min-width: 0;
+  padding: 0 var(--space-2) 0 var(--space-3);
   border: 0;
   background: none;
   text-align: left;
   cursor: pointer;
 }
-.recent-query:hover,
-.recent-row:hover {
-  background: var(--surface-hover);
+.recent-query .icon {
+  color: var(--text-secondary);
 }
-.recent-query .caption {
+.recent-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-meta {
   margin-left: auto;
+  padding-left: var(--space-3);
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.recent-row:hover .recent-meta {
+  color: var(--text-secondary);
 }
 .recent-row .remove {
-  opacity: 0;
+  visibility: hidden;
 }
 .recent-row:hover .remove,
 .recent-row:focus-within .remove {
-  opacity: 1;
+  visibility: visible;
+}
+.recent .tip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+}
+.recent .tip .icon {
+  color: var(--text-tertiary);
 }
 .partial-line,
 .list-end {
@@ -638,7 +854,7 @@ textarea.text-field {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3) var(--space-4);
 }
 .segmented {
   display: inline-flex;
@@ -647,19 +863,30 @@ textarea.text-field {
   border-radius: var(--radius-m);
   background: var(--surface-raised);
 }
+/* SegmentedControl: 32 high with 2 inside, words in the button style, text-secondary until
+   chosen (D178: the build had 28 and body words). */
 .segment {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  height: calc(var(--size-control-s) - var(--space-1));
-  padding: 0 var(--space-2);
+  height: calc(var(--size-control-m) - var(--space-1) - 2 * var(--border-width-hairline));
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-s);
   background: none;
+  color: var(--text-secondary);
+  font-family: var(--type-button-family);
+  font-size: var(--type-button-size);
+  line-height: var(--type-button-line-height);
+  font-weight: var(--type-button-weight);
   cursor: pointer;
+}
+.segment .count {
+  font-weight: var(--type-body-weight);
 }
 .segment:hover {
   background: var(--surface-hover);
+  color: var(--text-primary);
 }
 .segment:hover .count,
 .segment[aria-checked="true"] .count {
@@ -667,7 +894,35 @@ textarea.text-field {
 }
 .segment[aria-checked="true"] {
   background: var(--selection);
-  font-weight: var(--type-button-weight);
+  color: var(--text-primary);
+}
+/* A Select, closed (Select): a TextField's look with chevron-down at the end; the filter's name
+   in text-tertiary until something is chosen. */
+.button.field-select {
+  justify-content: space-between;
+  min-width: calc(var(--space-16) * 2);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-color: var(--border-control);
+  background: var(--surface-raised);
+  color: var(--text-tertiary);
+  font-family: var(--type-input-family);
+  font-size: var(--type-input-size);
+  line-height: var(--type-input-line-height);
+  font-weight: var(--type-input-weight);
+}
+.button.field-select.wide {
+  min-width: calc(var(--space-12) * 3);
+}
+.button.field-select.chosen {
+  color: var(--text-primary);
+}
+.button.field-select:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.button.field-select > .icon.icon-s {
+  width: var(--size-icon-s);
+  height: var(--size-icon-s);
+  color: var(--text-secondary);
 }
 .segment .icon {
   color: var(--caution-text);
@@ -687,14 +942,19 @@ textarea.text-field {
   display: inline-flex;
   gap: var(--space-2);
 }
-.year-range label {
-  display: inline-flex;
+.year-range {
   align-items: center;
-  gap: var(--space-1);
-  color: var(--text-secondary);
+}
+.year-label {
+  margin-right: var(--space-1);
+  font-weight: var(--type-button-weight);
+}
+.year-dash {
+  color: var(--text-tertiary);
 }
 .text-field.year {
   width: calc(var(--space-16) + var(--space-2));
+  min-height: var(--size-control-m);
 }
 .year-message {
   flex-basis: 100%;
@@ -746,7 +1006,7 @@ textarea.text-field {
 }
 .badge.tier-notice {
   border-color: var(--notice);
-  color: var(--text-primary);
+  color: var(--notice);
 }
 .badge.editable {
   cursor: pointer;
@@ -821,7 +1081,7 @@ textarea.text-field {
   grid-template-columns: var(--size-icon-s) minmax(0, 1fr) auto;
   column-gap: var(--space-3);
   row-gap: var(--space-1);
-  padding: var(--space-3) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-bottom: var(--border-width-hairline) solid var(--border-subtle);
   cursor: pointer;
   /* A long Inbox draws only what's on screen (D148). */
@@ -846,7 +1106,7 @@ textarea.text-field {
   color: var(--text-primary);
   text-decoration: underline;
 }
-.paper-row.selected .row-actions :focus-visible {
+:root[data-input="keyboard"] .paper-row.selected .row-actions :focus-visible {
   outline-offset: 0;
   box-shadow: 0 0 0 var(--border-width-focus) var(--surface-raised);
 }
@@ -1001,6 +1261,8 @@ textarea.text-field {
 .paper-body {
   flex: 1;
   overflow-y: auto;
+  /* The scroll bar keeps its place, so nothing re-wraps when it comes and goes (D178). */
+  scrollbar-gutter: stable;
   overflow-anchor: auto;
 }
 .paper-content {
@@ -1052,10 +1314,7 @@ textarea.text-field {
   line-height: var(--type-paper-title-panel-line-height);
   font-weight: var(--type-paper-title-panel-weight);
 }
-.paper-title:focus {
-  outline: none;
-}
-.paper-title:focus-visible {
+:root[data-input="keyboard"] .paper-title:focus-visible {
   outline: var(--border-width-focus) solid var(--focus-ring);
 }
 .paper-authors,
@@ -1074,6 +1333,14 @@ textarea.text-field {
   font-size: var(--type-identifier-size);
   line-height: var(--size-hit-min);
   color: var(--text-secondary);
+}
+/* An identifier and the dot after it wrap as one, so no line starts with a dot (S5, D178). */
+.identifier-item {
+  display: inline-block;
+  max-width: 100%;
+}
+.identifier-sep {
+  margin-right: var(--space-2);
 }
 .identifier:not(.doi) {
   white-space: nowrap;
@@ -1173,7 +1440,22 @@ textarea.text-field {
   background: var(--text-secondary);
 }
 .manual-form .form-row {
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.form-title {
+  margin-bottom: var(--space-3);
+  font-family: var(--type-panel-title-family);
+  font-size: var(--type-panel-title-size);
+  line-height: var(--type-panel-title-line-height);
+  font-weight: var(--type-panel-title-weight);
+}
+.form-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--space-10) * 3);
+  gap: var(--space-3);
+}
+.form-pair .text-field.year {
+  width: 100%;
 }
 
 /* ---- Feedback (C15, D141) ----------------------------------------------------------------- */
@@ -1204,6 +1486,21 @@ textarea.text-field {
 .notice.success .notice-icon {
   color: var(--success);
 }
+.notice.correction {
+  border-color: var(--notice);
+  color: var(--notice);
+}
+.notice.correction .notice-icon {
+  color: var(--notice);
+}
+.notice.warning .notice-text {
+  color: var(--caution-text);
+}
+/* A link inside a notice's words: underlined, 600, in the notice's own colour (InlineNotice). */
+.notice .inline-link {
+  color: inherit;
+  text-decoration: underline;
+}
 .notice-icon {
   display: inline-flex;
   padding-top: calc((var(--type-body-line-height) - var(--size-icon-s)) / 2);
@@ -1228,7 +1525,8 @@ textarea.text-field {
   z-index: var(--z-toast);
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  min-height: calc(var(--size-control-l) + var(--space-1));
   max-width: var(--size-toast);
   padding: var(--space-2) var(--space-4);
   border: var(--border-width-hairline) solid var(--border-subtle);
@@ -1246,6 +1544,20 @@ textarea.text-field {
 }
 .canvas {
   position: relative;
+}
+/* Toast (D178): the icon and the words centred on one line; the action an S text button at the
+   end, with space-2 after it instead of space-4. */
+.toast-icon {
+  display: inline-flex;
+  flex: none;
+}
+.toast:has(.toast-action) {
+  padding-right: var(--space-2);
+}
+.toast-action {
+  flex: none;
+  margin-left: var(--space-1);
+  color: var(--accent-text);
 }
 .toast-icon.check {
   color: var(--success);
@@ -1296,10 +1608,11 @@ textarea.text-field {
   position: relative;
   display: inline-flex;
 }
+/* Tooltips, menus and popovers sit in the top layer, placed by overlays.tsx (D178). */
 .tooltip {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  left: 50%;
+  position: fixed;
+  top: 0;
+  left: 0;
   z-index: var(--z-popover);
   display: flex;
   align-items: center;
@@ -1318,7 +1631,6 @@ textarea.text-field {
   font-weight: var(--type-caption-weight);
   text-transform: none;
   letter-spacing: normal;
-  transform: translateX(-50%);
 }
 .keycap {
   padding: 0 var(--space-1);
@@ -1331,8 +1643,9 @@ textarea.text-field {
   font-weight: var(--type-keycap-weight);
 }
 .menu {
-  position: absolute;
-  top: calc(100% + var(--space-1));
+  position: fixed;
+  top: 0;
+  left: 0;
   z-index: var(--z-popover);
   min-width: var(--size-menu-min);
   padding: var(--space-1);
@@ -1343,16 +1656,10 @@ textarea.text-field {
   animation: open-from-trigger var(--duration-fast) var(--easing-enter);
 }
 .menu-end {
-  right: 0;
   transform-origin: top right;
 }
 .menu-start {
-  left: 0;
   transform-origin: top left;
-}
-.submenu {
-  top: calc(var(--space-1) * -1);
-  left: 100%;
 }
 .menu-entry {
   position: relative;
@@ -1380,8 +1687,7 @@ textarea.text-field {
 .menu-item:hover {
   background: var(--surface-hover);
 }
-.menu-item:focus-visible,
-.menu-item:focus {
+:root[data-input="keyboard"] .menu-item:focus {
   outline: var(--border-width-focus) solid var(--focus-ring);
   outline-offset: calc(var(--border-width-focus) * -1);
 }
@@ -1391,18 +1697,56 @@ textarea.text-field {
 .menu-icon {
   display: inline-flex;
   width: var(--size-icon-s);
+  color: var(--text-secondary);
+}
+.menu-item.danger .menu-icon {
+  color: var(--danger);
 }
 .menu-label {
   flex: 1;
+}
+.menu-note {
+  max-width: var(--size-popover);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  margin-bottom: var(--space-1);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-secondary);
 }
 .menu-separator {
   height: var(--border-width-hairline);
   margin: var(--space-1) 0;
   background: var(--border-subtle);
 }
-.popover {
+/* A field with its icon inside, at the start (IdentifierField: paste-doi), and a spinner at the
+   end while it looks the identifier up. */
+.field-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.field-with-icon > .icon {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  left: var(--space-2);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.field-with-icon > .text-field {
+  padding-left: calc(var(--space-2) + var(--size-icon-s) + var(--space-2));
+}
+.field-with-icon > .spinner {
+  position: absolute;
+  right: var(--space-2);
+}
+.form-row.tight {
+  margin-bottom: 0;
+}
+.popover {
+  position: fixed;
+  top: 0;
+  left: 0;
   z-index: var(--z-popover);
   width: var(--size-popover);
   padding: var(--space-4);
@@ -1413,22 +1757,22 @@ textarea.text-field {
   transform-origin: top left;
   animation: open-from-trigger var(--duration-fast) var(--easing-enter);
 }
-/* 360, so a DOI fits (D147). shortcut: no size token of its own yet; size-toast is also 360 —
-   add one to the Design System when the popover is next exported. */
+/* 360, so a DOI fits (D147): size-popover-l (D168) from Export 3.3; size-toast (also 360) until
+   then. */
 .popover.wide {
-  width: var(--size-toast);
-}
-.page-split > .popover {
-  top: var(--space-12);
-  right: var(--space-6);
+  width: var(--size-popover-l, var(--size-toast));
 }
 .popover-title {
   margin-bottom: var(--space-3);
+  font-family: var(--type-body-family);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
   font-weight: var(--type-button-weight);
 }
 .popover-footer {
   display: flex;
   justify-content: flex-end;
+  gap: var(--space-2);
   margin-top: var(--space-3);
 }
 .scrim {
@@ -1452,6 +1796,26 @@ textarea.text-field {
 .dialog.wide {
   width: var(--size-dialog-l);
 }
+/* The keyboard shortcuts (D178): the keys on the left in keycaps, what they do on the right. */
+.shortcuts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+}
+.shortcut {
+  display: contents;
+}
+.shortcut dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+}
+.shortcut dd {
+  margin: 0;
+}
 .dialog-title {
   padding: var(--space-6) var(--space-6) var(--space-3);
   font-family: var(--type-panel-title-family);
@@ -1461,6 +1825,8 @@ textarea.text-field {
 }
 .dialog-body {
   overflow-y: auto;
+  /* The scroll bar keeps its place, so nothing re-wraps when it comes and goes (D178). */
+  scrollbar-gutter: stable;
   padding: var(--space-1) var(--space-6) var(--space-3);
   border-block: var(--border-width-hairline) solid transparent;
 }

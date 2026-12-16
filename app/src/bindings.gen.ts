@@ -50,6 +50,12 @@ export const commands = {
 	 */
 	addByIdentifier: (identifier: Identifier, lookup: number, options?: InvokeOptions) => __TAURI_INVOKE<Added_Serialize>("add_by_identifier", { identifier, lookup }, options),
 	/**
+	 * Whether the internet is there now (D178). The shell asks at launch, when the window comes back
+	 * to the front and every minute, because Windows' own signal stays "online" when the network is
+	 * up but the internet isn't.
+	 */
+	online: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("online", undefined, options),
+	/**
 	 * Refresh details (D150): asks the sources again, skipping the cache; `only` asks just those
 	 * (Retry after some failed). Your corrected labels stay (D144).
 	 */
@@ -168,7 +174,10 @@ export type AppState_Deserialize = {
 	vault_error?: string | null,
 	schema_version: number,
 	counts?: Counts_Deserialize | null,
-	/**  The contact email or the OpenAlex key is missing: step 1.3's form opens (D151). */
+	/**
+	 *  The contact email is missing: step 1.3's form opens (D151; the OpenAlex key is optional
+	 *  since D178).
+	 */
 	settings_needed: boolean,
 };
 
@@ -178,7 +187,10 @@ export type AppState_Serialize = {
 	vault_error: string | null,
 	schema_version: number,
 	counts: Counts_Serialize | null,
-	/**  The contact email or the OpenAlex key is missing: step 1.3's form opens (D151). */
+	/**
+	 *  The contact email is missing: step 1.3's form opens (D151; the OpenAlex key is optional
+	 *  since D178).
+	 */
 	settings_needed: boolean,
 };
 

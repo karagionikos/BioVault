@@ -22,3 +22,36 @@ export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 }
+
+/**
+ * Keyboard or pointer, for the focus ring (usability, D178): the ring shows only once the
+ * keyboard is moving focus. A key pressed outside a text field (Tab, the arrows, Enter on a
+ * button, a shortcut) sets "keyboard"; in a text field only Tab and F6 do, so typing never
+ * brings the ring back. A pointer press sets "pointer". Read by app.css as
+ * `:root[data-input="keyboard"]`.
+ */
+export function watchInput(root: HTMLElement = document.documentElement) {
+  const set = (input: "keyboard" | "pointer") => {
+    if (root.dataset.input !== input) root.dataset.input = input;
+  };
+  const key = (e: KeyboardEvent) => {
+    if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
+    if (!isTyping(e.target) || e.key === "Tab" || e.key === "F6") set("keyboard");
+  };
+  const pointer = () => set("pointer");
+  window.addEventListener("keydown", key, true);
+  window.addEventListener("pointerdown", pointer, true);
+  return () => {
+    window.removeEventListener("keydown", key, true);
+    window.removeEventListener("pointerdown", pointer, true);
+  };
+}
+
+/** Whether the keyboard is moving focus now (see `watchInput`). */
+export const byKeyboard = () => document.documentElement.dataset.input === "keyboard";
+
+/** A spacing token in px (`space-2` → 8), for placing overlays (D178). */
+export function gap(name: string): number {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`);
+  return parseFloat(value) || 0;
+}

@@ -4,7 +4,7 @@
 // pointer leaves it. A result opens in the paper view beside the list.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { manualFrom } from "../adder";
+import { manualFrom, savedToast } from "../adder";
 import { SearchBox } from "../adding";
 import {
   commands,
@@ -30,12 +30,12 @@ import {
   allOffline,
   count,
   couldntReach,
-  day,
   firstAuthorYear,
   list,
   needsYou,
   scholarLink,
   searchedSources,
+  shortDay,
   sourceNames,
   speciesWords,
   studyTypeWords,
@@ -53,6 +53,8 @@ import { useShell } from "../state";
 // Each search's number, chosen here before the core is asked, so its updates are known however
 // fast they come: a search answered from the cache can report before the command returns.
 let searchNumbers = 0;
+/** The most results a search shows (D178). */
+const LIMIT = 200;
 
 type Current = {
   number: number;
@@ -127,12 +129,27 @@ export function FindPapers({
     return () => void off.then((unlisten) => unlisten());
   }, [shell, loadRecent]);
 
+  // Clearing the box (its × or Esc) ends the search and brings back recent searches (D178).
+  const clear = () => {
+    setQuery("");
+    setCurrent(null);
+    setShown([]);
+    setFilters(noFilters);
+    setSelected(null);
+    setView(null);
+    setSaving({});
+    setOwnMarks({});
+    setWaiting(false);
+    loadRecent();
+  };
+
   // A new search: the page starts over at once, and the effect below asks the core.
   const [ask, setAsk] = useState<{ query: string; number: number } | null>(null);
-  const run = (q: string) => {
+  /** The filters apply to the next search (S2); a recent search runs with them cleared. */
+  const run = (q: string, clearFilters = false) => {
     const n = ++searchNumbers;
     setQuery(q);
-    setFilters(noFilters);
+    if (clearFilters) setFilters(noFilters);
     setSelected(null);
     setView(null);
     setSaving({});
@@ -171,7 +188,9 @@ export function FindPapers({
   });
 
   const update = current?.update ?? null;
-  const results = shown;
+  // Load more stops at the 200 best matches (D178): the sources rank their best first.
+  const results = shown.length > LIMIT ? shown.slice(0, LIMIT) : shown;
+  const capped = shown.length >= LIMIT;
   const marks = (i: number) => ownMarks[i] ?? current?.marks[i] ?? null;
   const visible = useMemo(() => applyFilters(results, filters), [results, filters]);
   const { bySource, overlap } = sourceCounts(results);
@@ -195,6 +214,15 @@ export function FindPapers({
   const finishSave = (index: number, saved: Promise<string>) =>
     saved.then(
       (id) => {
+        // The same toast as adding by identifier, so every save can be undone (D178).
+        savedToast(shell, id, "Saved to the Inbox", () => {
+          setSaving((s) => ({ ...s, [index]: undefined as unknown as Saving }));
+          setOwnMarks((m) => ({
+            ...m,
+            [index]: { id, same: "Yes", status: "Inbox", deleted: true },
+          }));
+          if (selected === index) setView({ kind: "preview", record: results[index], match: null });
+        });
         setSaving((s) => ({ ...s, [index]: "saved" }));
         setOwnMarks((m) => ({
           ...m,
@@ -222,7 +250,8 @@ export function FindPapers({
     void finishSave(index, commands.saveResult(record, false));
   };
 
-  const saveButton = (index: number) => {
+  /** A row's Save (S, secondary), or the paper view's (M, primary: the view's first verb). */
+  const saveButton = (index: number, inPanel = false) => {
     const state = saving[index];
     if (state === "saved")
       return (
@@ -243,7 +272,7 @@ export function FindPapers({
     return (
       <button
         type="button"
-        className="button secondary small"
+        className={inPanel ? "button primary" : "button secondary small"}
         disabled={state === "saving"}
         onClick={() => void save(index)}
       >
@@ -359,16 +388,17 @@ export function FindPapers({
           value={query}
           onChange={setQuery}
           onSearch={run}
+          onClear={clear}
           placeholder="Search PubMed, Europe PMC and OpenAlex"
           onByHand={(id) => shell.go("inbox", { manual: manualFrom(id) })}
         />
-        {current && !waiting && (
+        {!waiting && (
           <FilterBar
+            idle={!current}
             filters={filters}
             setFilters={setFilters}
             bySource={bySource}
             total={results.length}
-            overlap={overlap}
             pending={pending}
             failed={failed.map((f) => f.source)}
             yearProblem={yearProblem}
@@ -384,7 +414,7 @@ export function FindPapers({
       </div>
       <div className="page-split">
         <div className="page-list">
-          {!current && <Before recent={recent} onRun={run} onChange={loadRecent} />}
+          {!current && <Before recent={recent} onRun={(q) => run(q, true)} onChange={loadRecent} />}
           {waiting && (
             <Empty
               icon="offline"
@@ -408,6 +438,12 @@ export function FindPapers({
                 <p className="partial-line">
                   {count(results.length)} so far · still searching{" "}
                   {list(pending.map((s) => sourceNames[s]))}
+                </p>
+              )}
+              {done && overlap > 0 && (
+                // Was the All chip's tooltip (D178).
+                <p className="partial-line">
+                  {count(results.length)} papers · {count(overlap)} found by more than one source
                 </p>
               )}
               {needs.map(({ f, fix }) => (
@@ -474,20 +510,20 @@ export function FindPapers({
                       </>
                     }
                   >
-                    PubMed, Europe PMC and OpenAlex didn't answer.
+                    Couldn't reach PubMed, Europe PMC or OpenAlex. Your vault still works.
                   </Empty>
                 ))}
               {done && !results.length && !failed.length && (
                 <Empty
                   icon="no-results"
-                  title="No results"
+                  title={`No papers found for “${current?.query ?? ""}”`}
                   actions={
                     <button type="button" className="button secondary" onClick={scholar}>
                       Open in Google Scholar
                     </button>
                   }
                 >
-                  None of the sources found papers for this search.
+                  Try fewer words, or look in Google Scholar.
                 </Empty>
               )}
               {results.length > 0 && !visible.length && (
@@ -503,7 +539,9 @@ export function FindPapers({
                       Clear filters
                     </button>
                   }
-                />
+                >
+                  All {count(results.length)} results are hidden by {chosenFilters(filters)}.
+                </Empty>
               )}
               {visible.length > 0 && (
                 <PaperGrid
@@ -521,9 +559,13 @@ export function FindPapers({
                   }}
                 />
               )}
-              {done && results.length > 0 && (
+              {done && visible.length > 0 && (
                 <div className="list-end">
-                  {moreToLoad ? (
+                  {capped ? (
+                    <p className="caption-line">
+                      That's the {count(LIMIT)} best matches. Narrow your search to see others.
+                    </p>
+                  ) : moreToLoad ? (
                     <button
                       type="button"
                       className="button secondary"
@@ -561,7 +603,9 @@ export function FindPapers({
               );
               row?.focus();
             }}
-            save={view.kind === "preview" && selected !== null ? saveButton(selected) : undefined}
+            save={
+              view.kind === "preview" && selected !== null ? saveButton(selected, true) : undefined
+            }
             onDeleted={() => setView(null)}
           />
         )}
@@ -609,14 +653,19 @@ function Before({
 }) {
   const tip =
     "Type a topic or a question. To add a paper you already know, paste its DOI, PMID or PMCID.";
-  if (!recent.length) return <p className="tip centred">{tip}</p>;
+  if (!recent.length)
+    return (
+      <Empty icon="find-papers" title="Search PubMed, Europe PMC and OpenAlex at once">
+        {tip}
+      </Empty>
+    );
   return (
     <section className="recent" aria-label="Recent searches">
       <div className="recent-header">
         <h2 className="section-label">Recent searches</h2>
         <button
           type="button"
-          className="text-button"
+          className="button quiet small"
           onClick={() => void commands.clearSearches().then(onChange)}
         >
           Clear
@@ -625,18 +674,23 @@ function Before({
       <ul>
         {recent.map((r) => (
           <li key={r.query} className="recent-row">
-            <button type="button" className="recent-query" onClick={() => onRun(r.query)}>
+            <button
+              type="button"
+              className="recent-query"
+              aria-label={`Search again: ${r.query}`}
+              onClick={() => onRun(r.query)}
+            >
               <Icon name="search" />
-              <span>{r.query}</span>
-              <span className="caption">
-                {count(r.count)} results · {day(r.at)}
+              <span className="recent-words">{r.query}</span>
+              <span className="recent-meta">
+                {count(r.count)} {r.count === 1 ? "result" : "results"} · {shortDay(r.at)}
               </span>
             </button>
-            <Tip text={`Remove "${r.query}"`}>
+            <Tip text="Remove this search">
               <button
                 type="button"
                 className="button quiet icon-only small remove"
-                aria-label={`Remove "${r.query}"`}
+                aria-label={`Remove this search: ${r.query}`}
                 onClick={() => void commands.forgetSearch(r.query).then(onChange)}
               >
                 <Icon name="close" />
@@ -645,7 +699,10 @@ function Before({
           </li>
         ))}
       </ul>
-      <p className="tip">{tip}</p>
+      <p className="tip">
+        <Icon name="info" />
+        {tip}
+      </p>
     </section>
   );
 }
@@ -665,25 +722,38 @@ function Skeleton() {
   );
 }
 
+/** "the year, study type and species you chose", or "your filters" with a switch on (EmptyState). */
+function chosenFilters(f: Filters): string {
+  const named = [
+    f.from || f.to ? "year" : null,
+    f.studyTypes.length ? "study type" : null,
+    f.species.length ? "species" : null,
+  ].filter((x): x is string => !!x);
+  return named.length && !f.peerReviewedOnly && !f.hideRetracted
+    ? `the ${list(named)} you chose`
+    : "your filters";
+}
+
 /**
  * The filter bar (C3, D146): the source chips with their counts and states, then year, study type,
  * species, peer-reviewed only and hide retracted. Under 400 wide the chips become a Select.
  */
 function FilterBar({
+  idle,
   filters,
   setFilters,
   bySource,
   total,
-  overlap,
   pending,
   failed,
   yearProblem,
 }: {
+  /** Before a query: no counts on the segments (FindPapersFilterBar). */
+  idle: boolean;
   filters: Filters;
   setFilters: (f: Filters) => void;
   bySource: Record<Source, number>;
   total: number;
-  overlap: number;
   pending: Source[];
   failed: Source[];
   yearProblem: string | null;
@@ -714,63 +784,64 @@ function FilterBar({
               onClick={() => set({ source: c })}
             >
               {chipLabel(c)}
-              {state ?? <span className="count">{count(chipCount(c))}</span>}
+              {state ?? (idle ? null : <span className="count">{count(chipCount(c))}</span>)}
             </button>
           );
-          return c === "All" ? (
-            <Tip
-              key={c}
-              text={`${count(total)} papers · ${count(overlap)} found by more than one source`}
-              describes
-            >
-              {chip}
-            </Tip>
-          ) : (
-            chip
-          );
+          return chip;
         })}
       </div>
       <MenuButton
         label="Sources"
-        text={`${chipLabel(filters.source)} · ${count(chipCount(filters.source))}`}
-        className="button secondary small sources-select"
+        text={
+          idle
+            ? chipLabel(filters.source)
+            : `${chipLabel(filters.source)} · ${count(chipCount(filters.source))}`
+        }
+        className="button select field-select sources-select"
+        trailing="chevron-down"
         align="start"
         items={chips.map((c) => ({
-          label: `${chipLabel(c)} · ${count(chipCount(c))}`,
+          label: idle ? chipLabel(c) : `${chipLabel(c)} · ${count(chipCount(c))}`,
           checked: filters.source === c,
           onSelect: () => set({ source: c }),
         }))}
       />
-      <span className={`year-range${yearProblem ? " invalid" : ""}`}>
-        <label>
-          From
-          <input
-            className="text-field year"
-            inputMode="numeric"
-            maxLength={4}
-            value={filters.from}
-            aria-invalid={!!yearProblem}
-            onChange={(e) => set({ from: e.target.value.trim() })}
-          />
-        </label>
-        <label>
-          To
-          <input
-            className="text-field year"
-            inputMode="numeric"
-            maxLength={4}
-            value={filters.to}
-            aria-invalid={!!yearProblem}
-            onChange={(e) => set({ to: e.target.value.trim() })}
-          />
-        </label>
+      {/* YearRange: "Year", two 72-wide fields, From – To (FindPapersFilterBar, D178). */}
+      <span role="group" aria-label="Year" className={`year-range${yearProblem ? " invalid" : ""}`}>
+        <span className="year-label" aria-hidden="true">
+          Year
+        </span>
+        <input
+          className="text-field year"
+          inputMode="numeric"
+          maxLength={4}
+          placeholder="From"
+          aria-label="From year"
+          value={filters.from}
+          aria-invalid={!!yearProblem}
+          onChange={(e) => set({ from: e.target.value.trim() })}
+        />
+        <span className="year-dash" aria-hidden="true">
+          –
+        </span>
+        <input
+          className="text-field year"
+          inputMode="numeric"
+          maxLength={4}
+          placeholder="To"
+          aria-label="To year"
+          value={filters.to}
+          aria-invalid={!!yearProblem}
+          onChange={(e) => set({ to: e.target.value.trim() })}
+        />
       </span>
       <MenuButton
         label="Study type"
         text={
           filters.studyTypes.length ? `Study type · ${filters.studyTypes.length}` : "Study type"
         }
-        className={`button secondary small${filters.studyTypes.length ? " applied" : ""}`}
+        className={`button select field-select wide${filters.studyTypes.length ? " chosen" : ""}`}
+        trailing="chevron-down"
         align="start"
         items={(Object.keys(studyTypeWords) as StudyType[]).map((t) => ({
           label: studyTypeWords[t],
@@ -782,7 +853,8 @@ function FilterBar({
       <MenuButton
         label="Species"
         text={filters.species.length ? `Species · ${filters.species.length}` : "Species"}
-        className={`button secondary small${filters.species.length ? " applied" : ""}`}
+        className={`button select field-select${filters.species.length ? " chosen" : ""}`}
+        trailing="chevron-down"
         align="start"
         items={(Object.keys(speciesWords) as Species[]).map((t) => ({
           label: speciesWords[t],
@@ -804,10 +876,10 @@ function FilterBar({
       {narrowed(filters) && (
         <button
           type="button"
-          className="text-button"
+          className="button quiet small"
           onClick={() => setFilters({ ...noFilters, source: filters.source })}
         >
-          Clear filters
+          Clear all
         </button>
       )}
       {yearProblem && (

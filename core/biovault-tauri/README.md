@@ -16,6 +16,7 @@ From [04 · Core ↔ interface boundary](../../docs/04-architecture.md#core--int
 
 - **Commands** answer at once. Searching and lookups run on threads of their own and report as events: `SearchEvent` (each source's answer, with the results' "in vault" marks), `DetailsEvent` (the sources being asked about a paper), `LookupEvent` (Add by DOI or PMID's progress), and `VaultChanged`.
 - **One `Sources`** for the whole app, opened again when the settings change.
+- **`online`** says whether the internet is there now; the shell asks at launch, on focus and every minute (D178).
 - **`open_link`** opens http(s) pages in the system browser (tauri-plugin-opener), nothing else.
 - [`build.rs`](build.rs) embeds the Common Controls v6 manifest in this crate's test binary, which Windows otherwise refuses to start.
 

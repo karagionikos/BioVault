@@ -27,6 +27,7 @@ erDiagram
   FINDING ||--o{ ATTACHMENT : has
   LEAD ||--o{ ATTACHMENT : has
   TOPIC_MAPPING }o--|| CATEGORY : "suggests into"
+  PAPER ||--o{ IGNORED_SUGGESTION : "not offered again"
   MAP_POSITION ||--|| NODE_REF : "position of"
   FINGERPRINT ||--|| NODE_REF : "embedding of"
   SUGGESTION_EVENT }o--|| NODE_REF : "source / candidate"
@@ -65,7 +66,7 @@ erDiagram
 | sources | json | Which sources returned it |
 | created_at / updated_at / deleted_at | hlc | |
 
-**Derived status:** `processed` ⇔ ≥1 live finding with a non-empty takeaway block **and** ≥1 live category membership. Recomputed on every relevant change on each device (deterministic → no sync conflict).
+**Derived status:** `processed` ⇔ ≥1 live finding with a non-empty takeaway block **and** ≥1 live category membership (a category in Trash doesn't count, so deleting a paper's only category sends it back to the Inbox, D174). Recomputed on every relevant change on each device (deterministic → no sync conflict).
 
 **Entering the Inbox (D149):** step 1.4 adds `inbox_since` (above), since `created_at` (the save) is the only date and `status` is derived, never written by an op. The reason isn't stored: a returning paper's row says what it lacks now, read from the paper itself ("Back in the Inbox · needs a category"). Until 1.4 nothing can leave the Inbox, so the Inbox sorts by `created_at`, which gives the same order.
 
@@ -117,10 +118,15 @@ Binary content (screenshots, later PDFs) is stored as files named by content has
 
 ### Category & membership
 - **Category:** id, name, parent_id (nullable = root), color (unused: the map has no category colors, D94), order.
+  - **`name`** is 1 to 60 characters, trimmed at both ends, and unique among its parent's live children in any case. The core enforces this from step 1.4, with the cycle check, on the edits made on this device (D174); two devices can still create the same name before they sync ([05](05-sync-spec.md#merge-rules-per-data-type)).
+  - **`order`** is still written, but the interface sorts by name, so an order of your own could come later without a migration (D173).
 - **Membership:** `(paper_id, category_id)` with add/remove operations (observed-remove set semantics, [05](05-sync-spec.md)).
 
 ### Topic mapping (learned suggestions, D31)
 | source (`openalex_topic`, `mesh`), source_key, category_id, times_used |
+
+### Ignored suggestion (D176)
+| paper_id, source (`openalex_topic`, `mesh`), source_key (the OpenAlex topic id or the MeSH heading) | Add and remove operations, an observed-remove set like memberships ([05](05-sync-spec.md#merge-rules-per-data-type)), so every ignore is kept. Adding the suggestion removes it from the set; "Show 1 ignored" only reveals it. Arrives with a migration in step 1.4 |
 
 ### Map position (D73)
 | node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame). `node_kind` ∈ paper, lead: findings, notes and sketches take their place from their parent (D96).

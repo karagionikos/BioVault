@@ -38,8 +38,16 @@ export function manualFrom(id: Identifier | null): Partial<ManualPaper_Deseriali
   return {};
 }
 
-/** "Saved to the Inbox · Undo": Undo moves the paper to Trash, and that toast's Undo restores it (D149). */
-export function savedToast(shell: Shell, id: string, text = "Saved to the Inbox") {
+/**
+ * "Saved to the Inbox · Undo": Undo moves the paper to Trash, and that toast's Undo restores it
+ * (D149). `undone` lets the page that saved it put its row back (Find papers, D178).
+ */
+export function savedToast(
+  shell: Shell,
+  id: string,
+  text = "Saved to the Inbox",
+  undone?: () => void,
+) {
   shell.toast({
     text,
     icon: "check",
@@ -47,7 +55,8 @@ export function savedToast(shell: Shell, id: string, text = "Saved to the Inbox"
       label: "Undo",
       undo: true,
       run: () =>
-        void commands.deletePaper(id).then(() =>
+        void commands.deletePaper(id).then(() => {
+          undone?.();
           shell.toast({
             text: "Moved to Trash",
             action: {
@@ -56,8 +65,8 @@ export function savedToast(shell: Shell, id: string, text = "Saved to the Inbox"
               run: () =>
                 void commands.restorePaper(id).then(() => shell.go("inbox", { paper: id })),
             },
-          }),
-        ),
+          });
+        }),
     },
   });
 }

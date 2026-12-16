@@ -106,6 +106,7 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             save_result,
             join_result,
             add_by_identifier,
+            online,
             refresh_details,
             set_label,
             delete_paper,
@@ -159,7 +160,8 @@ pub struct AppState {
     pub vault_error: Option<String>,
     pub schema_version: u32,
     pub counts: Option<Counts>,
-    /// The contact email or the OpenAlex key is missing: step 1.3's form opens (D151).
+    /// The contact email is missing: step 1.3's form opens (D151; the OpenAlex key is optional
+    /// since D178).
     pub settings_needed: bool,
 }
 
@@ -171,7 +173,7 @@ fn app_state(core: State<'_, Core>) -> AppState {
             vault_error: None,
             schema_version: SCHEMA_VERSION,
             counts: Some(counts),
-            settings_needed: settings.email.is_none() || settings.openalex_api_key.is_none(),
+            settings_needed: settings.email.is_none(),
         },
         Err(error) => AppState {
             vault_error: Some(error),
@@ -404,6 +406,16 @@ async fn add_by_identifier(app: AppHandle, identifier: Identifier, lookup: u32) 
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Whether the internet is there now (D178). The shell asks at launch, when the window comes back
+/// to the front and every minute, because Windows' own signal stays "online" when the network is
+/// up but the internet isn't.
+#[tauri::command]
+async fn online(app: AppHandle) -> Answer<bool> {
+    tauri::async_runtime::spawn_blocking(move || Ok(app.state::<Core>().sources()?.online()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Refresh details (D150): asks the sources again, skipping the cache; `only` asks just those

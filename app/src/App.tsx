@@ -10,6 +10,7 @@ import { Icon } from "./components/Icon";
 import { Tip } from "./components/overlays";
 import { duration, focusables, isTyping } from "./lib/dom";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
+import { ShortcutsDialog } from "./dialogs/ShortcutsDialog";
 import { count } from "./lib/format";
 import { FindPapers } from "./pages/FindPapers";
 import { Home } from "./pages/Home";
@@ -32,8 +33,9 @@ export default function App() {
   const [systemOnline, setSystemOnline] = useState(navigator.onLine);
   const [offlineReported, setOfflineReported] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
+  const [shortcuts, setShortcuts] = useState(false);
 
-  // Step 1.3's form opens at launch while the email or the OpenAlex key is missing (D151).
+  // Step 1.3's form opens at launch while the email is missing (D151, D178).
   const askedAtLaunch = useRef(false);
   const load = useCallback(() => {
     void commands.appState().then((s) => {
@@ -58,6 +60,31 @@ export default function App() {
     return () => {
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
+    };
+  }, []);
+  // Windows says "online" whenever the network is up, internet or not, so the core is asked too:
+  // at launch, when the window comes back to the front, and every minute (D178).
+  useEffect(() => {
+    // A check on a dead connection answers late: it never overrules one asked after it.
+    let asked = 0;
+    let answered = 0;
+    const probe = () => {
+      const n = ++asked;
+      void commands
+        .online()
+        .then((up) => {
+          if (n < answered) return;
+          answered = n;
+          setOfflineReported(!up);
+        })
+        .catch(() => {});
+    };
+    probe();
+    const every = window.setInterval(probe, 60_000);
+    window.addEventListener("focus", probe);
+    return () => {
+      window.clearInterval(every);
+      window.removeEventListener("focus", probe);
     };
   }, []);
   const online = systemOnline && !offlineReported;
@@ -104,6 +131,10 @@ export default function App() {
         e.preventDefault();
         if (page !== "home") void go("find");
         setFocusKey((n) => n + 1);
+      } else if (e.key === "?" && !isTyping(e.target) && !e.ctrlKey && !e.altKey) {
+        // The shortcuts list (D178), until Settings take it over (S11).
+        e.preventDefault();
+        setShortcuts(true);
       }
     };
     window.addEventListener("keydown", keys);
@@ -123,18 +154,22 @@ export default function App() {
     { page: "find", label: "Find papers", icon: "find-papers" },
     { page: "inbox", label: "Inbox", icon: "inbox", count: inbox },
   ];
-  const column = folding ? !folded : folded;
+  // The page keeps the narrow column for the whole fold either way, so the sidebar always slides
+  // over it and nothing shows through beside it: the page reflows once, when a fold starts or an
+  // unfold ends (D162, D178). The rail's centred layout and the labels change only at the end.
+  const rail = folded && !folding;
+  const labels = !rail;
 
   return (
     <ShellContext.Provider value={shell}>
-      <div className={`shell${column ? " folded" : ""}`}>
+      <div className={`shell${folded || folding ? " folded" : ""}`}>
         <nav
-          className={`sidebar${folded ? " folded" : ""}${folding ? " folding" : ""}`}
+          className={`sidebar${folded ? " folded" : ""}${folding ? " folding" : ""}${rail ? " rail" : ""}`}
           aria-label="BioVault"
           data-region="sidebar"
         >
           <div className="sidebar-top">
-            {!folded && <span className="wordmark">BioVault</span>}
+            {labels && <span className="wordmark">BioVault</span>}
             <Tip text={folded ? "Expand the sidebar" : "Collapse the sidebar"}>
               <button
                 type="button"
@@ -143,7 +178,7 @@ export default function App() {
                 aria-expanded={!folded}
                 onClick={fold}
               >
-                <Icon name="sidebar-collapse" />
+                <Icon name="sidebar-collapse" size="m" />
               </button>
             </Tip>
           </div>
@@ -162,25 +197,23 @@ export default function App() {
                   onClick={() => void go(row.page)}
                 >
                   <span className="sidebar-icon">
-                    <Icon name={row.icon} />
-                    {folded && row.count !== undefined && (
+                    <Icon name={row.icon} size="m" />
+                    {rail && row.count !== undefined && (
                       <span className="rail-count">{count(row.count)}</span>
                     )}
                   </span>
-                  {!folded && <span className="sidebar-label">{row.label}</span>}
-                  {!folded && row.count !== undefined && (
+                  {labels && <span className="sidebar-label">{row.label}</span>}
+                  {labels && row.count !== undefined && (
                     <span className="count">{count(row.count)}</span>
                   )}
                 </button>
               );
-              return (
-                <li key={row.page}>{folded ? <Tip text={row.label}>{button}</Tip> : button}</li>
-              );
+              return <li key={row.page}>{rail ? <Tip text={row.label}>{button}</Tip> : button}</li>;
             })}
           </ul>
           <div className="sidebar-foot">
             {!online &&
-              (folded ? (
+              (rail ? (
                 <Tip
                   text="You're offline. Your vault works. Searching waits for the internet."
                   describes
@@ -191,7 +224,7 @@ export default function App() {
                     role="status"
                     aria-label="You're offline"
                   >
-                    <Icon name="offline" />
+                    <Icon name="offline" size="m" />
                   </span>
                 </Tip>
               ) : (
@@ -204,7 +237,17 @@ export default function App() {
                 </div>
               ))}
             <div className="sidebar-vault">
-              {!folded && <span className="vault-name">Your vault</span>}
+              {labels && <span className="vault-name">Your vault</span>}
+              <Tip text="Keyboard shortcuts" keys={["?"]}>
+                <button
+                  type="button"
+                  className="button quiet icon-only"
+                  aria-label="Keyboard shortcuts"
+                  onClick={() => setShortcuts(true)}
+                >
+                  <Icon name="keyboard" size="m" />
+                </button>
+              </Tip>
               <Tip text="Sources and keys">
                 <button
                   type="button"
@@ -212,7 +255,7 @@ export default function App() {
                   aria-label="Sources and keys"
                   onClick={() => setSettings("gear")}
                 >
-                  <Icon name="settings" />
+                  <Icon name="settings" size="m" />
                 </button>
               </Tip>
             </div>
@@ -239,6 +282,7 @@ export default function App() {
           {toast && <ToastView key={toast.n} toast={toast.toast} onDone={closeToast} />}
         </div>
       </div>
+      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       {settings && (
         <SettingsDialog
           atLaunch={settings === "launch"}

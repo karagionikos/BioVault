@@ -64,11 +64,18 @@ export function Home({
           <MenuButton
             label="Add a paper"
             icon="add"
+            className="button secondary icon-only"
             buttonRef={plus}
             align="start"
             items={[
               { label: "Add by DOI or PMID", icon: "paste-doi", onSelect: () => setPopover("doi") },
               { label: "Add link", icon: "add-link", onSelect: () => setPopover("link") },
+              // The manual form without a failed lookup first (D178).
+              {
+                label: "Add by hand",
+                icon: "edit",
+                onSelect: () => shell.go("inbox", { manual: {} }),
+              },
             ]}
           />
           {query && (

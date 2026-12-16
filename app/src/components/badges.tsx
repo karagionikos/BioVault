@@ -10,7 +10,7 @@ import {
   studyTypeWords,
 } from "../lib/format";
 import { Icon } from "./Icon";
-import { MenuButton, Tip, type MenuItem } from "./overlays";
+import { MenuButton, type MenuItem } from "./overlays";
 
 type Key = keyof Labels;
 
@@ -95,19 +95,12 @@ export function PanelLabels({
         const tip = edited
           ? `You changed this on ${day(edited.at)}. The sources say ${(words[key] as Record<string, string>)[sources[key] as string]}.`
           : labelOrigin[key];
-        if (!onSet) {
-          return (
-            <Tip key={key} text={tip} describes>
-              <span tabIndex={0} className="badge-host">
-                <Badge label={key} value={value} large />
-              </span>
-            </Tip>
-          );
-        }
+        if (!onSet) return <Badge key={key} label={key} value={value} large />;
+        // Picking the sources' own value is the same as going back to it (D178): no correction.
         const items: MenuItem[] = Object.entries(words[key]).map(([v, text]) => ({
           label: text,
           checked: v === value,
-          onSelect: () => onSet(kinds[key], v),
+          onSelect: () => onSet(kinds[key], v === sources[key] ? null : v),
         }));
         if (edited) {
           items.push({
@@ -118,18 +111,17 @@ export function PanelLabels({
         }
         const text = (words[key] as Record<string, string>)[value as string];
         return (
-          <Tip key={key} text={tip} describes>
-            <span className="badge-edit">
-              <MenuButton
-                label={text}
-                text={text}
-                align="start"
-                className={`badge large editable${value === "unknown" ? " unknown" : ""} ${key === "retraction" ? tier(value as Labels["retraction"]).className : ""}`}
-                items={items}
-              />
-              {edited && <Icon name="edit" label="Edited by you" />}
-            </span>
-          </Tip>
+          <span key={key} className="badge-edit">
+            <MenuButton
+              label={text}
+              text={text}
+              note={tip}
+              align="start"
+              className={`badge large editable${value === "unknown" ? " unknown" : ""} ${key === "retraction" ? tier(value as Labels["retraction"]).className : ""}`}
+              items={items}
+            />
+            {edited && <Icon name="edit" label="Edited by you" />}
+          </span>
         );
       })}
       <span className="badge large unknown">Sample size n/a</span>

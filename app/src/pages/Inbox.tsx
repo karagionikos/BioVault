@@ -15,7 +15,7 @@ import {
 import { StatusDot, Unverified } from "../components/badges";
 import { Empty } from "../components/feedback";
 import { PaperGrid, type Row } from "../components/PaperList";
-import { PaperView } from "../components/PaperView";
+import { PaperView, RowMore } from "../components/PaperView";
 import { MenuButton } from "../components/overlays";
 import { count, day, shortName } from "../lib/format";
 import { leaving, startLookup, useShell, useVault, type Then } from "../state";
@@ -65,51 +65,6 @@ export function Inbox({
         ? (b.year ?? 0) - (a.year ?? 0)
         : (b.saved_at ?? 0) - (a.saved_at ?? 0),
   );
-  const draft = panel?.kind === "form" && !panel.editing;
-  const rows: Row[] = [
-    ...(draft
-      ? [
-          {
-            key: "draft",
-            title: "New paper",
-            authors: [],
-            labels: sorted[0]?.labels,
-            draft: true,
-          } as Row,
-        ]
-      : []),
-    ...sorted.map((p) => ({
-      key: p.id,
-      title: p.title,
-      authors: p.authors,
-      journal: p.journal,
-      year: p.year,
-      labels: p.labels,
-      mark: (
-        <StatusDot
-          status={p.status}
-          retracted={["retracted", "withdrawn_preprint"].includes(p.labels.retraction)}
-        />
-      ),
-      before: p.details_verified ? undefined : <Unverified />,
-      lines: <span className="caption">Saved {day(p.saved_at)}</span>,
-    })),
-  ];
-  const selectedId =
-    panel?.kind === "paper" ? panel.id : panel?.kind === "form" ? (panel.editing ?? "draft") : null;
-  const selected = selectedId ? rows.findIndex((r) => r.key === selectedId) : -1;
-
-  const openRow = (i: number, how: "click" | "enter" | "keys") => {
-    const row = rows[i];
-    if (!row || row.key === "draft") return;
-    const go = () => {
-      setPanel({ kind: "paper", id: row.key });
-      if (how !== "keys") setFocusTitle((n) => n + 1);
-    };
-    if (panel?.kind === "form") void confirmLeave().then((ok) => ok && go());
-    else go();
-  };
-
   // After a delete, focus goes to the next row (D150) once the Inbox no longer lists the deleted
   // paper; the reload and Delete's own reply can come in either order.
   const shown = useRef(papers);
@@ -146,12 +101,74 @@ export function Inbox({
     });
   };
 
+  const edit = (paper: Paper) =>
+    setPanel({
+      kind: "form",
+      editing: paper.id,
+      start: formOf(paper),
+    });
+
   const addIdentifier = (paper: Paper, id: Identifier) => {
     const form = { ...formOf(paper), ...manualFrom(id) };
     void commands.editManual(paper.id, form).then(() => {
       startLookup(paper.id, false);
       void commands.refreshDetails(paper.id, null);
     });
+  };
+
+  const draft = panel?.kind === "form" && !panel.editing;
+  const rows: Row[] = [
+    ...(draft
+      ? [
+          {
+            key: "draft",
+            title: "New paper",
+            authors: [],
+            labels: sorted[0]?.labels,
+            draft: true,
+            // "Not saved yet · <identifier>" (NewPaperForm's draft row, D178).
+            lines: (
+              <span className="caption">
+                {["Not saved yet", panel.start.doi ?? panel.start.pmid ?? panel.start.pmcid]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            ),
+          } as Row,
+        ]
+      : []),
+    ...sorted.map((p) => ({
+      key: p.id,
+      title: p.title,
+      authors: p.authors,
+      journal: p.journal,
+      year: p.year,
+      labels: p.labels,
+      mark: (
+        <StatusDot
+          status={p.status}
+          retracted={["retracted", "withdrawn_preprint"].includes(p.labels.retraction)}
+        />
+      ),
+      before: p.details_verified ? undefined : <Unverified />,
+      lines: <span className="caption">Saved {day(p.saved_at)}</span>,
+      // More on hover, focus and the selected row (PaperRow, D178); Process joins it at 1.4.
+      actions: <RowMore id={p.id} onEdit={edit} onDeleted={deleted} />,
+    })),
+  ];
+  const selectedId =
+    panel?.kind === "paper" ? panel.id : panel?.kind === "form" ? (panel.editing ?? "draft") : null;
+  const selected = selectedId ? rows.findIndex((r) => r.key === selectedId) : -1;
+
+  const openRow = (i: number, how: "click" | "enter" | "keys") => {
+    const row = rows[i];
+    if (!row || row.key === "draft") return;
+    const go = () => {
+      setPanel({ kind: "paper", id: row.key });
+      if (how !== "keys") setFocusTitle((n) => n + 1);
+    };
+    if (panel?.kind === "form") void confirmLeave().then((ok) => ok && go());
+    else go();
   };
 
   return (
@@ -178,7 +195,7 @@ export function Inbox({
               text={
                 sort === "newest" ? "Newest first" : sort === "oldest" ? "Oldest first" : "Year"
               }
-              className="button quiet"
+              className="button secondary small select"
               icon="sort"
               items={[
                 {
@@ -254,13 +271,7 @@ export function Inbox({
               document.querySelector<HTMLElement>(".inbox [role=row][aria-selected=true]")?.focus();
             }}
             onDeleted={deleted}
-            onEdit={(paper) =>
-              setPanel({
-                kind: "form",
-                editing: paper.id,
-                start: formOf(paper),
-              })
-            }
+            onEdit={edit}
             onAddIdentifier={(paper) => {
               addAnchor.current = document.activeElement as HTMLElement | null;
               setIdentifierFor(paper);
