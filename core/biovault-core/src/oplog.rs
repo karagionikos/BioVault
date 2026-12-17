@@ -5,7 +5,7 @@
 use std::{fmt, str::FromStr};
 
 use rusqlite::{
-    Transaction,
+    OptionalExtension, Transaction,
     types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, Value as Sql, ValueRef},
 };
 use serde_json::Value;
@@ -137,22 +137,26 @@ impl FromStr for Kind {
     }
 }
 
-/// The actions of docs/05 that P1 needs so far. `add_member`, `remove_member` and `append` arrive
-/// with the features that use them (category memberships 1.4, decision logging 1.6).
+/// The actions of docs/05 that P1 needs so far. `append` arrives with decision logging (1.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Create,
     SetField,
     Delete,
     Restore,
+    /// Adds to one of a paper's sets (`apply_member`).
+    AddMember,
+    RemoveMember,
 }
 
 impl Action {
-    const ALL: [Action; 4] = [
+    const ALL: [Action; 6] = [
         Action::Create,
         Action::SetField,
         Action::Delete,
         Action::Restore,
+        Action::AddMember,
+        Action::RemoveMember,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -161,6 +165,8 @@ impl Action {
             Action::SetField => "set_field",
             Action::Delete => "delete",
             Action::Restore => "restore",
+            Action::AddMember => "add_member",
+            Action::RemoveMember => "remove_member",
         }
     }
 }
@@ -183,9 +189,10 @@ pub struct Op {
     pub kind: Kind,
     pub entity: Uuid,
     pub action: Action,
-    /// The field `set_field` writes.
+    /// The field `set_field` writes, or the set `add_member` and `remove_member` change.
     pub field: Option<String>,
     /// `create`: the new entity's fields, as a JSON object. `set_field`: the new value.
+    /// `add_member`, `remove_member`: the member (`apply_member`).
     pub value: Value,
     /// Text edits: the version the edit started from, so P2 can spot concurrent edits.
     pub base: Option<Hlc>,
@@ -254,6 +261,9 @@ pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
         Action::SetField => {
             let field = op.field.as_deref().ok_or("set_field: no field named")?;
             check_field(tx, op.kind, field)?;
+            if op.kind == Kind::Category && field == "parent_id" {
+                check_cycle(tx, &id, op.value.as_str())?;
+            }
             let sql = format!("UPDATE {table} SET \"{field}\" = ?1, updated_at = ?2 WHERE id = ?3");
             tx.execute(&sql, (sql_value(&op.value), &op.id, &id))?
         }
@@ -265,10 +275,131 @@ pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
             &format!("UPDATE {table} SET deleted_at = NULL, updated_at = ?1 WHERE id = ?2"),
             (&op.id, &id),
         )?,
+        Action::AddMember | Action::RemoveMember => apply_member(tx, op)?,
     };
     if changed == 0 {
         return Err(format!("no {table} with id {id}").into());
     }
+    derive_status(tx, op)
+}
+
+/// Adds to or removes from a paper's `categories` or `ignored_suggestions`, the observed-remove
+/// sets of docs/05. The value names the member: `{"category"}`, or `{"source", "key"}`. A category
+/// added from a suggestion carries the suggestion too, which is how it's learned (D31). A remove
+/// lists in `adds` the adds it had seen, and takes only those away.
+fn apply_member(tx: &Transaction, op: &Op) -> Result<usize> {
+    let text = |name: &str| op.value[name].as_str();
+    let need = |name: &str| text(name).ok_or_else(|| format!("{}: no {name}", op.action.as_str()));
+    let paper = op.entity.to_string();
+    let (table, columns, member) = match (op.kind, op.field.as_deref()) {
+        (Kind::Paper, Some("categories")) => ("membership", "category_id", vec![need("category")?]),
+        (Kind::Paper, Some("ignored_suggestions")) => (
+            "ignored_suggestion",
+            "source, source_key",
+            vec![need("source")?, need("key")?],
+        ),
+        (kind, field) => return Err(format!("{} has no set {field:?}", kind.table()).into()),
+    };
+    // A set belongs to a paper that exists, as a field does.
+    let exists: u32 = tx.query_row(
+        "SELECT count(*) FROM paper WHERE id = ?1",
+        [&paper],
+        |row| row.get(0),
+    )?;
+    let values = |added: String| {
+        let mut values = vec![paper.clone()];
+        values.extend(member.iter().map(|m| (*m).to_owned()));
+        values.push(added);
+        rusqlite::params_from_iter(values)
+    };
+    let marks = vec!["?"; member.len()].join(", ");
+    if op.action == Action::AddMember {
+        tx.execute(
+            &format!("INSERT INTO {table} (paper_id, {columns}, added) VALUES (?, {marks}, ?)"),
+            values(op.id.to_string()),
+        )?;
+        if let (Some(category), Some(source), Some(key)) =
+            (text("category"), text("source"), text("key"))
+        {
+            tx.execute(
+                "INSERT INTO topic_mapping VALUES (?1, ?2, ?3, 1)
+                 ON CONFLICT DO UPDATE SET times_used = times_used + 1",
+                (source, key, category),
+            )?;
+        }
+    } else {
+        let seen = op.value["adds"]
+            .as_array()
+            .ok_or("remove_member: no adds")?;
+        for add in seen.iter().filter_map(Value::as_str) {
+            tx.execute(
+                &format!(
+                    "DELETE FROM {table} WHERE (paper_id, {columns}, added) = (?, {marks}, ?)"
+                ),
+                values(add.to_owned()),
+            )?;
+        }
+    }
+    Ok(exists as usize)
+}
+
+/// No category ends up inside itself (docs/05 § Category tree moves): refused here, so it holds
+/// for an op from another device too.
+fn check_cycle(tx: &Transaction, id: &str, parent: Option<&str>) -> Result<()> {
+    let inside: Option<String> = tx
+        .query_row(
+            "WITH RECURSIVE up (id) AS (
+                 VALUES (?2) UNION SELECT c.parent_id FROM category c JOIN up ON c.id = up.id
+             )
+             SELECT name FROM category WHERE id = ?1 AND id IN (SELECT id FROM up)",
+            (id, parent),
+            |row| row.get(0),
+        )
+        .optional()?;
+    match inside {
+        Some(name) => Err(format!("Can't move {name} into its own sub-category").into()),
+        None => Ok(()),
+    }
+}
+
+/// What a paper needs to be processed (docs/03 § Derived status): a live finding with a takeaway
+/// that isn't blank, and a live category.
+pub(crate) const TAKEAWAY: &str = "EXISTS (
+    SELECT 1 FROM finding f JOIN block b ON b.finding_id = f.id
+    WHERE f.paper_id = paper.id AND f.deleted_at IS NULL AND b.deleted_at IS NULL
+      AND b.kind = 'takeaway'
+      AND trim(b.text, char(9, 10, 11, 12, 13, 32, 160, 8232, 8233, 65279)) <> '')";
+const CATEGORY: &str = "EXISTS (
+    SELECT 1 FROM membership m JOIN category c ON c.id = m.category_id
+    WHERE m.paper_id = paper.id AND c.deleted_at IS NULL)";
+
+/// Works out `status` and `inbox_since` again for the papers `op` touches. Both come from the ops
+/// alone, so every device that applies the same ops gets the same answer (docs/03, docs/05).
+fn derive_status(tx: &Transaction, op: &Op) -> Result<()> {
+    let papers = match (op.kind, op.action) {
+        (Kind::Paper, Action::Create) => {
+            tx.execute(
+                "UPDATE paper SET inbox_since = created_at WHERE id = ?1",
+                [op.entity.to_string()],
+            )?;
+            return Ok(());
+        }
+        (Kind::Paper, Action::AddMember | Action::RemoveMember) => "?1",
+        (Kind::Finding, _) => "SELECT paper_id FROM finding WHERE id = ?1",
+        (Kind::Block, _) => {
+            "SELECT f.paper_id FROM finding f JOIN block b ON b.finding_id = f.id WHERE b.id = ?1"
+        }
+        (Kind::Category, _) => "SELECT paper_id FROM membership WHERE category_id = ?1",
+        _ => return Ok(()),
+    };
+    let sql = format!(
+        "UPDATE paper SET
+             status = CASE WHEN {TAKEAWAY} AND {CATEGORY} THEN 'processed' ELSE 'inbox' END,
+             inbox_since = CASE WHEN status = 'processed' AND NOT ({TAKEAWAY} AND {CATEGORY})
+                                THEN ?2 ELSE inbox_since END
+         WHERE id IN ({papers})"
+    );
+    tx.execute(&sql, (op.entity.to_string(), &op.id))?;
     Ok(())
 }
 
@@ -282,7 +413,7 @@ fn check_field(tx: &Transaction, kind: Kind, field: &str) -> Result<()> {
         |row| row.get(0),
     )?;
     // Paper status is recomputed on each device, never synced as a decision (docs/03).
-    let derived = kind == Kind::Paper && field == "status";
+    let derived = kind == Kind::Paper && ["status", "inbox_since"].contains(&field);
     if !exists || derived || BASE.contains(&field) {
         return Err(format!(
             "{} has no field {field:?} that an op may write",

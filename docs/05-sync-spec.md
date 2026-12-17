@@ -44,7 +44,7 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 |---|---|---|
 | Scalar fields (title edits, link type/note, category name/parent, lead status, position, settings) | **Last writer wins** by HLC | Deterministic on both sides |
 | Your text (block `text` of takeaway, key result, note; link note) | **Keep both on concurrent edits** | An edit is concurrent if its `base` isn't the op it overwrote. The loser is kept as a **conflict version**; the block shows "2 versions — pick or merge". Nothing auto-blends text. |
-| Category memberships, attachments on an owner | **Observed-remove set** | Add + remove both recorded; a remove only removes the adds it had seen, so a concurrent add survives |
+| Category memberships, attachments on an owner, a paper's ignored suggestions (D176) | **Observed-remove set** | Add + remove both recorded; a remove only removes the adds it had seen, so a concurrent add survives |
 | Links | Created by `create`; removed by `delete` (→ Trash) | Duplicate two-way links are prevented by normalized pairs; if two devices create the same pair concurrently, keep the earlier, mark the later as merged |
 | Category tree moves | LWW on `parent_id` + **cycle check at apply time** | If applying a move would create a cycle, skip it (deterministic on both devices, so they agree) |
 | Map positions | LWW | Recorded only on settle/drag to avoid flooding the log |
@@ -55,6 +55,8 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 | Derived paper status | Recomputed locally after applying ops | Never synced as a decision |
 
 **Open for Phase 2 (D164): a true undo of a fresh save.** D161 asks that Undo right after a save remove the paper for good, not move it to Trash. That would be a delete followed at once by a purge. With one device it leaves nothing behind; once devices pair, a device that already received the paper keeps it in Trash for its own 30 days, so it changes the purge rule above. Nikos decides it with sync in Phase 2. Until then Undo after a save moves the paper to Trash (D149), and the rule above stands.
+
+**Open for Phase 2 (D174): two categories with one name.** The core keeps names unique under a parent on each device, but two devices can each create "Sleep" under the same parent, or move one there, before they sync. After the merge both are live. What happens then is a merge rule Nikos decides with sync in Phase 2.
 
 ## Discovery & pairing
 

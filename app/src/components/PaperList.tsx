@@ -24,6 +24,8 @@ export type Row = {
   actions?: ReactNode;
   always?: boolean;
   draft?: boolean;
+  /** "back": a paper that came back to the Inbox, faint (D148); "leaving": a processed row folding away. */
+  tone?: "back" | "leaving";
   /** A new result's place in the batch it arrived with: it enters with that much stagger (D146). */
   enter?: number;
 };
@@ -36,6 +38,7 @@ export function PaperGrid({
   onSelect,
   onOpen,
   onPointer,
+  onAbove,
 }: {
   label: string;
   rows: Row[];
@@ -47,6 +50,8 @@ export function PaperGrid({
   onOpen: (index: number, how: "click" | "enter") => void;
   /** The pointer is over a row (or `null`): a result there waits to grow until it leaves (D146). */
   onPointer?: (index: number | null) => void;
+  /** ↑ on the first row: what sits above the grid in the same list (a category's sub-categories). */
+  onAbove?: () => void;
 }) {
   const [active, setActive] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
@@ -80,7 +85,7 @@ export function PaperGrid({
     );
     const go: Record<string, () => void> = {
       ArrowDown: () => moveTo(i + 1),
-      ArrowUp: () => moveTo(i - 1),
+      ArrowUp: () => (i === 0 && onAbove ? onAbove() : moveTo(i - 1)),
       Home: () => moveTo(0),
       End: () => moveTo(rows.length - 1),
       PageDown: () => moveTo(i + page),
@@ -114,7 +119,7 @@ export function PaperGrid({
           aria-rowindex={i + 1}
           aria-selected={selected === i}
           tabIndex={i === at ? 0 : -1}
-          className={`paper-row${selected === i ? " selected" : ""}${row.always ? "" : " quiet-actions"}${row.draft ? " draft" : ""}${row.enter === undefined ? "" : " enter"}`}
+          className={`paper-row${selected === i ? " selected" : ""}${row.always ? "" : " quiet-actions"}${row.draft ? " draft" : ""}${row.tone ? ` ${row.tone}` : ""}${row.enter === undefined ? "" : " enter"}`}
           style={{ "--enter": row.enter ?? 0 } as React.CSSProperties}
           onFocus={(e) => e.target === e.currentTarget && setActive(i)}
           onMouseEnter={() => onPointer?.(i)}

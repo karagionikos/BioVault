@@ -67,6 +67,10 @@ export const css = `:root {
   --type-badge-line-height: 16px;
   --type-badge-weight: 600;
   --type-badge-tracking: 0px;
+  --type-rail-count-family: var(--font-sans);
+  --type-rail-count-size: 11px;
+  --type-rail-count-line-height: 14px;
+  --type-rail-count-weight: 600;
   --type-greeting-family: var(--font-serif);
   --type-greeting-size: 40px;
   --type-greeting-line-height: 48px;
@@ -83,6 +87,10 @@ export const css = `:root {
   --type-abstract-size: 16px;
   --type-abstract-line-height: 26px;
   --type-abstract-weight: 400;
+  --type-wordmark-family: var(--font-serif);
+  --type-wordmark-size: 18px;
+  --type-wordmark-line-height: 24px;
+  --type-wordmark-weight: 600;
   --type-identifier-family: var(--font-mono);
   --type-identifier-size: 13px;
   --type-identifier-line-height: 18px;
@@ -110,18 +118,58 @@ export const css = `:root {
   --size-map-min: 240px;
   --size-page-max: 1248px;
   --size-resize-hit: 8px;
+  --size-scrollbar: 8px;
   --size-home-box: 720px;
   --size-search-docked-max: 600px;
   --size-search-docked-min: 360px;
   --size-menu-min: 200px;
   --size-popover: 280px;
+  --size-popover-l: 360px;
   --size-toast: 360px;
   --size-dialog: 480px;
   --size-dialog-l: 640px;
   --size-home-blur: 6px;
+  --map-paper-radius: 6px;
+  --map-paper-max-radius: 14px;
+  --map-paper-min-screen-radius: 2px;
+  --map-paper-muted-stroke-width: 1.2px;
+  --map-paper-selected-halo-spread: 5px;
+  --map-paper-retracted-ring-width: 1.8px;
+  --map-paper-retracted-ring-gap: 3px;
+  --map-finding-radius: 3px;
+  --map-note-radius: 2.25px;
+  --map-node-min-screen-radius: 1px;
+  --map-node-slot-gap: 10px;
+  --map-tether-width: 1px;
+  --map-lead-radius: 7px;
+  --map-lead-stroke-width: 1.2px;
+  --map-link-width: 1.4px;
+  --map-link-contradicts-width: 0.9px;
+  --map-link-contradicts-gap: 3.6px;
+  --map-link-same-mechanism-width: 2.8px;
+  --map-link-related-width: 1px;
+  --map-link-arrow-length: 7px;
+  --map-link-arrow-width: 7px;
+  --map-link-chevron-arm: 6.5px;
+  --map-link-chevron-width: 1.5px;
+  --map-link-end-gap: 2px;
+  --map-link-pair-gap: 6px;
+  --map-link-hit-width: 8px;
+  --map-hit-padding: 4px;
+  --map-focus-ring-width: 2px;
+  --map-focus-ring-gap: 6px;
+  --map-pin-size: 12px;
+  --map-grid-dot-radius: 1.2px;
+  --map-grid-pitch: 14px;
   --border-width-hairline: 1px;
   --border-width-focus: 2px;
+  --map-dimmed-alpha: 0.25;
+  --map-lead-resolved-alpha: 0.4;
   --opacity-home-map: 0.6;
+  --map-paper-growth-links: 2;
+  --map-node-max-zoom: 2;
+  --map-swell-scale: 1.2;
+  --map-appear-scale: 0.6;
   --z-map: 0;
   --z-chrome: 10;
   --z-panel: 20;
@@ -138,8 +186,18 @@ export const css = `:root {
   --duration-stagger: 30ms;
   --duration-toast: 5000ms;
   --duration-spin: 700ms;
+  --map-duration-camera: 360ms;
+  --map-duration-dim: 240ms;
+  --map-duration-appear: 360ms;
+  --map-duration-fill: 480ms;
+  --map-duration-settle: 720ms;
+  --map-duration-fill-reduced: 200ms;
+  --map-duration-tidy: 600ms;
   --easing-enter: cubic-bezier(0.2, 0, 0, 1);
   --easing-exit: cubic-bezier(0.23, 1, 0.32, 1);
+  --map-easing-enter: cubic-bezier(0.2, 0, 0, 1);
+  --map-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --map-easing-settle: cubic-bezier(0.65, 0, 0.35, 1);
 }
 :root, [data-theme="light"] {
   --surface-app: #f4f1e9;
@@ -189,6 +247,13 @@ export const css = `:root {
   --map-lead-fill: #8c827524;
   --map-lead-stroke: var(--map-user);
   --map-tether-stroke: #8c827559;
+  --map-link-stroke: #8c8275b3;
+  --map-link-same-mechanism-stroke: #8c827580;
+  --map-link-related-stroke: #8c827566;
+  --map-link-active-stroke: var(--map-user);
+  --map-suggestion-stroke: #1f3a7866;
+  --map-focus-ring: var(--focus-ring);
+  --map-pin: var(--text-tertiary);
   --map-label-text: var(--text-secondary);
   --map-label-category-text: var(--text-tertiary);
   --map-label-halo: var(--map-ground);
@@ -204,7 +269,7 @@ export const map = {
   "light": {
     /** The map's ground. Carries a faint dot grid (map-grid), like dotted notebook paper. */
     "map-ground": "#f7f4ec",
-    /** The dot grid on map-ground: like dotted notebook paper. Dot size and spacing come with the map sizes at sitting 10. */
+    /** The dot grid on map-ground: like dotted notebook paper. Dots map-grid-dot-radius (1.2) every map-grid-pitch (14); the grid pans with the map and never scales (sitting 10). */
     "map-grid": "#e4decf",
     /** The paper dot, solid when processed: ink blue, 9.9:1 on map-ground. Its Inbox, selected and retracted forms are the map-paper-… tokens; dimming is map-dimmed-alpha. Also a CSS variable, for screen marks that mirror the map (D110). */
     "map-paper": "#1f3a78",
@@ -214,7 +279,7 @@ export const map = {
     "map-paper-muted-fill": "#1f3a7833",
     /** Inbox paper: the dot's fine outline (ink blue 70%), 4.4:1 on map-ground. */
     "map-paper-muted-stroke": "#1f3a78b3",
-    /** The selected paper: a soft halo behind the dot (ink blue 16%), never a ring (D107). Its radius comes at sitting 10, about half the sketch's spread. Hover has no colour state: pointer and hover card only. */
+    /** The selected node: a soft halo behind the dot (ink blue 16%), never a ring (D107). It reaches map-paper-selected-halo-spread (5) past the dot's edge, half the sketch's spread (sitting 10). The same halo marks a selected finding, note or lead, so a halo always means selected. Hover has no colour state: pointer and hover card only. */
     "map-paper-selected-halo": "#1f3a7829",
     /** A retracted or withdrawn paper: the faint ring around its dot (crimson 50%, 2.2:1 on map-ground). A ring means retraction only (D107); the paper view and the hover card say it in words. */
     "map-paper-retracted-ring": "#b8323f80",
@@ -226,8 +291,22 @@ export const map = {
     "map-lead-fill": "#8c827524",
     /** An open lead ◇: its outline. */
     "map-lead-stroke": "#8c8275",
-    /** The quiet tie from a finding or note to its paper (graphite 35%). Not a typed link: links get their colours at sitting 10. */
+    /** The quiet tie from a finding or note to its paper (graphite 35%), map-tether-width (1) wide. Not a typed link: links are the map-link- tokens. */
     "map-tether-stroke": "#8c827559",
+    /** Your links at rest: supports, extends and contradicts (graphite 70%, 2.2:1 on map-ground). The paper view lists every link in words (C11), and the list pane is the map's accessible equivalent (AS-16). */
+    "map-link-stroke": "#8c8275b3",
+    /** A same-mechanism link at rest: graphite 50%, quieter because its line is already the heaviest (map-link-same-mechanism-width). */
+    "map-link-same-mechanism-stroke": "#8c827580",
+    /** A related link at rest: graphite 40%, the quietest line for the weakest relation. */
+    "map-link-related-stroke": "#8c827566",
+    /** Any link hovered, selected, focused or being drawn, and its arrowhead or chevron: full graphite, 3.4:1 on map-ground. */
+    "map-link-active-stroke": "#8c8275",
+    /** Reserved for Phase 3 suggestions (citation and similarity candidates): ink blue 40%, dashed, so they never look like your links. Not drawn in Phase 1; its value is confirmed in Phase 3. */
+    "map-suggestion-stroke": "#1f3a7866",
+    /** Keyboard focus on the map: a ring map-focus-ring-width (2) wide, map-focus-ring-gap (6) out from the dot's edge, outside the halo and the retraction ring. 4.2:1 on map-ground. */
+    "map-focus-ring": "#b85a1a",
+    /** The pinned mark: the A1 pin icon at map-pin-size, at the dot's upper right outside the halo, shown on hover or selection only (D73). */
+    "map-pin": "#6b655b",
     /** Map labels: the short title, 7.3:1 on map-ground. Type style map-label-title. */
     "map-label-text": "#55504a",
     /** Map labels: the category line above the title, 5.3:1 on map-ground. Type style map-label-category. */
@@ -238,10 +317,82 @@ export const map = {
     "map-label-title": { family: "'Source Sans 3', sans-serif", size: 12, weight: 400, lineHeight: 16 },
     /** Map label: the category line above the title. Goes to the map object (D110). Set in capitals (CSS text-transform; the map renderer upper-cases). */
     "map-label-category": { family: "'Source Sans 3', sans-serif", size: 11, weight: 600, lineHeight: 14, letterSpacing: 0.66 },
+    /** A paper's dot at zoom 1, with no links: the base. An Inbox paper always stays at this size (D95). 12 across, the size of the map label's text. */
+    "map-paper-radius": 6,
+    /** The soft cap a well-linked paper approaches and never reaches. The size rule: r = r₀ · √(1 + n / map-paper-growth-links), then a smooth cap, r · R / (R⁴ + r⁴)^¼ with R this token (D95). */
+    "map-paper-max-radius": 14,
+    /** The smallest a paper draws on screen when you zoom out, so 1,000 papers stay visible when framed. */
+    "map-paper-min-screen-radius": 2,
+    /** The Inbox dot's outline (map-paper-muted-stroke), inside the dot's radius. */
+    "map-paper-muted-stroke-width": 1.2,
+    /** How far the selection halo reaches past the dot's edge: half the sketch's spread (D115, sitting 10). Constant at every dot size. */
+    "map-paper-selected-halo-spread": 5,
+    /** The retraction ring's width (map-paper-retracted-ring). */
+    "map-paper-retracted-ring-width": 1.8,
+    /** From the dot's edge to the retraction ring's inner edge. With the 5 halo, the ring sits on the halo's edge, so a selected retracted paper shows both. */
+    "map-paper-retracted-ring-gap": 3,
+    /** A finding's node beside its paper (D96). */
+    "map-finding-radius": 3,
+    /** A note's or subnote's node (sketches too, from Phase 3): one step smaller than a finding. */
+    "map-note-radius": 2.25,
+    /** The smallest a finding or note draws on screen when you zoom out. */
+    "map-node-min-screen-radius": 1,
+    /** From a paper's edge to its findings and notes, which sit in the widest gap between the paper's links, fanning out every 45° from the gap's middle (a note around its finding the same way, D96). */
+    "map-node-slot-gap": 10,
+    /** The tether from a finding or note to its parent (map-tether-stroke). */
+    "map-tether-width": 1,
+    /** A lead ◇: from its centre to each point. */
+    "map-lead-radius": 7,
+    /** A lead's outline (map-lead-stroke). */
+    "map-lead-stroke-width": 1.2,
+    /** Supports and extends lines, and the line drawn while you Shift-drag. Link widths and markers keep their screen size at every zoom. */
+    "map-link-width": 1.4,
+    /** Each of a contradicts link's two lines. */
+    "map-link-contradicts-width": 0.9,
+    /** Between the centres of a contradicts link's two lines. */
+    "map-link-contradicts-gap": 3.6,
+    /** A same-mechanism line, with round ends: the heaviest. */
+    "map-link-same-mechanism-width": 2.8,
+    /** A related line: the thinnest. */
+    "map-link-related-width": 1,
+    /** A supports link's arrowhead, from base to tip; the tip stops map-link-end-gap short of the target dot. */
+    "map-link-arrow-length": 7,
+    /** A supports link's arrowhead, across its base. */
+    "map-link-arrow-width": 7,
+    /** Each arm of an extends link's chevron, at the line's middle, pointing the link's way. */
+    "map-link-chevron-arm": 6.5,
+    /** The extends chevron's stroke. */
+    "map-link-chevron-width": 1.5,
+    /** Lines stop this far from each dot's edge, so arrowheads never touch the dot. */
+    "map-link-end-gap": 2,
+    /** Two links between the same pair of dots run side by side, their centres this far apart, each keeping its form. */
+    "map-link-pair-gap": 6,
+    /** A line's hit band on screen, centred on the line. */
+    "map-link-hit-width": 8,
+    /** A dot's or node's hit radius on screen is its drawn radius plus this, never under half of size-hit-min (12). Where hit areas overlap, the nearest centre wins. */
+    "map-hit-padding": 4,
+    /** The keyboard focus ring on the map (map-focus-ring). */
+    "map-focus-ring-width": 2,
+    /** From the dot's edge to the focus ring's inner edge: outside the halo and the retraction ring. */
+    "map-focus-ring-gap": 6,
+    /** The pin icon on a pinned dot (map-pin), shown on hover or selection. */
+    "map-pin-size": 12,
+    /** The dot grid's dots (map-grid). The grid pans with the map and never scales; the shell's ground before step 1.7 uses it too. */
+    "map-grid-dot-radius": 1.2,
+    /** The dot grid's spacing (map-grid), on screen at every zoom. */
+    "map-grid-pitch": 14,
     /** Dimmed papers and additions (focus mode, filtered out): the whole object, fill and outline, fades to 25%. */
     "map-dimmed-alpha": 0.25,
     /** A resolved lead: the whole ◇ fades to 40%. */
     "map-lead-resolved-alpha": 0.4,
+    /** The size rule's step (D95): every this many typed links, both directions, add the base dot's area once (sitting 10). */
+    "map-paper-growth-links": 2,
+    /** Past this zoom, dots and nodes stop growing on screen; the space between them keeps growing. */
+    "map-node-max-zoom": 2,
+    /** Faint → full: the dot swells to this times its size and settles (map-duration-settle). The Inbox row's status dot swells by the same scale (D136). */
+    "map-swell-scale": 1.2,
+    /** A new dot or node appears at this times its size and grows in while it fades in (map-duration-appear, D124). */
+    "map-appear-scale": 0.6,
     /** The camera easing to a focused dot (D33). */
     "map-duration-camera": 360,
     /** Dimming and brightening: focus mode and filters (to map-dimmed-alpha and back). */

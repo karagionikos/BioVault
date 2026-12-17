@@ -163,7 +163,7 @@ fn species(r: &Record) -> Species {
 }
 
 /// From the notices the sources report. "None" only when a source that reports them (PubMed,
-/// Europe PMC, Crossref) has the paper; OpenAlex alone can't say.
+/// Europe PMC, Crossref) has the paper; OpenAlex alone can say "retracted", never "none".
 fn retraction(r: &Record, peer_review: PeerReview) -> Retraction {
     let found = r.notices.iter().map(|notice| match notice {
         Notice::Retracted => Retraction::Retracted,
@@ -294,6 +294,10 @@ mod tests {
         assert_eq!(
             label(vec![Source::OpenAlex], vec![], None),
             Retraction::Unknown
+        );
+        assert_eq!(
+            label(vec![Source::OpenAlex], vec![Retracted], None),
+            Retraction::Retracted
         );
         assert_eq!(label(vec![], vec![], None), Retraction::Unknown);
     }

@@ -11,12 +11,15 @@ use std::{
 };
 
 use biovault_core::{
+    categories::{CategoryDeleted, CategoryNode, CategoryRestored},
     db::SCHEMA_VERSION,
+    findings::{Block, BlockKind, Finding, Processing},
     identity::{self, Identifier, Input, Recognized, Same},
     local::{RecentSearch, Settings},
     oplog::Kind,
     papers::{Counts, FieldError, LabelKind, ManualPaper, Match, Paper, PaperRow},
     sources::{Record, Search, SearchUpdate, Source, SourceError, Sources, Web},
+    suggest::{SuggestionSource, Suggestions},
     vault::Vault,
 };
 use serde::Serialize;
@@ -106,6 +109,7 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             save_result,
             join_result,
             add_by_identifier,
+            online,
             refresh_details,
             set_label,
             delete_paper,
@@ -113,6 +117,29 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             add_manual,
             edit_manual,
             open_link,
+            vault,
+            processing,
+            create_finding,
+            add_block,
+            set_block_text,
+            move_block,
+            delete_block,
+            restore_block,
+            move_finding,
+            delete_finding,
+            restore_finding,
+            categories,
+            create_category,
+            rename_category,
+            move_category,
+            delete_category,
+            restore_category,
+            add_to_category,
+            remove_from_category,
+            suggest_categories,
+            accept_suggestion,
+            ignore_suggestion,
+            unignore_suggestion,
         ])
         .events(tauri_specta::collect_events![
             VaultChanged,
@@ -159,7 +186,8 @@ pub struct AppState {
     pub vault_error: Option<String>,
     pub schema_version: u32,
     pub counts: Option<Counts>,
-    /// The contact email or the OpenAlex key is missing: step 1.3's form opens (D151).
+    /// The contact email is missing: step 1.3's form opens (D151; the OpenAlex key is optional
+    /// since D178).
     pub settings_needed: bool,
 }
 
@@ -171,7 +199,7 @@ fn app_state(core: State<'_, Core>) -> AppState {
             vault_error: None,
             schema_version: SCHEMA_VERSION,
             counts: Some(counts),
-            settings_needed: settings.email.is_none() || settings.openalex_api_key.is_none(),
+            settings_needed: settings.email.is_none(),
         },
         Err(error) => AppState {
             vault_error: Some(error),
@@ -406,6 +434,16 @@ async fn add_by_identifier(app: AppHandle, identifier: Identifier, lookup: u32) 
     .map_err(|e| e.to_string())?
 }
 
+/// Whether the internet is there now (D178). The shell asks at launch, when the window comes back
+/// to the front and every minute, because Windows' own signal stays "online" when the network is
+/// up but the internet isn't.
+#[tauri::command]
+async fn online(app: AppHandle) -> Answer<bool> {
+    tauri::async_runtime::spawn_blocking(move || Ok(app.state::<Core>().sources()?.online()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Refresh details (D150): asks the sources again, skipping the cache; `only` asks just those
 /// (Retry after some failed). Your corrected labels stay (D144).
 #[tauri::command]
@@ -525,6 +563,235 @@ fn open_link(app: AppHandle, url: String) -> Answer<()> {
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+/// Runs a write, then tells the interface to query again (docs/04).
+fn write<T>(
+    app: &AppHandle,
+    core: &Core,
+    f: impl FnOnce(&mut Vault) -> biovault_core::Result<T>,
+) -> Answer<T> {
+    let done = core.with(f)?;
+    let _ = VaultChanged.emit(app);
+    Ok(done)
+}
+
+/// Every live paper, Inbox and processed (S8, step 1.4): the Vault and a category's list.
+#[tauri::command]
+fn vault(core: State<'_, Core>) -> Answer<Vec<PaperRow>> {
+    core.with(|vault| vault.papers())
+}
+
+/// A paper's findings and categories (S5, S6, D184).
+#[tauri::command]
+fn processing(core: State<'_, Core>, paper: Uuid) -> Answer<Processing> {
+    core.with(|vault| vault.processing(paper))
+}
+
+/// A new finding after `after` (`null`: first) with its key result and its takeaway (D177, D184),
+/// either of them possibly empty. The interface keeps a new finding as a draft until one of its
+/// blocks has text, then sends those first words here.
+#[tauri::command]
+fn create_finding(
+    app: AppHandle,
+    core: State<'_, Core>,
+    paper: Uuid,
+    after: Option<Uuid>,
+    key_result: String,
+    takeaway: String,
+) -> Answer<Finding> {
+    write(&app, &core, |vault| {
+        vault.create_finding(paper, after, &key_result, &takeaway)
+    })
+}
+
+/// A key result (at most one) or a note, after the block `after` (`null`: first);
+/// `parent`: the note a subnote hangs off (D96).
+#[tauri::command]
+fn add_block(
+    app: AppHandle,
+    core: State<'_, Core>,
+    finding: Uuid,
+    kind: BlockKind,
+    after: Option<Uuid>,
+    parent: Option<Uuid>,
+    text: String,
+) -> Answer<Block> {
+    write(&app, &core, |vault| {
+        vault.add_block(finding, kind, after, parent, &text)
+    })
+}
+
+/// A block's text as you type (AS-10), with the version the block showed when the edit began (D89).
+#[tauri::command]
+fn set_block_text(
+    app: AppHandle,
+    core: State<'_, Core>,
+    block: Uuid,
+    text: String,
+    base: String,
+) -> Answer<Block> {
+    write(&app, &core, |vault| {
+        vault.set_block_text(block, &text, &base)
+    })
+}
+
+/// Moves a block after another (`null`: first), as a note or under `parent` as its subnote.
+#[tauri::command]
+fn move_block(
+    app: AppHandle,
+    core: State<'_, Core>,
+    block: Uuid,
+    after: Option<Uuid>,
+    parent: Option<Uuid>,
+) -> Answer<()> {
+    write(&app, &core, |vault| vault.move_block(block, after, parent))
+}
+
+/// To Trash; the takeaway is refused (a finding has exactly one).
+#[tauri::command]
+fn delete_block(app: AppHandle, core: State<'_, Core>, block: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.delete_block(block))
+}
+
+#[tauri::command]
+fn restore_block(app: AppHandle, core: State<'_, Core>, block: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.restore_block(block))
+}
+
+#[tauri::command]
+fn move_finding(
+    app: AppHandle,
+    core: State<'_, Core>,
+    finding: Uuid,
+    after: Option<Uuid>,
+) -> Answer<()> {
+    write(&app, &core, |vault| vault.move_finding(finding, after))
+}
+
+#[tauri::command]
+fn delete_finding(app: AppHandle, core: State<'_, Core>, finding: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.delete(Kind::Finding, finding))
+}
+
+#[tauri::command]
+fn restore_finding(app: AppHandle, core: State<'_, Core>, finding: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.restore(Kind::Finding, finding))
+}
+
+/// Every live category, with its count (its papers and its sub-categories', each once; D173).
+#[tauri::command]
+fn categories(core: State<'_, Core>) -> Answer<Vec<CategoryNode>> {
+    core.with(|vault| vault.categories())
+}
+
+/// D174's name rules and the cycle check are the core's: a refusal's message is the one to show.
+#[tauri::command]
+fn create_category(
+    app: AppHandle,
+    core: State<'_, Core>,
+    name: String,
+    parent: Option<Uuid>,
+) -> Answer<Uuid> {
+    write(&app, &core, |vault| vault.create_category(&name, parent))
+}
+
+#[tauri::command]
+fn rename_category(app: AppHandle, core: State<'_, Core>, id: Uuid, name: String) -> Answer<()> {
+    write(&app, &core, |vault| vault.rename_category(id, &name))
+}
+
+#[tauri::command]
+fn move_category(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: Uuid,
+    parent: Option<Uuid>,
+) -> Answer<()> {
+    write(&app, &core, |vault| vault.move_category(id, parent))
+}
+
+/// To Trash with its sub-categories, never asking (D174, D181); papers left with none go back to the Inbox.
+#[tauri::command]
+fn delete_category(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<CategoryDeleted> {
+    write(&app, &core, |vault| vault.delete_category(id))
+}
+
+/// Back under its old parent, renamed "Sleep (2)" if its name was taken there (D181).
+#[tauri::command]
+fn restore_category(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<CategoryRestored> {
+    write(&app, &core, |vault| vault.restore_category(id))
+}
+
+#[tauri::command]
+fn add_to_category(
+    app: AppHandle,
+    core: State<'_, Core>,
+    paper: Uuid,
+    category: Uuid,
+) -> Answer<()> {
+    write(&app, &core, |vault| vault.add_to_category(paper, category))
+}
+
+#[tauri::command]
+fn remove_from_category(
+    app: AppHandle,
+    core: State<'_, Core>,
+    paper: Uuid,
+    category: Uuid,
+) -> Answer<()> {
+    write(&app, &core, |vault| {
+        vault.remove_from_category(paper, category)
+    })
+}
+
+/// The picker's suggestions (D175), learned ones first, and the ones you ignored (D176).
+#[tauri::command]
+fn suggest_categories(core: State<'_, Core>, paper: Uuid) -> Answer<Suggestions> {
+    core.with(|vault| vault.suggest_categories(paper))
+}
+
+/// Adds a suggestion to the paper: its learned category, or a new one (named `name` if you
+/// renamed it, under `parent`), learning the mapping (D31). Returns the category.
+#[tauri::command]
+fn accept_suggestion(
+    app: AppHandle,
+    core: State<'_, Core>,
+    paper: Uuid,
+    source: SuggestionSource,
+    key: String,
+    name: Option<String>,
+    parent: Option<Uuid>,
+) -> Answer<Uuid> {
+    write(&app, &core, |vault| {
+        vault.accept_suggestion(paper, source, &key, name.as_deref(), parent)
+    })
+}
+
+#[tauri::command]
+fn ignore_suggestion(
+    app: AppHandle,
+    core: State<'_, Core>,
+    paper: Uuid,
+    source: SuggestionSource,
+    key: String,
+) -> Answer<()> {
+    write(&app, &core, |vault| {
+        vault.ignore_suggestion(paper, source, &key)
+    })
+}
+
+#[tauri::command]
+fn unignore_suggestion(
+    app: AppHandle,
+    core: State<'_, Core>,
+    paper: Uuid,
+    source: SuggestionSource,
+    key: String,
+) -> Answer<()> {
+    write(&app, &core, |vault| {
+        vault.unignore_suggestion(paper, source, &key)
+    })
 }
 
 fn now_ms() -> f64 {

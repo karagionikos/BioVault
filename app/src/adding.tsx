@@ -3,7 +3,7 @@
 // saved, already in your vault, likely the same (the comparison), not found, or a lookup that
 // errors.
 
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { idNames, useAdder, type AddState } from "./adder";
 import { commands, type Identifier, type Input, type Recognized } from "./bindings.gen";
 import { Icon, Spinner } from "./components/Icon";
@@ -15,45 +15,63 @@ function AddStatus({
   state,
   onRetry,
   onByHand,
+  popover,
+  named,
 }: {
   state: AddState;
   onRetry: (id: Identifier) => void;
   onByHand: (id: Identifier | null) => void;
+  /** In the popover the words are its help line and the buttons its footer (PasteDoiPopover). */
+  popover?: boolean;
+  /** What the popover recognised, "a PMID", for "Looks like a PMID · looking it up in …". */
+  named?: string | null;
 }) {
   if (state.kind === "adding")
     return (
-      <p className="add-status" role="status">
-        <Spinner />
-        Adding…
+      <p className={popover ? "form-note" : "add-status"} role="status">
+        {!popover && <Spinner />}
+        {popover ? (named ? `Looks like ${named} · looking it up` : "Looking it up") : "Adding…"}
         {state.pending.length > 0 &&
-          ` Looking in ${list(state.pending.map((s) => sourceNames[s]))}.`}
+          (popover
+            ? ` in ${list(state.pending.map((s) => sourceNames[s]))}…`
+            : ` Looking in ${list(state.pending.map((s) => sourceNames[s]))}.`)}
       </p>
     );
   if (state.kind === "waiting")
     return (
-      <p className="add-status" role="status">
+      <p className={popover ? "form-note" : "add-status"} role="status">
         <Icon name="offline" />
-        You're offline. Adding waits for the internet; Add by hand works now.
-        {/* Windows may say it's online with no internet behind it: no "online" signal comes. */}
-        <button type="button" className="text-button" onClick={() => onRetry(state.id)}>
-          Retry
-        </button>
-        <button type="button" className="text-button" onClick={() => onByHand(state.id)}>
-          Add by hand
-        </button>
+        <span>
+          You're offline. Adding waits for the internet; Add by hand works now.{" "}
+          {/* Windows may say it's online with no internet behind it: no "online" signal comes. */}
+          <button type="button" className="text-button" onClick={() => onRetry(state.id)}>
+            Retry
+          </button>{" "}
+          <button type="button" className="text-button" onClick={() => onByHand(state.id)}>
+            Add by hand
+          </button>
+        </span>
       </p>
     );
-  if (state.kind === "notFound")
+  const buttons = (children: ReactNode) =>
+    popover ? <div className="popover-footer">{children}</div> : children;
+  if (state.kind === "notFound") {
+    // "this DOI" (a DOI is long), "PMID 4123456" (PasteDoiPopover).
+    const what =
+      state.id.kind === "Doi" ? "this DOI" : `${idNames[state.id.kind]} ${state.id.value}`;
     return (
-      <div className="add-status" role="status">
-        <p>
-          No source has {idNames[state.id.kind]} {state.id.value}.
+      <div className={popover ? undefined : "add-status"} role="status">
+        <p className={popover ? "form-note" : undefined}>
+          No source has {what}. Check it, or add the paper by hand.
         </p>
-        <button type="button" className="button primary small" onClick={() => onByHand(state.id)}>
-          Add by hand
-        </button>
+        {buttons(
+          <button type="button" className="button primary small" onClick={() => onByHand(state.id)}>
+            Add by hand
+          </button>,
+        )}
       </div>
     );
+  }
   if (state.kind === "failed") {
     const name = idNames[state.id.kind];
     const failed = state.failed.map((f) => f.source);
@@ -62,14 +80,29 @@ function AddStatus({
       ? `Couldn't reach the sources. Your ${name} may be fine.`
       : `Couldn't reach ${list(failed.map((s) => sourceNames[s]))}, and the other sources don't have this ${name}. It may still be fine.`;
     return (
-      <div className="add-status" role="status">
-        <p>{text}</p>
-        <button type="button" className="button primary small" onClick={() => onRetry(state.id)}>
-          Retry
-        </button>
-        <button type="button" className="button secondary small" onClick={() => onByHand(state.id)}>
-          Add by hand
-        </button>
+      <div className={popover ? undefined : "add-status"} role="status">
+        <p className={popover ? "form-note caution" : undefined}>
+          {popover && <Icon name="warning" />}
+          {text}
+        </p>
+        {buttons(
+          <>
+            <button
+              type="button"
+              className="button primary small"
+              onClick={() => onRetry(state.id)}
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={() => onByHand(state.id)}
+            >
+              Add by hand
+            </button>
+          </>,
+        )}
       </div>
     );
   }
@@ -86,6 +119,7 @@ export function SearchBox({
   value,
   onChange,
   onSearch,
+  onClear,
   placeholder,
   onByHand,
   children,
@@ -95,6 +129,8 @@ export function SearchBox({
   value: string;
   onChange: (value: string) => void;
   onSearch: (query: string) => void;
+  /** Find papers' box: its × and Esc clear the search too, not only the text (D178). */
+  onClear?: () => void;
   placeholder: string;
   onByHand: (id: Identifier | null) => void;
   children?: ReactNode;
@@ -104,6 +140,17 @@ export function SearchBox({
   // What the text holds now: an answer for older text, or for an empty box, counts for nothing.
   const recognized = answer && answer.text === value && value.trim() ? answer.r : null;
   const adder = useAdder(() => onChange(""));
+  const { reset } = adder;
+  // A lookup's message belongs to the text it was for: new text, however it came (typed, a recent
+  // search, Home's box), drops it (D178).
+  const was = useRef(value);
+  useEffect(() => {
+    if (was.current !== value) reset();
+    was.current = value;
+  }, [value, reset]);
+  const clear = () => (onClear ? onClear() : onChange(""));
+  // A link with no DOI or PMID in it would only search its own text (D178).
+  const link = !recognized?.id && /^https?:\/\/\S+$/i.test(value.trim());
   useEffect(() => {
     let current = true;
     if (value.trim())
@@ -126,7 +173,7 @@ export function SearchBox({
           else if (value.trim()) onSearch(value.trim());
         }}
       >
-        <Icon name="search" size="m" />
+        {!className.includes("home-box") && <Icon name="search" size="m" />}
         <input
           ref={inputRef}
           className="search-input"
@@ -141,10 +188,23 @@ export function SearchBox({
           onKeyDown={(e) => {
             if (e.key === "Escape" && value) {
               e.preventDefault();
-              onChange("");
+              clear();
             }
           }}
         />
+        {onClear && value && (
+          <button
+            type="button"
+            className="button quiet icon-only small"
+            aria-label="Clear the search"
+            onClick={() => {
+              clear();
+              inputRef?.current?.focus();
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        )}
         {children}
       </form>
       {id && adder.state.kind === "idle" && (
@@ -152,6 +212,19 @@ export function SearchBox({
           <Icon name="check" />
           Looks like {idNames[id.kind] === "DOI" ? "a DOI" : `a ${idNames[id.kind]}`} · Enter adds
           it to the Inbox
+        </p>
+      )}
+      {link && adder.state.kind === "idle" && (
+        <p className="search-hint">
+          <Icon name="info" />
+          <span>
+            That link has no DOI or PMID in it, so searching it finds nothing. Copy the DOI from the
+            paper's page, or{" "}
+            <button type="button" className="text-button" onClick={() => onByHand(null)}>
+              add it by hand
+            </button>
+            .
+          </span>
         </p>
       )}
       {recognized?.maybe_pmid && (
@@ -209,6 +282,7 @@ export function AddPopover({
   }, [value, input]);
   const id = recognized?.id ?? null;
   const title = link ? "Add link" : "Add by DOI or PMID";
+  const fieldId = useId();
   const submit = () => {
     if (!id) return setError(true);
     if (forPaper) {
@@ -216,6 +290,8 @@ export function AddPopover({
       onClose();
     } else void adder.add(id);
   };
+  const busy = adder.state.kind === "adding";
+  const named = id && (idNames[id.kind] === "DOI" ? "a DOI" : `a ${idNames[id.kind]}`);
   return (
     <Popover label={title} anchor={anchor} onClose={onClose} wide>
       <h2 className="popover-title">{title}</h2>
@@ -225,43 +301,63 @@ export function AddPopover({
           submit();
         }}
       >
-        <input
-          className="text-field identifier-field"
-          aria-label={link ? "A paper's link" : "DOI, PMID or PMCID"}
-          placeholder={link ? "A paper's link" : "DOI, PMID or PMCID"}
-          aria-invalid={error}
-          value={value}
-          onChange={(e) => {
-            setError(false);
-            adder.reset();
-            setValue(e.target.value);
-          }}
-        />
-        {id && !error && (
-          <p className="form-note ok">
-            <Icon name="check" />
-            Looks like {idNames[id.kind] === "DOI" ? "a DOI" : `a ${idNames[id.kind]}`}
-          </p>
-        )}
-        {error && (
-          <p className="form-note error">
-            <Icon name="error" />
-            That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box.
-          </p>
-        )}
-        <AddStatus
-          state={adder.state}
-          onRetry={(i) => void adder.add(i)}
-          onByHand={(i) => (onClose(), onByHand(i))}
-        />
+        {/* PasteDoiPopover: the field's label, the paste-doi icon inside it, one help line. */}
+        <div className={`form-row tight${error ? " invalid" : ""}`}>
+          <label htmlFor={fieldId} className="form-label">
+            {link ? "A paper's link" : "DOI, PMID or PMCID"}
+          </label>
+          <div className="field-with-icon">
+            <Icon name={link ? "add-link" : "paste-doi"} />
+            <input
+              id={fieldId}
+              className="text-field identifier-field"
+              placeholder={link ? "https://" : "DOI, PMID, PMCID or a paper's URL"}
+              aria-invalid={error}
+              aria-describedby={`${fieldId}-note`}
+              value={value}
+              onChange={(e) => {
+                setError(false);
+                adder.reset();
+                setValue(e.target.value);
+              }}
+            />
+            {busy && <Spinner />}
+          </div>
+          <div id={`${fieldId}-note`}>
+            {error ? (
+              <p className="form-note error">
+                <Icon name="error" />
+                That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box.
+              </p>
+            ) : adder.state.kind !== "idle" ? (
+              <AddStatus
+                popover
+                named={named}
+                state={adder.state}
+                onRetry={(i) => void adder.add(i)}
+                onByHand={(i) => (onClose(), onByHand(i))}
+              />
+            ) : id ? (
+              <p className="form-note ok">
+                <Icon name="check" />
+                <span className="ok-words">
+                  {value.trim().startsWith("http")
+                    ? `A link with ${named} in it`
+                    : `Looks like ${named}`}
+                </span>
+              </p>
+            ) : (
+              <p className="form-note">
+                {link ? "Paste the link to the paper's page." : "Paste or type one identifier."}
+              </p>
+            )}
+          </div>
+        </div>
         {adder.state.kind !== "notFound" && adder.state.kind !== "failed" && (
           <div className="popover-footer">
-            <button
-              type="submit"
-              className="button primary"
-              disabled={!id || adder.state.kind === "adding"}
-            >
-              {forPaper ? "Add and look it up" : "Add to Inbox"}
+            <button type="submit" className="button primary small" disabled={!id || busy}>
+              {busy && <Spinner />}
+              {busy ? "Adding…" : forPaper ? "Add and look it up" : "Add to Inbox"}
             </button>
           </div>
         )}

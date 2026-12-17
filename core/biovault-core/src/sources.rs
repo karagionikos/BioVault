@@ -427,7 +427,30 @@ pub struct Sources {
     backoff: Duration,
 }
 
+/// What `Sources::online` asks (D178): one work's id from OpenAlex, its smallest answer. Lookups of
+/// one work are free (docs/06).
+const PROBE: &str = "https://api.openalex.org/works/W2094472729?select=id";
+/// How long `online` waits for it. A dead uplink swallows requests, and waiting out a request's own
+/// 30 s would leave the offline card that late.
+const PROBE_LIMIT: Duration = Duration::from_secs(5);
+
 impl Sources {
+    /// Whether the internet is there now (D178): one small request, never cached. Any answer
+    /// counts, an error status too; only no connection, or no answer in time, is offline.
+    pub fn online(self: &Arc<Self>) -> bool {
+        let (tx, rx) = mpsc::channel();
+        let me = Arc::clone(self);
+        // Not scoped: a late request is left to finish on its own, as in `run`.
+        thread::spawn(move || {
+            let _ = tx.send(me.http.get(PROBE));
+        });
+        match rx.recv_timeout(PROBE_LIMIT.min(self.limit)) {
+            Ok(Ok(_)) => true,
+            Ok(Err(e)) => !matches!(e.kind, Failure::Offline | Failure::TimedOut),
+            Err(_) => false,
+        }
+    }
+
     /// Opens the cache in the vault file at `path`, running its migrations.
     pub fn open(path: &Path, http: Box<dyn Http>, config: Config) -> Result<Self> {
         Ok(Self {

@@ -34,7 +34,7 @@ export function FormRow({
     <div className={`form-row${error ? " invalid" : ""}`}>
       <label htmlFor={id} className="form-label">
         {label}
-        {required && <span className="form-required"> · required</span>}
+        {required && <span className="form-required">required</span>}
       </label>
       {children({ id, "aria-describedby": note, "aria-invalid": !!error })}
       <p id={note} className={`form-note${error ? " error" : ""}`}>
@@ -59,8 +59,10 @@ export function FormRow({
 }
 
 /**
- * A key (C2, D151): dots and its last 4 characters until you choose Show; in the field, while you
- * edit it, dots only. Paste with Ctrl V.
+ * A key (C2, D151, SecretField): 12 dots and its last 4 characters until you choose Show; while
+ * you edit it, dots only. The eye sits inside the field (D178), and pressing it keeps the caret
+ * where it is. Paste with Ctrl V. WebView2's own reveal button is hidden (app.css), so there's
+ * one eye, and it works.
  */
 export function SecretInput({
   value,
@@ -82,7 +84,8 @@ export function SecretInput({
         type={shown || masked ? "text" : "password"}
         autoComplete="off"
         spellCheck={false}
-        value={masked ? "•".repeat(Math.min(value.length - 4, 24)) + value.slice(-4) : value}
+        placeholder="Paste your key"
+        value={masked ? "•".repeat(12) + value.slice(-4) : value}
         readOnly={masked}
         onFocus={() => setEditing(true)}
         onBlur={() => setEditing(false)}
@@ -90,11 +93,14 @@ export function SecretInput({
       />
       <button
         type="button"
-        className="button quiet small"
-        onClick={() => setShown(!shown)}
+        className="button quiet icon-only small secret-eye"
+        aria-label={shown ? "Hide key" : "Show key"}
         aria-pressed={shown}
+        // Keeps focus (and the caret) in the field while you look.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setShown(!shown)}
       >
-        {shown ? "Hide" : "Show"}
+        <Icon name={shown ? "hide" : "show"} />
       </button>
     </span>
   );

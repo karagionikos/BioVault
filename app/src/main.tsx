@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
+import { watchInput } from "./lib/dom";
 import { css, fonts } from "./theme/theme.gen";
 import "./layout.css";
 import "./app.css";
@@ -18,6 +19,9 @@ for (const font of fonts) {
   document.fonts.add(face);
   void face.load();
 }
+
+// The focus ring follows the keyboard only (D178).
+watchInput();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

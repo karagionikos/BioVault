@@ -591,6 +591,51 @@ fn every_client_reads_the_same_paper() {
 }
 
 #[test]
+fn online_asks_once_and_tells_offline_from_an_error_answer() {
+    struct Answers(Mutex<Vec<std::result::Result<Option<String>, HttpError>>>);
+    impl Http for Answers {
+        fn get(&self, _: &str) -> std::result::Result<Option<String>, HttpError> {
+            self.0.lock().unwrap().remove(0)
+        }
+    }
+    let error = |kind| HttpError {
+        kind,
+        status: None,
+        body: None,
+        message: String::new(),
+    };
+    let sources = open(Answers(Mutex::new(vec![
+        Ok(Some("{}".into())),
+        Err(HttpError::status(503, String::new())),
+        Err(error(Failure::Offline)),
+        Err(error(Failure::TimedOut)),
+    ])));
+    assert!(sources.online());
+    // A source that answers, even with an error, means the internet is there (D178).
+    assert!(sources.online());
+    assert!(!sources.online());
+    assert!(!sources.online());
+}
+
+/// A dead uplink swallows requests instead of refusing them: the check doesn't wait out the
+/// request's own 30 s (D178).
+#[test]
+fn online_gives_up_on_a_connection_that_never_answers() {
+    struct Dead;
+    impl Http for Dead {
+        fn get(&self, _: &str) -> std::result::Result<Option<String>, HttpError> {
+            thread::sleep(Duration::from_secs(2));
+            Ok(Some("{}".into()))
+        }
+    }
+    let mut sources = open(Dead);
+    Arc::get_mut(&mut sources).unwrap().limit = Duration::from_millis(20);
+    let asked = Instant::now();
+    assert!(!sources.online());
+    assert!(asked.elapsed() < Duration::from_secs(1));
+}
+
+#[test]
 fn a_retracted_paper_is_labelled_retracted() {
     let sources = open(Replay::new(None));
     let found = details(&sources, RETRACTED);
@@ -598,7 +643,12 @@ fn a_retracted_paper_is_labelled_retracted() {
     let paper = found.record;
     assert_eq!(paper.labels.retraction, Retraction::Retracted);
     // Each source that reports retractions reports this one.
-    for source in [Source::PubMed, Source::EuropePmc, Source::Crossref] {
+    for source in [
+        Source::PubMed,
+        Source::EuropePmc,
+        Source::OpenAlex,
+        Source::Crossref,
+    ] {
         let records = lookup(&sources, source, &paper);
         let retracted = records
             .iter()

@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -46,34 +46,26 @@ impl Vault {
     /// Creates an entity with these fields (column names of its table) and returns its new id.
     /// The feature functions of later steps build on these field-level writes.
     pub fn create(&mut self, kind: Kind, fields: Map<String, Value>) -> Result<Uuid> {
-        let id = Uuid::now_v7();
-        self.write(kind, id, Action::Create, None, Value::Object(fields))?;
-        Ok(id)
+        self.transact(|w| w.create(kind, Value::Object(fields)))
     }
 
     /// Sets one field of an entity.
     pub fn set_field(&mut self, kind: Kind, id: Uuid, field: &str, value: Value) -> Result<()> {
-        self.write(kind, id, Action::SetField, Some(field.to_owned()), value)
+        self.transact(|w| w.set_field(kind, id, field, value))
     }
 
     /// Moves an entity to Trash (soft delete, docs/03).
     pub fn delete(&mut self, kind: Kind, id: Uuid) -> Result<()> {
-        self.write(kind, id, Action::Delete, None, Value::Null)
+        self.transact(|w| w.delete(kind, id))
     }
 
     /// Brings an entity back from Trash.
     pub fn restore(&mut self, kind: Kind, id: Uuid) -> Result<()> {
-        self.write(kind, id, Action::Restore, None, Value::Null)
+        self.transact(|w| w.restore(kind, id))
     }
 
-    fn write(
-        &mut self,
-        kind: Kind,
-        entity: Uuid,
-        action: Action,
-        field: Option<String>,
-        value: Value,
-    ) -> Result<()> {
+    /// Runs `f`'s writes in one transaction: all of them are recorded, or none.
+    pub(crate) fn transact<T>(&mut self, f: impl FnOnce(&mut Writer) -> Result<T>) -> Result<T> {
         let now_ms = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
         // The clock lives in the log, not in memory: with the write lock taken first, every copy
         // of the app open on this file, and every restart, continues from the newest stamp.
@@ -81,18 +73,82 @@ impl Vault {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let last = tx.query_row("SELECT max(id) FROM op_log", [], |row| row.get(0))?;
+        let mut writer = Writer {
+            tx,
+            last,
+            now_ms,
+            device: self.device,
+        };
+        let done = f(&mut writer)?;
+        writer.tx.commit()?;
+        Ok(done)
+    }
+}
+
+/// One transaction's writes, each an op stamped after the one before it. Reads that decide a write
+/// go through `tx` too, so nothing changes between the two.
+pub(crate) struct Writer<'a> {
+    pub tx: Transaction<'a>,
+    last: Option<Hlc>,
+    now_ms: u64,
+    device: Uuid,
+}
+
+impl Writer<'_> {
+    pub fn create(&mut self, kind: Kind, fields: Value) -> Result<Uuid> {
+        let id = Uuid::now_v7();
+        self.op(kind, id, Action::Create, None, fields, None)?;
+        Ok(id)
+    }
+
+    pub fn set_field(&mut self, kind: Kind, id: Uuid, field: &str, value: Value) -> Result<()> {
+        self.op(kind, id, Action::SetField, Some(field), value, None)
+    }
+
+    pub fn delete(&mut self, kind: Kind, id: Uuid) -> Result<()> {
+        self.op(kind, id, Action::Delete, None, Value::Null, None)
+    }
+
+    pub fn restore(&mut self, kind: Kind, id: Uuid) -> Result<()> {
+        self.op(kind, id, Action::Restore, None, Value::Null, None)
+    }
+
+    /// `base`: for a text edit, the version it started from, as the interface sent it (D89).
+    pub fn op(
+        &mut self,
+        kind: Kind,
+        entity: Uuid,
+        action: Action,
+        field: Option<&str>,
+        value: Value,
+        base: Option<Hlc>,
+    ) -> Result<()> {
         let op = Op {
-            id: Hlc::next(last, now_ms, self.device),
+            id: Hlc::next(self.last, self.now_ms, self.device),
             kind,
             entity,
             action,
-            field,
+            field: field.map(str::to_owned),
             value,
-            base: None,
+            base,
         };
-        oplog::record(&tx, &op)?;
-        tx.commit()?;
+        oplog::record(&self.tx, &op)?;
+        self.last = Some(op.id);
         Ok(())
+    }
+
+    /// Refuses an entity that isn't there or is in Trash.
+    pub fn check_live(&self, kind: Kind, id: Uuid) -> Result<()> {
+        let table = kind.table();
+        let live: bool = self.tx.query_row(
+            &format!("SELECT count(*) FROM {table} WHERE id = ?1 AND deleted_at IS NULL"),
+            [id.to_string()],
+            |row| row.get(0),
+        )?;
+        match live {
+            true => Ok(()),
+            false => Err(format!("That {table} isn't there any more.").into()),
+        }
     }
 }
 
@@ -102,6 +158,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::{papers::Status, suggest::SuggestionSource};
 
     fn memory() -> Vault {
         Vault::open(Path::new(":memory:")).unwrap()
@@ -115,10 +172,10 @@ mod tests {
         vault.conn.query_row(sql, [], |row| row.get(0)).unwrap()
     }
 
-    /// Every row of `table`, in id order.
+    /// Every row of `table`, in order.
     fn rows(conn: &Connection, table: &str) -> Vec<Vec<Sql>> {
         let mut stmt = conn
-            .prepare(&format!("SELECT * FROM {table} ORDER BY id"))
+            .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2, 3"))
             .unwrap();
         let width = stmt.column_count();
         stmt.query_map([], |row| (0..width).map(|i| row.get(i)).collect())
@@ -227,6 +284,7 @@ mod tests {
             vault.set_field(Kind::Link, link, "directed", json!(false)), // generated column
             vault.set_field(Kind::Paper, Uuid::now_v7(), "title", json!("x")), // no such paper
             vault.delete(Kind::Lead, paper),                             // wrong kind
+            vault.set_field(Kind::Paper, paper, "inbox_since", json!("x")), // derived
         ];
         assert!(refused.iter().all(Result::is_err));
         assert_eq!(count(&vault, "SELECT count(*) FROM op_log"), 2);
@@ -330,6 +388,20 @@ mod tests {
         vault
             .set_field(Kind::Paper, paper, "details_verified", json!(true))
             .unwrap();
+        // The sets, and the status they bring: processed, back in the Inbox, processed again.
+        let mesh = json!([{"name": "Melatonin", "major": true}, {"name": "Sleep", "major": true}]);
+        vault
+            .set_field(Kind::Paper, paper, "mesh_terms", mesh)
+            .unwrap();
+        let source = SuggestionSource::Mesh;
+        for _ in 0..2 {
+            let added = vault.accept_suggestion(paper, source, "Melatonin", None, None);
+            vault.remove_from_category(paper, added.unwrap()).unwrap();
+        }
+        vault.add_to_category(paper, child).unwrap();
+        vault.ignore_suggestion(paper, source, "Sleep").unwrap();
+        let shown = vault.paper(paper).unwrap();
+        assert_eq!(shown.status, Status::Processed);
 
         let mut copy = memory();
         let tx = copy.conn.transaction().unwrap();
@@ -345,6 +417,10 @@ mod tests {
                 "{table}: nothing written"
             );
             assert_eq!(rows(&copy.conn, table), rows(&vault.conn, table), "{table}");
+        }
+        for set in ["membership", "ignored_suggestion", "topic_mapping"] {
+            assert!(!rows(&vault.conn, set).is_empty(), "{set}: nothing written");
+            assert_eq!(rows(&copy.conn, set), rows(&vault.conn, set), "{set}");
         }
         assert_eq!(rows(&copy.conn, "op_log"), rows(&vault.conn, "op_log"));
     }

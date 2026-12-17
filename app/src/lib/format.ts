@@ -35,6 +35,14 @@ export const day = (ms: number | null) =>
         new Date(ms),
       );
 
+/** "3 Dec" this year, "3 Dec 2025" before it: a recent search's date (RecentSearches, D178). */
+export const shortDay = (ms: number | null, now = Date.now()) =>
+  ms === null
+    ? ""
+    : new Date(ms).getFullYear() === new Date(now).getFullYear()
+      ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(ms))
+      : day(ms);
+
 /** "PubMed", "PubMed and OpenAlex", "PubMed, Europe PMC and OpenAlex". */
 export function list(words: string[]): string {
   if (words.length < 2) return words.join("");
@@ -153,7 +161,7 @@ export const labelOrigin = {
   study_type: "From the publication types the sources list; the strongest design wins.",
   species: "From the MeSH check tags (Humans, Animals) and cell-culture terms.",
   peer_review: "From whether the sources list it as a preprint.",
-  retraction: "From the notices PubMed, Europe PMC and Crossref report.",
+  retraction: "From the notices PubMed, Europe PMC, OpenAlex and Crossref report.",
 } as const;
 
 /** "Couldn't reach Europe PMC" (D159): one wording for every source that didn't answer. */
@@ -231,16 +239,21 @@ export const firstAuthorYear = (r: { authors: { name: string }[]; year?: number 
     .join(" ");
 
 /** An email the sources will take, by the core's rule (`local::valid_email`). */
+/**
+ * An email's form (D151, D178): one @, a name, a domain of dot-separated parts that ends in letters
+ * ("name@example.org"), no spaces and no "..". Whether the address exists, no app can tell.
+ */
 export const validEmail = (email: string) => {
   const [name, domain, extra] = email.split("@");
+  if (extra !== undefined || !name || !domain || /\s/.test(email) || email.includes(".."))
+    return false;
+  const parts = domain.split(".");
   return (
-    extra === undefined &&
-    !!name &&
-    !!domain &&
-    domain.includes(".") &&
-    !domain.startsWith(".") &&
-    !domain.endsWith(".") &&
-    !/\s/.test(email)
+    parts.length > 1 &&
+    parts.every((p) => /^[a-z0-9-]+$/i.test(p) && !p.startsWith("-") && !p.endsWith("-")) &&
+    /^[a-z]{2,}$/i.test(parts[parts.length - 1]) &&
+    !name.startsWith(".") &&
+    !name.endsWith(".")
   );
 };
 

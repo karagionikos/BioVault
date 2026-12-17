@@ -21,10 +21,13 @@ const prompt = prompts[Math.floor(Math.random() * prompts.length)];
 export function Home({
   counts,
   active,
+  shown,
   focusKey,
 }: {
   counts: Counts | null;
   active: boolean;
+  /** Home stays under the list pane (S8, D186): shown, but focus stays in the pane. */
+  shown?: boolean;
   focusKey: number;
 }) {
   const shell = useShell();
@@ -46,7 +49,7 @@ export function Home({
           .filter(Boolean)
           .join(" · ");
   return (
-    <main className="home" data-region="main" hidden={!active}>
+    <main className="home" data-region="main" hidden={!(shown ?? active)}>
       <div className="home-column">
         <h1 className="greeting">{prompt}</h1>
         <SearchBox
@@ -64,11 +67,18 @@ export function Home({
           <MenuButton
             label="Add a paper"
             icon="add"
+            className="button secondary icon-only"
             buttonRef={plus}
             align="start"
             items={[
               { label: "Add by DOI or PMID", icon: "paste-doi", onSelect: () => setPopover("doi") },
               { label: "Add link", icon: "add-link", onSelect: () => setPopover("link") },
+              // The manual form without a failed lookup first (D178).
+              {
+                label: "Add by hand",
+                icon: "edit",
+                onSelect: () => shell.go("inbox", { manual: {} }),
+              },
             ]}
           />
           {query && (

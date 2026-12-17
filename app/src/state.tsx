@@ -11,9 +11,18 @@ import {
 } from "./bindings.gen";
 import type { Toast } from "./components/feedback";
 
-export type Page = "home" | "find" | "inbox";
+/** The pages, and the list pane's two views over Home (S8, D186): Vault and Categories. */
+export type Page = "home" | "find" | "inbox" | "vault" | "categories";
 
-export type Then = { query?: string; paper?: string; manual?: Partial<ManualPaper_Deserialize> };
+export type Then = {
+  query?: string;
+  paper?: string;
+  manual?: Partial<ManualPaper_Deserialize>;
+  /** Categories: open this category's list (a chip's click, CategoryChip). */
+  category?: string;
+  /** Categories: rename this row (a restored category's Rename, D181). */
+  rename?: string;
+};
 
 /**
  * Set while a form holds something you typed (the manual form): leaving the page asks first
@@ -95,4 +104,49 @@ export function useLookup(paper: string | null): Lookup | null {
     return () => void watchers.delete(watch);
   }, []);
   return paper ? (lookups.get(paper) ?? null) : null;
+}
+
+// The completion moment (D136, D184). The core marks a paper processed as soon as it has a
+// takeaway and a category; the interface plays the moment then, but never under your typing.
+// Until it plays, the paper is held: lists and the sidebar's count still show it in the Inbox.
+// Once played, its row's dot fills.
+const held = new Set<string>();
+/** Held papers the core already calls processed: the sidebar's count keeps them in the Inbox. */
+const heldDone = new Set<string>();
+const played = new Set<string>();
+const momentWatchers = new Set<() => void>();
+const tell = () => momentWatchers.forEach((w) => w());
+
+/** You're typing the takeaway of a paper that has a category: if it becomes processed, wait. */
+export function holdMoment(id: string, done = false) {
+  held.add(id);
+  if (done) heldDone.add(id);
+  tell();
+}
+export function playMoment(id: string) {
+  held.delete(id);
+  heldDone.delete(id);
+  played.add(id);
+  tell();
+}
+/** Nothing to play (it isn't processed), or it went back to the Inbox: its next moment plays again. */
+export function forgetMoment(id: string) {
+  held.delete(id);
+  heldDone.delete(id);
+  played.delete(id);
+  tell();
+}
+
+export function useMoments(): {
+  held: ReadonlySet<string>;
+  heldDone: ReadonlySet<string>;
+  played: ReadonlySet<string>;
+} {
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const watch = () => redraw((n) => n + 1);
+    momentWatchers.add(watch);
+    return () => void momentWatchers.delete(watch);
+  }, []);
+  return { held, heldDone, played };
 }

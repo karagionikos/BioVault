@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, Row, TransactionBehavior, types::Type};
+use uuid::Uuid;
 
 use crate::Result;
 
@@ -15,11 +16,12 @@ macro_rules! migrations {
 
 /// Each migration runs once, in order; `PRAGMA user_version` counts how many have run.
 /// Files are named `NNNN_what_it_adds.sql`: the schema version they produce, then what they add
-/// in snake_case (e.g. `0003_category_memberships`). Append-only (D89): never edit one, add the next.
+/// in snake_case (e.g. `0002_api_cache`). Append-only (D89): never edit one, add the next.
 const MIGRATIONS: &[(&str, &str)] = migrations![
     "0001_op_log_and_core_entities",
     "0002_api_cache",
     "0003_paper_details_and_label_corrections",
+    "0004_processing_and_categories",
 ];
 
 /// The schema version this build writes. Devices sync only when theirs match (docs/05 § Versioning).
@@ -30,6 +32,14 @@ pub fn open(path: &Path) -> Result<Connection> {
     let mut conn = Connection::open(path)?;
     migrate(&mut conn)?;
     Ok(conn)
+}
+
+/// The id in column `i`, if it has one.
+pub(crate) fn id_at(row: &Row, i: usize) -> rusqlite::Result<Option<Uuid>> {
+    let text: Option<String> = row.get(i)?;
+    text.map(|t| t.parse())
+        .transpose()
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, Type::Text, Box::new(e)))
 }
 
 fn migrate(conn: &mut Connection) -> Result<()> {
@@ -76,6 +86,26 @@ mod tests {
             migrate(&mut conn).unwrap();
             assert_eq!(user_version(&conn), SCHEMA_VERSION, "from version {start}");
         }
+    }
+
+    /// Version 4: a paper saved before it entered the Inbox when it was saved (D149).
+    #[test]
+    fn papers_saved_before_processing_keep_their_place_in_the_inbox() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for (_, sql) in &MIGRATIONS[..3] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        conn.execute_batch(
+            "INSERT INTO paper (id, created_at, updated_at, created_by_device)
+             VALUES ('p', 'saved', 'edited', 'd')",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let since: String = conn
+            .query_row("SELECT inbox_since FROM paper", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(since, "saved");
     }
 
     /// The naming rule above, and no file in migrations/ left out of the list.

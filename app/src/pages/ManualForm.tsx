@@ -99,7 +99,7 @@ export function ManualForm({
       <div className="paper-header">
         <div className="paper-verbs">
           <button type="submit" form="manual-form" className="button primary">
-            Save
+            {editing ? "Save" : "Save to Inbox"}
           </button>
           <button type="button" className="button quiet" onClick={cancel}>
             Cancel
@@ -126,7 +126,8 @@ export function ManualForm({
             void save();
           }}
         >
-          <h2 className="paper-title">{editing ? "Edit details" : "New paper"}</h2>
+          {!editing && <p className="state-line">New paper · details unverified</p>}
+          <h2 className="form-title">{editing ? "Edit details" : "Add a paper by hand"}</h2>
           {errors.length > 0 && (
             <Notice tone="danger">
               {errors.length === 1
@@ -151,32 +152,38 @@ export function ManualForm({
               <input
                 {...field}
                 className="text-field"
+                placeholder="e.g. Ferracioli-Oda E, Qawasmi A, Bloch MH"
                 value={paper.authors}
                 onChange={(e) => set("authors")(e.target.value)}
               />
             )}
           </FormRow>
-          <FormRow label="Journal">
-            {(field) => (
-              <input
-                {...field}
-                className="text-field"
-                value={paper.journal}
-                onChange={(e) => set("journal")(e.target.value)}
-              />
-            )}
-          </FormRow>
-          <FormRow label="Year" id="manual-Year" error={errorOf("Year")}>
-            {(field) => (
-              <input
-                {...field}
-                className="text-field year"
-                inputMode="numeric"
-                value={paper.year}
-                onChange={(e) => set("year", "Year")(e.target.value)}
-              />
-            )}
-          </FormRow>
+          {/* Journal and Year side by side, Year 120 wide (NewPaperForm, D178). */}
+          <div className="form-pair">
+            <FormRow label="Journal">
+              {(field) => (
+                <input
+                  {...field}
+                  className="text-field"
+                  placeholder="e.g. PLoS One"
+                  value={paper.journal}
+                  onChange={(e) => set("journal")(e.target.value)}
+                />
+              )}
+            </FormRow>
+            <FormRow label="Year" id="manual-Year" error={errorOf("Year")}>
+              {(field) => (
+                <input
+                  {...field}
+                  className="text-field year"
+                  inputMode="numeric"
+                  placeholder="e.g. 2013"
+                  value={paper.year}
+                  onChange={(e) => set("year", "Year")(e.target.value)}
+                />
+              )}
+            </FormRow>
+          </div>
           <FormRow label="DOI" id="manual-Doi" error={errorOf("Doi")}>
             {(field) => (
               <input
@@ -193,6 +200,7 @@ export function ManualForm({
                 {...field}
                 className="text-field"
                 inputMode="url"
+                placeholder="https://"
                 value={paper.url}
                 onChange={(e) => set("url", "Url")(e.target.value)}
               />
@@ -203,7 +211,8 @@ export function ManualForm({
               <textarea
                 {...field}
                 className="text-field"
-                rows={8}
+                rows={6}
+                placeholder="Paste the abstract, if there is one"
                 value={paper.abstract}
                 onChange={(e) => set("abstract")(e.target.value)}
               />
