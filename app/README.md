@@ -7,7 +7,7 @@ The one app that runs on the Windows desktop and the Android phone: a React + Ty
 | [`src/`](src/README.md) | The interface: screens, the map renderer, the theme |
 | [`src-tauri/`](src-tauri/README.md) | The app crate (a member of the root Cargo workspace): Tauri config, permissions, icons, Windows and Android bundling |
 
-The files that make this folder a Vite + React + TypeScript project (`package.json`, `index.html`, `vite.config.ts`, `tsconfig.json`) arrived with Spike 0 and stay for P1 (D87). Step 1.1 removed the spike's test screens: until 1.3 the app only shows whether the vault opened.
+The files that make this folder a Vite + React + TypeScript project (`package.json`, `index.html`, `vite.config.ts`, `tsconfig.json`) arrived with Spike 0 and stay for P1 (D87). Step 1.1 removed the spike's test screens, and the real interface has been here since step 1.3 ([`src/`](src/README.md)).
 
 ## Rules
 
@@ -32,9 +32,9 @@ CI's `app` job ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) start
 }
 ```
 
-`npm run theme` is the theme generator (D101, D110, D118): it reads `src/theme/tokens.json`, exported unchanged from the BioVault Design System, and writes `src/theme/theme.gen.ts`. CI runs it first and fails if the committed `theme.gen.ts` differs. After a new export, run it and commit both files, plus any new font files in `src/assets/fonts/`, which `theme.gen.ts` imports. When it reports problems, fix them in the Design System and export again; neither file is edited by hand. Prettier skips both. The logic is in [`scripts/theme-generator.ts`](scripts/theme-generator.ts), tested in `theme-generator.test.ts` against Export 0 and the sitting 3 `tokens.json` in `scripts/fixtures/` (the first with type), both kept as downloaded.
+`npm run theme` is the theme generator (D101, D110, D118): it reads `src/theme/tokens.json`, exported unchanged from the BioVault Design System, and writes `src/theme/theme.gen.ts`. CI runs it first and fails if the committed `theme.gen.ts` differs. After a new export, run it and commit both files, plus any new font files in `src/assets/fonts/`, which `theme.gen.ts` imports. When it reports problems, fix them in the Design System and export again; neither file is edited by hand. Prettier skips both. The logic is in [`scripts/theme-generator.ts`](scripts/theme-generator.ts), tested in `theme-generator.test.ts` against the committed export, the sitting 3 `tokens.json` in `scripts/fixtures/` (the first with type, kept as downloaded), and a small file with a token or two of every family.
 
-Lint and format config is already here: [`eslint.config.js`](eslint.config.js), [`.prettierrc.json`](.prettierrc.json), [`.prettierignore`](.prettierignore). Vite's React template now ships oxlint and TypeScript 7. When you scaffold, keep these files, skip oxlint, and install:
+Lint and format config is already here: [`eslint.config.js`](eslint.config.js), [`.prettierrc.json`](.prettierrc.json), [`.prettierignore`](.prettierignore). Vite's React template now ships oxlint and TypeScript 7. Spike 0's scaffold kept these files, skipped oxlint, and installed:
 
 ```powershell
 npm i -D eslint @eslint/js typescript-eslint eslint-plugin-react-hooks eslint-plugin-react-refresh globals eslint-config-prettier prettier typescript@~6.0

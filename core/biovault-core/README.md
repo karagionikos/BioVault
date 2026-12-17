@@ -35,7 +35,7 @@ The library: BioVault's data, rules and logic, shared by the Windows and Android
 
 ## Planned modules
 
-From [04 · Core modules](../../docs/04-architecture.md#core-modules). Each becomes a module under `src/`. `sources`, `identity` and `labels` are built (above); `vault`, `suggest` and `ml` grow with their steps.
+From [04 · Core modules](../../docs/04-architecture.md#core-modules). Each becomes a module under `src/`. `sources`, `identity` and `labels` are built (above); `vault`, `suggest` and `ml` grow with their steps. `vault`'s feature functions are in files of their own: `papers`, `findings` and `categories`.
 
 | Module | Responsibility | Phase |
 |---|---|---|
@@ -53,7 +53,7 @@ Specs: data in [03](../../docs/03-data-model.md), sync in [05](../../docs/05-syn
 
 - IDs are UUIDv7. `created_at` and `updated_at` are hybrid-logical-clock stamps. Deletes are soft: `deleted_at` is set ([03](../../docs/03-data-model.md#base-rules-for-every-synced-entity)).
 - Changes are field-level operations, never whole-entity overwrites.
-- Paper status is **derived**: `processed` ⇔ at least one live finding with a non-empty takeaway **and** at least one category. It's recomputed locally and never synced as a decision.
+- Paper status is **derived**: `processed` ⇔ at least one live finding with a non-empty takeaway **and** at least one live category (one in Trash doesn't count, D174). It's recomputed locally and never synced as a decision.
 - A `takeaway` block can never be AI-written (`ai_generated` must be false). This is enforced here, not in the UI (D41): a `CHECK` on the `block` table refuses it on every write, local or synced.
 - A category move that would create a cycle is refused, both when you edit and when an op is applied.
 - Every suggestion shown writes an append-only `suggestion_event` with a feature snapshot (D66).
@@ -61,5 +61,5 @@ Specs: data in [03](../../docs/03-data-model.md), sync in [05](../../docs/05-syn
 
 ## Tests that live here
 
-- Unit tests: status derivation, the AI-takeaway ban, category cycles, identity merge, label derivation, HLC, op apply, and the JSON export round-trip. Since 1.1: HLC, migrations from every earlier version, op recording and refusal, the AI-takeaway ban, and the op-log replay.
+- Unit tests: status derivation, the AI-takeaway ban, category cycles, identity merge, label derivation, HLC, op apply, and the JSON export round-trip. Since 1.1: HLC, migrations from every earlier version, op recording and refusal, the AI-takeaway ban, and the op-log replay. Since 1.4: the status and `inbox_since` through every way in and out of the Inbox, the sets and their replay, category names, cycles and restores, learned suggestions, and fractional orders. Since the review (D190): a lookup never clears a label by not answering, and leaves an edit made meanwhile.
 - Source-client tests against recorded API responses (fixtures), never live servers ([09](../../docs/09-testing-and-release.md#test-layers-d75)). The answers are in [`fixtures/sources/`](fixtures/sources/), listed by request in `index.json`; a request that wasn't recorded fails the test. After changing a client's requests, re-record them from the live APIs with `cargo test -p biovault-core record_fixtures -- --ignored` (set `BIOVAULT_EMAIL` to send your contact email; a placeholder is used otherwise and nothing of it is stored). The recorder removes every abstract but the CC-BY test paper's: the others are their publishers' text, and the repository is public. Europe PMC's search sometimes takes 10 s or more, so a recording can fail on a timeout: run it again. How the sources refuse a key or an email is in [`fixtures/errors/`](fixtures/errors/), recorded by `record_error_fixtures` (same command, that name).

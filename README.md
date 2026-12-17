@@ -8,7 +8,7 @@ A personal research vault for life-science and health research. It's one app on 
 
 **Phase 0 (Spike 0) is done** (2026-11-28). It proved the risky parts before any feature work: Tauri on Windows and Android, SPECTER2 on the phone (0.29 s per abstract), LAN discovery with an encrypted message, and a smooth WebGL map (D84–D86). Its code is on `main` as the starting point for P1 (D87). The full blueprint lives in [`docs/`](docs/README.md).
 
-**P1 step 1.1 is built** (D89): the core crates, the SQLite schema with migrations, and an op log that records every change from the first build on. Next is **step 1.2**, the source clients. Each step starts with its rows of the [list of Spike 0 shortcuts](docs/10-roadmap.md#carried-over-from-spike-0). See the [roadmap](docs/10-roadmap.md).
+**Phase 1, the desktop vault, is half built:** steps 1.1 to 1.4 of eight. The app searches PubMed, Europe PMC and OpenAlex in one box, saves papers to an Inbox (or adds them by DOI, PMID or by hand), and lets you process them: findings with your own takeaway, and nested categories with suggestions that learn from your choices (D90, D167, D188–D190). An op log has recorded every change since the first build (D89), so the vault can sync later without a migration. Next is **step 1.5**: typed links, leads and attachments. Searching your own vault (1.6), the map (1.7) and Trash, export and Settings (1.8) follow. Each step starts with its rows of the carry-over lists in the [roadmap](docs/10-roadmap.md).
 
 ## Repository layout
 
@@ -18,7 +18,7 @@ A personal research vault for life-science and health research. It's one app on 
 | [`app/`](app/README.md) | The Tauri 2 app: React + TypeScript interface in [`src/`](app/src/README.md), app crate and platform config in [`src-tauri/`](app/src-tauri/README.md) |
 | [`ml/`](ml/README.md) | Python: SPECTER2 export, the reader evaluation set, link-model training |
 | [`models/`](models/README.md) | Model files, **never committed**. Only checksums live in git (a fetch script follows in P1 step 1.6) |
-| [`docs/`](docs/README.md) | The blueprint (00–11), the [decision log](docs/decision-log.md) (D1–D89) and the [ADRs](docs/decisions/) |
+| [`docs/`](docs/README.md) | The blueprint (00–11), the [decision log](docs/decision-log.md) (D1–D190) and the [ADRs](docs/decisions/) |
 | [`Cargo.toml`](Cargo.toml) | Cargo workspace root over `core/*` and `app/src-tauri` (D80); `core/sync-sim` joins in P2 step 2.1 |
 | [`deny.toml`](deny.toml) | Rust license check that rejects GPL/AGPL (`cargo deny check licenses`) |
 | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | License policy and every third-party component's license |

@@ -194,7 +194,7 @@ Path view · timeline layout · ClinicalTrials.gov as a searchable source · cus
 
 | Item | Status |
 |---|---|
-| Visual design / identity | Designed in the BioVault Design System (D91), each step's part before that step (D92); 1.3's is done (D166). What any design must cover: [07](07-map-and-interface.md#design-brief) |
+| Visual design / identity | Designed in the BioVault Design System (D91), each step's part before that step (D92); 1.3's and 1.4's are done (D166, D187), and 1.5's is next. What any design must cover: [07](07-map-and-interface.md#design-brief) |
 | Importing existing phone/paper notes | Not planned; add manually (my call) |
 | Importing a Zotero/BibTeX library | Not in v1; candidate for P4 (my call) |
 | Preprint → published version | Offer to merge when the published version appears; build alongside retraction alerts in P3 (my call) |
