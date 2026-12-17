@@ -13,6 +13,7 @@ use super::*;
 use crate::{
     identity::{self, Same},
     labels::{Labels, PeerReview, Retraction, Species, StudyType},
+    vault::Vault,
 };
 
 const QUERY: &str = "melatonin for the treatment of primary sleep disorders";
@@ -122,7 +123,8 @@ fn open_with(http: impl Http + 'static, config: Config) -> Arc<Sources> {
 /// Load more.
 fn search(sources: &Arc<Sources>) -> (Mutex<Search>, Vec<SearchUpdate>) {
     let mut updates = Vec::new();
-    let search = sources.search(QUERY, |update| updates.push(update));
+    let search = Mutex::new(Search::new(QUERY));
+    sources.run(&search, &Source::SEARCH, |update| updates.push(update));
     (search, updates)
 }
 
@@ -655,6 +657,65 @@ fn a_retracted_paper_is_labelled_retracted() {
             .any(|r| r.notices.contains(&Notice::Retracted));
         assert!(retracted, "{source:?}");
     }
+}
+
+/// A saved paper keeps its labels, not the notices behind them, so a lookup must not read a source
+/// that didn't answer as one that found nothing: a retracted paper would stop saying so.
+#[test]
+fn a_partial_lookup_never_clears_a_label() {
+    let online = open(Replay::new(None));
+    let retry = [Source::Unpaywall];
+    for doi in [RETRACTED, WITHDRAWN, MELATONIN] {
+        let full = details(&online, doi).record;
+        let mut vault = Vault::open(Path::new(":memory:")).unwrap();
+        let id = vault.save(&full).unwrap();
+        let saved = vault.record_of(id).unwrap();
+        assert_eq!(saved.labels, full.labels, "{doi}");
+        let after = |sources: &Sources, only: &[Source]| {
+            let last = sources.details(&saved, true, only, |update| {
+                // Nor for a moment, between two answers.
+                assert_eq!(update.record.labels.retraction, saved.labels.retraction);
+            });
+            last.record.labels
+        };
+        assert_eq!(
+            after(&online, &retry),
+            saved.labels,
+            "{doi}: Unpaywall alone"
+        );
+        for host in ["eutils", "ebi.ac.uk", "openalex", "crossref"] {
+            let some = open(Replay::new(Some(host)));
+            let now = after(&some, &Source::ALL);
+            assert_eq!(now.retraction, saved.labels.retraction, "{doi}: no {host}");
+            assert_eq!(
+                now.peer_review, saved.labels.peer_review,
+                "{doi}: no {host}"
+            );
+        }
+
+        // Joining a look-alike no source flags keeps it too.
+        let alike = Record {
+            sources: vec![Source::PubMed],
+            ..Record::default()
+        };
+        vault.join(id, &alike).unwrap();
+        let joined = vault.record_of(id).unwrap().labels;
+        assert_eq!(joined.retraction, saved.labels.retraction, "{doi}: joined");
+    }
+}
+
+/// When every source that reports notices has answered and none does, the old label goes.
+#[test]
+fn a_whole_lookup_can_clear_a_label() {
+    let sources = open(Replay::new(None));
+    let full = details(&sources, MELATONIN).record;
+    let mut wrong = full.clone();
+    wrong.labels.retraction = Retraction::Retracted;
+    let mut vault = Vault::open(Path::new(":memory:")).unwrap();
+    let id = vault.save(&wrong).unwrap();
+    let known = vault.record_of(id).unwrap();
+    let last = sources.details(&known, true, &Source::ALL, |_| {});
+    assert_eq!(last.record.labels, full.labels);
 }
 
 #[test]

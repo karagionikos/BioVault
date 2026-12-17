@@ -1,18 +1,20 @@
 // A paper's findings (C10, D177, D183, D184): the editor while processing, cards once processed.
 // A finding is at most one key result, exactly one takeaway and any number of notes, a note with
-// subnotes one level deep (D96). Blocks save as you type, each with the version it showed when
-// the edit began (AS-10, D89). A new finding is a draft until one of its blocks has text.
+// subnotes one level deep (D96). Blocks save as you type, each save with the version of the text it
+// started from (AS-10, D89). A new finding is a draft until one of its blocks has text.
 
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
 } from "react";
-import { commands, type BlockKind, type Finding } from "../bindings.gen";
+import { commands, type Block, type BlockKind, type Finding } from "../bindings.gen";
 import { useShell } from "../state";
 import { Notice } from "./feedback";
 import { Icon } from "./Icon";
@@ -50,8 +52,6 @@ const draftBlocks = (): Shown[] => [
   { id: null, kind: "Takeaway", text: "", parent: null, version: "" },
 ];
 
-export type FindingsHandle = { addFinding: () => void };
-
 /**
  * The Findings section's body. `editing`: the editor (an Inbox paper being processed, or one that
  * became processed while open, D184); otherwise FindingCards, edited in place by a click or Enter.
@@ -64,6 +64,7 @@ export function Findings({
   draft,
   focusDraft,
   addRequest,
+  onDelete,
   onWorking,
 }: {
   paper: string;
@@ -73,6 +74,7 @@ export function Findings({
   focusDraft: number;
   /** Changes when the section header's Add finding is pressed. */
   addRequest: number;
+  onDelete: (finding: string) => void;
   /** Whether you're typing in a takeaway: the moment waits until you leave it (D184). */
   onWorking: (typing: boolean) => void;
 }) {
@@ -80,6 +82,13 @@ export function Findings({
   // Findings created from a draft keep the draft's key, so its fields keep focus and their text.
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [drafts, setDrafts] = useState<string[]>([]);
+  // The drafts' keys whose findings have arrived. Never a draft's again: deleting such a finding
+  // must not bring its fields back, since they'd save into the deleted one.
+  const [spent, setSpent] = useState<string[]>([]);
+  const arrived = findings.map((f) => aliases[f.id]).filter((k) => k && !spent.includes(k));
+  if (arrived.length) setSpent([...spent, ...arrived]);
+  /** The draft a paper with no finding shows. */
+  const first = `first-${spent.length}`;
   // Where focus goes next: a block by id, or a draft's field. `n` makes each request new.
   type Want = {
     n: number;
@@ -87,7 +96,7 @@ export function Findings({
     draftKey?: string;
     kind?: BlockKind;
     local?: string;
-    end?: boolean;
+    caret?: number;
   };
   const [want, setWant] = useState<Want | null>(null);
   const focused = useRef(0);
@@ -106,14 +115,14 @@ export function Findings({
   const [seenDraft, setSeenDraft] = useState(0);
   if (focusDraft !== seenDraft) {
     setSeenDraft(focusDraft);
-    if (draft) focusOn({ draftKey: "draft-0", kind: "Takeaway" });
+    if (draft) focusOn({ draftKey: first, kind: "Takeaway" });
   }
   const views: View[] = [
     ...findings.map((f) => ({ id: f.id, key: aliases[f.id] ?? f.id, blocks: f.blocks })),
-    ...(draft && findings.length === 0 && !drafts.includes("draft-0") ? ["draft-0"] : [])
+    ...(draft && findings.length === 0 ? [first] : [])
       .concat(drafts)
       // A draft stays until its finding comes back from the core, so its fields never unmount.
-      .filter((k) => !findings.some((f) => aliases[f.id] === k))
+      .filter((k) => !spent.includes(k) && !arrived.includes(k))
       .map((k) => ({ id: null, key: k, blocks: draftBlocks() })),
   ];
 
@@ -128,7 +137,10 @@ export function Findings({
       );
     if (el) {
       el.focus();
-      if (want.end) el.setSelectionRange(el.value.length, el.value.length);
+      if (want.caret !== undefined) {
+        const caret = Math.min(want.caret, el.value.length);
+        el.setSelectionRange(caret, caret);
+      }
       focused.current = want.n;
     }
   });
@@ -155,9 +167,11 @@ export function Findings({
           ids={views.map((x) => x.id)}
           editing={editing || !v.id}
           onCreate={(kind, text) => create(v.key, kind, text)}
-          onFocusBlock={(id, end) => focusOn({ block: id, end })}
+          onFocusBlock={(id, caret) => focusOn({ block: id, caret })}
           onFocusLocal={(local) => focusOn({ local })}
+          onFocusDraft={() => focusOn({ draftKey: v.key })}
           onDropDraft={() => setDrafts((d) => d.filter((k) => k !== v.key))}
+          onDelete={onDelete}
           onWorking={onWorking}
           toast={shell.toast}
         />
@@ -175,7 +189,9 @@ function FindingView({
   onCreate,
   onFocusBlock,
   onFocusLocal,
+  onFocusDraft,
   onDropDraft,
+  onDelete,
   onWorking,
   toast,
 }: {
@@ -186,9 +202,13 @@ function FindingView({
   ids: (string | null)[];
   editing: boolean;
   onCreate: (kind: BlockKind, text: string) => Promise<Finding>;
-  onFocusBlock: (id: string, end?: boolean) => void;
+  /** `caret`: where in its text; past the end is the end. */
+  onFocusBlock: (id: string, caret?: number) => void;
   onFocusLocal: (local: string) => void;
+  /** To the draft's takeaway. */
+  onFocusDraft: () => void;
   onDropDraft: () => void;
+  onDelete: (finding: string) => void;
   onWorking: (typing: boolean) => void;
   toast: ReturnType<typeof useShell>["toast"];
 }) {
@@ -218,6 +238,10 @@ function FindingView({
     return creating.current;
   };
 
+  /** The finding, made with a block's first words; if another block's made it, this one's go as an edit. */
+  const createBlock = async (kind: BlockKind, text: string) =>
+    (await ensure(kind, text)).blocks.find((b) => b.kind === kind)!;
+
   const addNote = (after: Shown | null) => {
     if (!view.id) {
       nextLocal.current += 1;
@@ -246,9 +270,11 @@ function FindingView({
     const after = (made?.blocks ?? blocks).filter((b) => b.id).at(-1)?.id ?? null;
     const b = await commands.addBlock(finding, "Note", after, null, text);
     setLocalOf((m) => ({ ...m, [b.id]: local }));
-    setLocals((l) => l.filter((x) => x !== local));
     return b;
   };
+  // A draft note stays until the paper's reload brings its block, so its field never unmounts.
+  const waiting = locals.filter((l) => !blocks.some((b) => b.id && localOf[b.id] === l));
+  if (waiting.length < locals.length) setLocals(waiting);
   const addKey = () => {
     if (!view.id) return;
     void commands.addBlock(view.id, "KeyResult", null, null, "").then((b) => onFocusBlock(b.id));
@@ -288,11 +314,18 @@ function FindingView({
     void commands.moveBlock(b.id, after, null).then(() => onFocusBlock(b.id!));
   };
   const remove = (b: Shown) => {
+    if (b.local) {
+      const above = blocks.at(-1);
+      setLocals((l) => l.filter((x) => x !== b.local));
+      if (above?.id) onFocusBlock(above.id, Infinity);
+      else onFocusDraft();
+      return;
+    }
     if (!b.id || b.kind === "Takeaway") return;
-    const order = blocks.filter((x) => x.id);
-    const above = order[order.findIndex((x) => x.id === b.id) - 1];
+    const at = blocks.findIndex((x) => x.id === b.id);
+    const next = blocks[at - 1] ?? blocks[at + 1];
     void commands.deleteBlock(b.id).then(() => {
-      if (above?.id) onFocusBlock(above.id, true);
+      if (next?.id) onFocusBlock(next.id, Infinity);
       toast({
         text: b.kind === "KeyResult" ? "Deleted the key result" : "Deleted a note",
         action: { label: "Undo", undo: true, run: () => void commands.restoreBlock(b.id!) },
@@ -353,17 +386,7 @@ function FindingView({
       icon: "delete",
       danger: true,
       separatorBefore: true,
-      onSelect: () =>
-        void commands.deleteFinding(view.id!).then(() =>
-          toast({
-            text: "Deleted a finding",
-            action: {
-              label: "Undo",
-              undo: true,
-              run: () => void commands.restoreFinding(view.id!),
-            },
-          }),
-        ),
+      onSelect: () => onDelete(view.id!),
     });
 
   const keys = (b: Shown) => (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -385,12 +408,6 @@ function FindingView({
     } else if (e.key === "Backspace" && b.kind === "Note" && e.currentTarget.value === "") {
       e.preventDefault();
       remove(b);
-    } else if (e.key === "Escape" && open) {
-      // Only the card closes, not the paper (D140), and it takes the focus back.
-      e.preventDefault();
-      const card = e.currentTarget.closest("section");
-      setOpen(false);
-      window.setTimeout(() => card?.focus());
     }
   };
 
@@ -406,13 +423,14 @@ function FindingView({
 
   if (!editing) {
     // FindingCard: the same blocks without controls; one Tab stop, Enter edits the first block.
-    const first = blocks.find((b) => b.text.trim())?.text ?? "";
+    const takeaway = blocks.find((b) => b.kind === "Takeaway")?.text ?? "";
     return (
       <section
         className={`finding card${several ? " several" : ""}`}
         data-finding={view.key}
+        role="group"
         tabIndex={0}
-        aria-label={`${name}: ${first.split(/\s+/).slice(0, 8).join(" ")}`}
+        aria-label={`${name}: ${takeaway.split(/\s+/).slice(0, 8).join(" ")}`}
         onKeyDown={(e) => {
           if (e.key === "Enter" && e.target === e.currentTarget) {
             e.preventDefault();
@@ -429,9 +447,9 @@ function FindingView({
             <div
               key={b.id ?? b.kind}
               className={`block read${b.parent ? " sub" : ""}`}
-              onClick={() => {
+              onClick={(e) => {
                 setOpen(true);
-                if (b.id) onFocusBlock(b.id, true);
+                if (b.id) onFocusBlock(b.id, clickedAt(e));
               }}
             >
               <span className="block-label">{b.parent ? "Subnote" : labelOf[b.kind]}</span>
@@ -463,7 +481,18 @@ function FindingView({
       data-finding={view.key}
       aria-label={name}
       role="group"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open || e.defaultPrevented) return;
+        // Only the card closes, not the paper (D140), and it takes the focus back.
+        e.preventDefault();
+        const card = e.currentTarget;
+        setOpen(false);
+        window.setTimeout(() => card.focus());
+      }}
       onBlur={(e) => {
+        // Not left: its own menu (drawn in the top layer), or another window in front.
+        if (e.target === document.activeElement) return;
+        if (e.relatedTarget?.closest(".menu")) return;
         if (e.currentTarget.contains(e.relatedTarget as Node)) return;
         if (open) setOpen(false);
         // A draft you leave with nothing written goes (Add finding's, D184).
@@ -489,7 +518,7 @@ function FindingView({
           onDragStart={() => setDragging(b.id)}
           onDrop={drop(b)}
           onKeyDown={keys(b)}
-          onCreate={(text) => (b.local ? createNote(b.local, text) : ensure(b.kind, text))}
+          onCreate={(text) => (b.local ? createNote(b.local, text) : createBlock(b.kind, text))}
           onSaving={setSaving}
           onWorking={b.kind === "Takeaway" ? onWorking : undefined}
         />
@@ -511,6 +540,15 @@ function FindingView({
       </div>
     </section>
   );
+}
+
+/** Where in a block's text a click landed, so the caret goes there (FindingCard). */
+function clickedAt(e: MouseEvent): number {
+  const at = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+  return at?.offsetNode.nodeType === Node.TEXT_NODE &&
+    e.currentTarget.lastChild?.contains(at.offsetNode)
+    ? at.offset
+    : Infinity;
 }
 
 function FindingHeader({ name, items }: { name: string; items: MenuItem[] }) {
@@ -553,7 +591,7 @@ function BlockField({
   onDragStart: () => void;
   onDrop: (e: DragEvent) => void;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
-  onCreate: (text: string) => Promise<unknown>;
+  onCreate: (text: string) => Promise<Block>;
   onSaving: (s: "idle" | "saving" | "saved") => void;
   onWorking?: (typing: boolean) => void;
 }) {
@@ -561,12 +599,25 @@ function BlockField({
   const [failed, setFailed] = useState(false);
   const [inField, setInField] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const fieldId = useId();
   const focused = useRef(false);
-  const base = useRef(block.version);
   const id = useRef(block.id);
-  const timer = useRef<number | undefined>(undefined);
-  const slow = useRef<number | undefined>(undefined);
+  // The version and text the next save starts from: the field's own last save, or what a reload
+  // brought while you weren't in it. A version that arrives while you are isn't yours, so the save
+  // still names the one you started from and 05's rule sees two concurrent edits (D89).
+  const base = useRef(block.version);
   const sent = useRef(block.text);
+  const writing = useRef<Promise<void> | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const keep = (b: { id: string | null; version: string; text: string }) => {
+    id.current = b.id;
+    base.current = b.version;
+    sent.current = b.text;
+  };
+  useEffect(() => {
+    // Stamps sort as text: a reload older than your last save is ignored.
+    if (!focused.current && block.version > base.current) keep(block);
+  });
 
   // A reload brings the core's text: taken in only while you aren't in the field.
   const [known, setKnown] = useState(block.text);
@@ -584,48 +635,33 @@ function BlockField({
 
   const save = async (value: string) => {
     window.clearTimeout(timer.current);
-    if (!id.current) {
-      if (!value.trim()) return;
-      try {
-        await onCreate(value);
-        sent.current = value;
-        setFailed(false);
-        onSaving("saved");
-      } catch {
-        setFailed(true);
-        onSaving("idle");
-      }
-      return;
-    }
-    window.clearTimeout(slow.current);
-    slow.current = window.setTimeout(() => onSaving("saving"), 1000);
+    // One at a time, so each starts from the version the one before it returned.
+    while (writing.current) await writing.current;
+    if (!id.current && !value.trim()) return;
+    let done = () => {};
+    writing.current = new Promise((resolve) => (done = resolve));
+    const slow = window.setTimeout(() => onSaving("saving"), 1000);
     try {
-      const b = await commands.setBlockText(id.current, value, base.current);
-      sent.current = value;
+      if (!id.current) keep(await onCreate(value));
+      if (value !== sent.current)
+        keep(await commands.setBlockText(id.current!, value, base.current));
       setFailed(false);
-      if (!focused.current) base.current = b.version;
       onSaving("saved");
     } catch {
       setFailed(true);
       onSaving("idle");
     } finally {
-      window.clearTimeout(slow.current);
+      window.clearTimeout(slow);
+      writing.current = null;
+      done();
     }
   };
-  const schedule = (value: string, wait = 400) => {
+  const schedule = (value: string) => {
     window.clearTimeout(timer.current);
     // An emptied takeaway waits for you to leave it (D184).
     if (block.kind === "Takeaway" && !value.trim()) return;
-    timer.current = window.setTimeout(() => void save(value), wait);
+    timer.current = window.setTimeout(() => void save(value), 400);
   };
-  // A draft's block got its id: what you typed since goes out as an edit.
-  useEffect(() => {
-    if (block.id && !id.current) {
-      id.current = block.id;
-      base.current = block.version;
-      if (text !== sent.current) schedule(text, 0);
-    }
-  });
 
   const leave = () => {
     focused.current = false;
@@ -661,12 +697,12 @@ function BlockField({
           <Icon name="drag" />
         </span>
       )}
-      <label className="block-label" htmlFor={`block-${block.id ?? block.local ?? block.kind}`}>
+      <label className="block-label" htmlFor={fieldId}>
         {label}
         {block.kind === "Takeaway" && empty && <span className="needed"> · Needed to process</span>}
       </label>
       <textarea
-        id={`block-${block.id ?? block.local ?? block.kind}`}
+        id={fieldId}
         ref={field}
         rows={1}
         data-block={block.id ?? undefined}
@@ -679,7 +715,6 @@ function BlockField({
         onFocus={() => {
           focused.current = true;
           setInField(true);
-          base.current = block.version;
         }}
         onChange={(e) => {
           setText(e.target.value);

@@ -13,6 +13,7 @@ import {
   shortDay,
   shortName,
   trialLink,
+  typedName,
   validEmail,
 } from "./format";
 import { applyFilters, noFilters, sourceCounts, yearError } from "./results";
@@ -26,6 +27,15 @@ describe("names and authors", () => {
     expect(shortName("Jean-Pierre Dupont")).toBe("Dupont JP");
     expect(shortName("European Sleep Research Society")).toBe("European Sleep Research Society");
     expect(shortName("Cochrane")).toBe("Cochrane");
+    expect(shortName("ΑΒ Παπαδόπουλος")).toBe("Παπαδόπουλος ΑΒ");
+  });
+
+  it("the manual form gets a name back as it was typed, whole", () => {
+    expect(typedName("E Ferracioli-Oda")).toBe("Ferracioli-Oda E");
+    expect(typedName("J.A. van der Berg")).toBe("van der Berg J.A.");
+    expect(typedName("ΑΒ Παπαδόπουλος")).toBe("Παπαδόπουλος ΑΒ");
+    expect(typedName("Maria Papadopoulou")).toBe("Maria Papadopoulou");
+    expect(typedName("Cochrane")).toBe("Cochrane");
   });
 
   it("rows keep the first three, then et al. (D139)", () => {

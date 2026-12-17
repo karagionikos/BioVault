@@ -3,31 +3,31 @@
 // (S6, D184): once its moment plays its row's dot fills, and the row stays, "Processed just now",
 // until you move on; then it folds away. A long Inbox draws only what's on screen.
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { manualFrom, savedToast } from "../adder";
-import { AddPopover } from "../adding";
-import {
-  commands,
-  type Identifier,
-  type ManualPaper_Deserialize,
-  type Paper,
-  type PaperRow,
-} from "../bindings.gen";
+import { useCallback, useState } from "react";
+import { savedToast, trashedToast } from "../adder";
+import { commands, type ManualPaper_Deserialize, type Paper, type PaperRow } from "../bindings.gen";
 import { StatusDot, Unverified } from "../components/badges";
 import { Empty } from "../components/feedback";
 import { PaperGrid, type Row } from "../components/PaperList";
-import { PaperView, RowMore } from "../components/PaperView";
+import { PaperPanel } from "../components/PaperPanel";
+import { RowMore } from "../components/PaperView";
 import { MenuButton } from "../components/overlays";
 import { duration } from "../lib/dom";
-import { count, day, shortName } from "../lib/format";
+import { count, day } from "../lib/format";
 import { needs, shownStatus } from "../lib/processing";
-import { leaving, startLookup, useMoments, useShell, useVault, type Then } from "../state";
+import {
+  afterLeaving,
+  useFocusAfterDelete,
+  useMoments,
+  useShell,
+  useVault,
+  type Then,
+} from "../state";
 import { ManualForm } from "./ManualForm";
 
 type Sort = "newest" | "oldest" | "year";
 type Panel =
-  | { kind: "paper"; id: string }
-  | { kind: "form"; start: Partial<ManualPaper_Deserialize>; editing?: string };
+  { kind: "paper"; id: string } | { kind: "form"; start: Partial<ManualPaper_Deserialize> };
 
 export function Inbox({
   active,
@@ -43,9 +43,8 @@ export function Inbox({
   const [sort, setSort] = useState<Sort>("newest");
   const [panel, setPanel] = useState<Panel | null>(null);
   const [focusTitle, setFocusTitle] = useState(0);
-  const [identifierFor, setIdentifierFor] = useState<Paper | null>(null);
-  // The button that opened the Add a DOI or PMID popover gets focus back (C16).
-  const addAnchor = useRef<HTMLElement | null>(null);
+  /** A hand-entered paper whose details are being edited, in the open paper's place (D150). */
+  const [editing, setEditing] = useState<Paper | null>(null);
   const load = useCallback(() => void commands.inbox().then(setPapers), []);
   useVault(load);
   const moments = useMoments();
@@ -58,6 +57,7 @@ export function Inbox({
   const [taken, setTaken] = useState<Then | null>(null);
   if (request !== taken) {
     setTaken(request);
+    setEditing(request?.edit ?? null);
     if (request?.paper) {
       setPanel({ kind: "paper", id: request.paper });
       setFocusTitle((n) => n + 1);
@@ -77,6 +77,15 @@ export function Inbox({
   const openAt = openId ? inOrder.findIndex((p) => p.id === openId) : -1;
   if (openId && openAt >= 0 && (kept?.row !== inOrder[openAt] || kept.at !== openAt))
     setKept({ row: inOrder[openAt], at: openAt });
+  // Leaving the page moves on from a processed row (D148).
+  const [shown, setShown] = useState(active);
+  if (active !== shown) {
+    setShown(active);
+    if (openId && openAt < 0 && moments.played.has(openId)) {
+      setPanel(null);
+      setKept(null);
+    }
+  }
   const stays =
     !!kept &&
     !papers.some((p) => p.id === kept.row.id) &&
@@ -93,58 +102,22 @@ export function Inbox({
       setKept((k) => (k?.row.id === id ? null : k));
     }, duration("base-exit"));
   };
-  // After a delete, focus goes to the next row (D150) once the Inbox no longer lists the deleted
-  // paper; the reload and Delete's own reply can come in either order.
-  const shown = useRef(papers);
-  const focusAfter = useRef<{ gone: string; next: string | null } | null>(null);
-  const focusNext = () => {
-    const after = focusAfter.current;
-    if (!after || shown.current.some((p) => p.id === after.gone)) return;
-    focusAfter.current = null;
-    if (after.next)
-      document.querySelector<HTMLElement>(`.inbox [role=row][data-key="${after.next}"]`)?.focus();
-  };
-  useEffect(() => {
-    shown.current = papers;
-    focusNext();
-  }, [papers]);
-
+  const focusAfterDelete = useFocusAfterDelete(".inbox", sorted);
   const deleted = (id: string) => {
-    const at = sorted.findIndex((p) => p.id === id);
-    setPanel(null);
-    const next = sorted[at + 1] ?? sorted[at - 1];
-    focusAfter.current = { gone: id, next: next?.id ?? null };
-    focusNext();
-    shell.toast({
-      text: "Moved to Trash",
-      action: {
-        label: "Undo",
-        undo: true,
-        run: () =>
-          void commands.restorePaper(id).then(() => {
-            setPanel({ kind: "paper", id });
-            setFocusTitle((n) => n + 1);
-          }),
-      },
+    if (id === openId) setPanel(null);
+    focusAfterDelete(id);
+    trashedToast(shell, id, () => {
+      setPanel({ kind: "paper", id });
+      setFocusTitle((n) => n + 1);
     });
   };
-
   const edit = (paper: Paper) =>
-    setPanel({
-      kind: "form",
-      editing: paper.id,
-      start: formOf(paper),
+    afterLeaving(() => {
+      setPanel({ kind: "paper", id: paper.id });
+      setEditing(paper);
     });
 
-  const addIdentifier = (paper: Paper, id: Identifier) => {
-    const form = { ...formOf(paper), ...manualFrom(id) };
-    void commands.editManual(paper.id, form).then(() => {
-      startLookup(paper.id, false);
-      void commands.refreshDetails(paper.id, null);
-    });
-  };
-
-  const draft = panel?.kind === "form" && !panel.editing;
+  const draft = panel?.kind === "form";
   const rows: Row[] = [
     ...(draft
       ? [
@@ -204,20 +177,18 @@ export function Inbox({
       } as Row;
     }),
   ];
-  const selectedId =
-    panel?.kind === "paper" ? panel.id : panel?.kind === "form" ? (panel.editing ?? "draft") : null;
+  const selectedId = panel?.kind === "paper" ? panel.id : draft ? "draft" : null;
   const selected = selectedId ? rows.findIndex((r) => r.key === selectedId) : -1;
 
   const openRow = (i: number, how: "click" | "enter" | "keys") => {
     const row = rows[i];
     if (!row || row.key === "draft") return;
-    const go = () => {
+    afterLeaving(() => {
       if (row.key !== openId) moveOn();
+      setEditing(null);
       setPanel({ kind: "paper", id: row.key });
       if (how !== "keys") setFocusTitle((n) => n + 1);
-    };
-    if (panel?.kind === "form") void confirmLeave().then((ok) => ok && go());
-    else go();
+    });
   };
 
   return (
@@ -313,7 +284,9 @@ export function Inbox({
           )}
         </div>
         {panel?.kind === "paper" && (
-          <PaperView
+          <PaperPanel
+            editing={editing}
+            onEditing={setEditing}
             target={panel}
             focusKey={focusTitle}
             onClose={() => {
@@ -323,58 +296,19 @@ export function Inbox({
             }}
             onOpenCategory={(id) => shell.go("categories", { category: id })}
             onDeleted={deleted}
-            onEdit={edit}
-            onAddIdentifier={(paper) => {
-              addAnchor.current = document.activeElement as HTMLElement | null;
-              setIdentifierFor(paper);
-            }}
           />
         )}
         {panel?.kind === "form" && (
           <ManualForm
-            key={panel.editing ?? "new"}
             start={panel.start}
-            editing={panel.editing}
-            onCancel={() => setPanel(panel.editing ? { kind: "paper", id: panel.editing } : null)}
+            onCancel={() => setPanel(null)}
             onSaved={(id) => {
               setPanel({ kind: "paper", id });
-              if (!panel.editing) savedToast(shell, id);
+              savedToast(shell, id);
             }}
-          />
-        )}
-        {identifierFor && (
-          <AddPopover
-            anchor={addAnchor}
-            forPaper={(id) => addIdentifier(identifierFor, id)}
-            onClose={() => setIdentifierFor(null)}
-            onByHand={() => setIdentifierFor(null)}
           />
         )}
       </div>
     </main>
   );
-}
-
-/** Asks before leaving the manual form with anything typed (D147). */
-const confirmLeave = (): Promise<boolean> =>
-  leaving.guard ? leaving.guard() : Promise.resolve(true);
-
-/**
- * A hand-entered paper as the manual form's fields, for Edit details and for Add a DOI or PMID
- * (D150): one place, so a new field reaches both. Authors as the form asks for them,
- * "Ferracioli-Oda E, …" (D149).
- */
-function formOf(paper: Paper): ManualPaper_Deserialize {
-  const r = paper.record;
-  return {
-    title: r.title,
-    authors: r.authors.map((a) => shortName(a.name)).join(", "),
-    journal: r.journal ?? "",
-    year: r.year?.toString() ?? "",
-    doi: r.doi ?? "",
-    url: r.url ?? "",
-    abstract: r.abstract,
-    pmid: r.pmid,
-    pmcid: r.pmcid,
-  };
 }

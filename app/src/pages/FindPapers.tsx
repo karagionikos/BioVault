@@ -4,7 +4,7 @@
 // pointer leaves it. A result opens in the paper view beside the list.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { manualFrom, savedToast } from "../adder";
+import { manualFrom, savedToast, trashedToast } from "../adder";
 import { SearchBox } from "../adding";
 import {
   commands,
@@ -24,7 +24,7 @@ import { PaperGrid, type Row } from "../components/PaperList";
 import { PaperView, type ViewTarget } from "../components/PaperView";
 import { MenuButton, Tip } from "../components/overlays";
 import { duration } from "../lib/dom";
-import { Switch } from "../components/forms";
+import { Switch, YearRange } from "../components/forms";
 import { CompareDialog } from "../dialogs/CompareDialog";
 import {
   allOffline,
@@ -48,7 +48,8 @@ import {
   yearError,
   type Filters,
 } from "../lib/results";
-import { useShell } from "../state";
+import { shownStatus } from "../lib/processing";
+import { useMoments, useShell, useVault } from "../state";
 
 // Each search's number, chosen here before the core is asked, so its updates are known however
 // fast they come: a search answered from the cache can report before the command returns.
@@ -97,6 +98,27 @@ export function FindPapers({
   const latest = useRef<SourceRecord[]>([]);
   const seen = useRef(0);
   const arrival = useRef<number[]>([]);
+
+  // A marked paper may be processed, deleted or restored after the search marked it: read while
+  // the page shows a mark, and again when you come back to it.
+  const moments = useMoments();
+  const marked = active && (Object.keys(ownMarks).length > 0 || !!current?.marks.some(Boolean));
+  const refreshMarks = useCallback(() => {
+    if (!marked) return;
+    void commands.vault().then((papers) => {
+      const statuses = new Map(papers.map((p) => [p.id, p.status]));
+      const now = (m: Match | null) => {
+        if (m?.same !== "Yes") return m;
+        const status = statuses.get(m.id);
+        return { ...m, status: status ?? m.status, deleted: !status };
+      };
+      setCurrent((c) => c && { ...c, marks: c.marks.map(now) });
+      setOwnMarks((own) =>
+        Object.fromEntries(Object.entries(own).map(([i, m]) => [i, now(m) as Match])),
+      );
+    });
+  }, [marked]);
+  useVault(refreshMarks);
 
   const loadRecent = useCallback(() => void commands.recentSearches().then(setRecent), []);
   useEffect(loadRecent, [loadRecent]);
@@ -191,7 +213,11 @@ export function FindPapers({
   // Load more stops at the 200 best matches (D178): the sources rank their best first.
   const results = shown.length > LIMIT ? shown.slice(0, LIMIT) : shown;
   const capped = shown.length >= LIMIT;
-  const marks = (i: number) => ownMarks[i] ?? current?.marks[i] ?? null;
+  /** A paper whose moment waits while you type still reads Inbox here too (D184). */
+  const marks = (i: number) => {
+    const m = ownMarks[i] ?? current?.marks[i] ?? null;
+    return m && { ...m, status: shownStatus(m.status, moments.held.has(m.id)) };
+  };
   const visible = useMemo(() => applyFilters(results, filters), [results, filters]);
   const { bySource, overlap } = sourceCounts(results);
   const pending = update?.pending ?? (current && !waiting ? searchedSources : []);
@@ -211,18 +237,22 @@ export function FindPapers({
     if (how !== "keys") setFocusTitle((n) => n + 1);
   };
 
-  const finishSave = (index: number, saved: Promise<string>) =>
+  /** `joined`: it became one with a paper you had, so there's no save to undo. */
+  const finishSave = (index: number, saved: Promise<string>, joined = false) =>
     saved.then(
       (id) => {
-        // The same toast as adding by identifier, so every save can be undone (D178).
-        savedToast(shell, id, "Saved to the Inbox", () => {
-          setSaving((s) => ({ ...s, [index]: undefined as unknown as Saving }));
-          setOwnMarks((m) => ({
-            ...m,
-            [index]: { id, same: "Yes", status: "Inbox", deleted: true },
-          }));
-          if (selected === index) setView({ kind: "preview", record: results[index], match: null });
-        });
+        // The same toasts as adding by identifier, so every save can be undone (D178).
+        if (joined) shell.toast({ text: "Joined with the paper in your vault", icon: "check" });
+        else
+          savedToast(shell, id, "Saved to the Inbox", () => {
+            setSaving((s) => ({ ...s, [index]: undefined as unknown as Saving }));
+            setOwnMarks((m) => ({
+              ...m,
+              [index]: { id, same: "Yes", status: "Inbox", deleted: true },
+            }));
+            if (selected === index)
+              setView({ kind: "preview", record: results[index], match: null });
+          });
         setSaving((s) => ({ ...s, [index]: "saved" }));
         setOwnMarks((m) => ({
           ...m,
@@ -245,6 +275,14 @@ export function FindPapers({
     if (found && found.same === "Likely") {
       const mine = await commands.paper(found.id);
       return setCompare({ index, mine: mine.record, vault: found.id });
+    }
+    if (found && !found.deleted) {
+      // Added since the search marked it: it opens, as adding by identifier does (D147).
+      setOwnMarks((m) => ({ ...m, [index]: found }));
+      setSelected(index);
+      setView({ kind: "paper", id: found.id });
+      setFocusTitle((n) => n + 1);
+      return shell.toast({ text: "Already in your vault" });
     }
     setSaving((s) => ({ ...s, [index]: "saving" }));
     void finishSave(index, commands.saveResult(record, false));
@@ -606,7 +644,17 @@ export function FindPapers({
             save={
               view.kind === "preview" && selected !== null ? saveButton(selected, true) : undefined
             }
-            onDeleted={() => setView(null)}
+            onEdit={(paper) => shell.go("inbox", { paper: paper.id, edit: paper })}
+            onDeleted={(id) => {
+              setView(null);
+              document
+                .querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")
+                ?.focus();
+              trashedToast(shell, id, () => {
+                setView({ kind: "paper", id });
+                setFocusTitle((n) => n + 1);
+              });
+            }}
           />
         )}
       </div>
@@ -633,6 +681,7 @@ export function FindPapers({
               vault
                 ? commands.joinResult(vault, record).then(() => vault)
                 : commands.saveResult(record, true),
+              !!vault,
             );
           }}
         />
@@ -806,35 +855,7 @@ function FilterBar({
           onSelect: () => set({ source: c }),
         }))}
       />
-      {/* YearRange: "Year", two 72-wide fields, From – To (FindPapersFilterBar, D178). */}
-      <span role="group" aria-label="Year" className={`year-range${yearProblem ? " invalid" : ""}`}>
-        <span className="year-label" aria-hidden="true">
-          Year
-        </span>
-        <input
-          className="text-field year"
-          inputMode="numeric"
-          maxLength={4}
-          placeholder="From"
-          aria-label="From year"
-          value={filters.from}
-          aria-invalid={!!yearProblem}
-          onChange={(e) => set({ from: e.target.value.trim() })}
-        />
-        <span className="year-dash" aria-hidden="true">
-          –
-        </span>
-        <input
-          className="text-field year"
-          inputMode="numeric"
-          maxLength={4}
-          placeholder="To"
-          aria-label="To year"
-          value={filters.to}
-          aria-invalid={!!yearProblem}
-          onChange={(e) => set({ to: e.target.value.trim() })}
-        />
-      </span>
+      <YearRange label from={filters.from} to={filters.to} invalid={!!yearProblem} onChange={set} />
       <MenuButton
         label="Study type"
         text={

@@ -44,6 +44,7 @@ import { needs, shownStatus } from "../lib/processing";
 import {
   forgetMoment,
   holdMoment,
+  momentTaken,
   playMoment,
   startLookup,
   useLookup,
@@ -111,7 +112,8 @@ function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): 
 
 /**
  * A row's More (PaperRow: on hover, focus and the selected row, D178): the paper's More menu. The
- * row has only what a list shows, so the paper loads when the pointer or focus reaches the button.
+ * row has only what a list shows, so the paper loads each time the pointer or focus reaches the
+ * button: a long list's rows don't each listen for changes.
  */
 export function RowMore({
   id,
@@ -124,15 +126,11 @@ export function RowMore({
 }) {
   const shell = useShell();
   const [paper, setPaper] = useState<Paper | null>(null);
-  const load = () => {
-    if (!paper || paper.id !== id)
-      void commands.paper(id).then(
-        (p) => setPaper(p),
-        () => setPaper(null),
-      );
-  };
-  // A change to the vault (a refresh, an edit) makes the next opening load it again.
-  useVault(useCallback(() => setPaper(null), []));
+  const load = () =>
+    void commands.paper(id).then(
+      (p) => setPaper(p),
+      () => setPaper(null),
+    );
   const items = paper
     ? paperMenu(paper.record, paper, {
         refresh: () => {
@@ -162,7 +160,6 @@ export function PaperView({
   onDeleted,
   onEdit,
   onAddIdentifier,
-  onMoment,
   onOpenCategory,
 }: {
   target: ViewTarget;
@@ -174,8 +171,6 @@ export function PaperView({
   onDeleted?: (id: string) => void;
   onEdit?: (paper: Paper) => void;
   onAddIdentifier?: (paper: Paper) => void;
-  /** The completion moment played (D136, D184): the Inbox page fills the row's dot. */
-  onMoment?: (id: string) => void;
   /** A category chip's click: its list in the list pane (CategoryChip). */
   onOpenCategory?: (id: string) => void;
 }) {
@@ -206,21 +201,26 @@ export function PaperView({
   }, [id]);
   useVault(load);
   const processing = work && work.id === id ? work.processing : null;
-  const moment = useMoment(id, paper, processing, onMoment);
+  const moment = useMoment(id, paper, processing);
   const lookup = useLookup(id);
   const record = target.kind === "preview" ? target.record : paper?.record;
 
   const body = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const addFinding = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
   // Another paper starts at its top (D156); the scroll event clears the header's hairline.
   const preview = target.kind === "preview" ? target.record : null;
   useLayoutEffect(() => {
     body.current?.scrollTo?.({ top: 0 });
   }, [id, preview]);
+  // Once per request, when the title is there: the paper may still be loading.
+  const focused = useRef(0);
   useLayoutEffect(() => {
-    if (focusKey) title.current?.focus();
-  }, [focusKey]);
+    if (focusKey === focused.current || !title.current) return;
+    focused.current = focusKey;
+    title.current.focus();
+  });
 
   if (!record) {
     return (
@@ -235,6 +235,18 @@ export function PaperView({
     startLookup(paper.id, true);
     void commands.refreshDetails(paper.id, only);
   };
+  const deleteFinding = (finding: string) =>
+    void commands.deleteFinding(finding).then(() => {
+      addFinding.current?.focus();
+      shell.toast({
+        text: "Deleted a finding",
+        action: {
+          label: "Undo",
+          undo: true,
+          run: () => void commands.restoreFinding(finding),
+        },
+      });
+    });
   const handEntered = paper ? !paper.details_verified && paper.record.sources.length === 0 : false;
   const read = paper?.read && readReady(lookup) ? paper.read : null;
   const copy = (what: string, value: string) => {
@@ -276,6 +288,7 @@ export function PaperView({
           <Checklist
             takeaway={moment.takeaway}
             category={moment.category}
+            held={moment.held}
             leaving={moment.leaving}
           />
         )}
@@ -346,10 +359,33 @@ export function PaperView({
                 open={moment.started}
                 reveal={moment.focusDraft + moment.addRequest}
                 action={
-                  <button type="button" className="button quiet small" onClick={moment.addFinding}>
-                    <Icon name="add" />
-                    Add finding
-                  </button>
+                  <>
+                    <button
+                      ref={addFinding}
+                      type="button"
+                      className="button quiet small"
+                      onClick={moment.addFinding}
+                    >
+                      <Icon name="add" />
+                      Add finding
+                    </button>
+                    {/* A single finding has no header of its own: its menu is the section's. */}
+                    {processing.findings.length === 1 && (
+                      <MenuButton
+                        label="More: Finding"
+                        icon="more"
+                        className="button quiet icon-only small"
+                        items={[
+                          {
+                            label: "Delete finding",
+                            icon: "delete",
+                            danger: true,
+                            onSelect: () => deleteFinding(processing.findings[0].id),
+                          },
+                        ]}
+                      />
+                    )}
+                  </>
                 }
               >
                 <Findings
@@ -359,6 +395,7 @@ export function PaperView({
                   draft={processing.findings.length === 0}
                   focusDraft={moment.focusDraft}
                   addRequest={moment.addRequest}
+                  onDelete={deleteFinding}
                   onWorking={moment.typing}
                 />
               </Section>
@@ -954,12 +991,7 @@ function ResizeHandle() {
  * paper stays open: a paper opened processed shows cards and chips, one processed while open keeps
  * the editor and the picker until you next open it.
  */
-function useMoment(
-  id: string | null,
-  paper: Paper | null,
-  processing: Processing | null,
-  onMoment?: (id: string) => void,
-) {
+function useMoment(id: string | null, paper: Paper | null, processing: Processing | null) {
   const shell = useShell();
   const [started, setStarted] = useState<string | null>(null);
   const [focusDraft, setFocusDraft] = useState(0);
@@ -971,8 +1003,10 @@ function useMoment(
   const typingNow = useRef(false);
   const waiting = useRef(false);
   const ready = paper && paper.id === id;
-  if (ready && opened?.id !== id)
+  if (ready && opened?.id !== id) {
     setOpened({ id: paper.id, processed: paper.status === "Processed" });
+    setStarted(null);
+  }
 
   const takeaway = !!processing?.findings.some((f) =>
     f.blocks.some((b) => b.kind === "Takeaway" && b.text.trim()),
@@ -987,11 +1021,10 @@ function useMoment(
     if (!id) return;
     waiting.current = false;
     playMoment(id);
-    onMoment?.(id);
     setLeaving(true);
     window.setTimeout(() => setLeaving(false), duration("base-exit"));
     shell.toast({ text: "Processed" });
-  }, [id, onMoment, shell]);
+  }, [id, shell]);
 
   // The status as it changes while the paper is open.
   useEffect(() => {
@@ -999,11 +1032,11 @@ function useMoment(
     const before = last.current?.id === id ? last.current.status : null;
     last.current = { id, status: paper.status };
     if (before === "Inbox" && paper.status === "Processed") {
-      if (typingNow.current) {
-        holdMoment(id, true);
-        waiting.current = true;
+      if (typingNow.current || momentTaken(id)) {
+        waiting.current = typingNow.current;
+        if (waiting.current) holdMoment(id, true);
       } else play();
-    } else if (before === "Processed" && paper.status === "Inbox") {
+    } else if (before !== "Inbox" && paper.status === "Inbox") {
       forgetMoment(id);
     }
   }, [paper, id, play]);

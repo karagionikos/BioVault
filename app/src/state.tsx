@@ -2,10 +2,11 @@
 // device is online, and moving between pages. The vault itself stays in the core: pages query it
 // and query again when `vaultChanged` arrives (docs/04).
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   events,
   type ManualPaper_Deserialize,
+  type Paper,
   type Source,
   type SourceError,
 } from "./bindings.gen";
@@ -18,6 +19,8 @@ export type Then = {
   query?: string;
   paper?: string;
   manual?: Partial<ManualPaper_Deserialize>;
+  /** Inbox: edit this hand-entered paper's details, with `paper` its id (D150). */
+  edit?: Paper;
   /** Categories: open this category's list (a chip's click, CategoryChip). */
   category?: string;
   /** Categories: rename this row (a restored category's Rename, D181). */
@@ -29,6 +32,12 @@ export type Then = {
  * (D147). It resolves to whether leaving may go on.
  */
 export const leaving: { guard: (() => Promise<boolean>) | null } = { guard: null };
+
+/** Does `go`, once a form with anything typed may be left. */
+export function afterLeaving(go: () => void) {
+  if (leaving.guard) void leaving.guard().then((ok) => ok && go());
+  else go();
+}
 
 export type Shell = {
   toast: (toast: Toast) => void;
@@ -56,6 +65,31 @@ export function useVault(f: () => void) {
     const off = events.vaultChanged.listen(() => f());
     return () => void off.then((unlisten) => unlisten());
   }, [f]);
+}
+
+/**
+ * After a delete, focus goes to the next row (D150) once the list no longer has the deleted paper:
+ * the reload and Delete's own reply can come in either order. `papers`: as the list shows them.
+ */
+export function useFocusAfterDelete(list: string, papers: { id: string }[]) {
+  const shown = useRef(papers);
+  const after = useRef<{ gone: string; next: string } | null>(null);
+  const focus = useCallback(() => {
+    const { gone, next } = after.current ?? {};
+    if (!next || shown.current.some((p) => p.id === gone)) return;
+    after.current = null;
+    document.querySelector<HTMLElement>(`${list} [role=row][data-key="${next}"]`)?.focus();
+  }, [list]);
+  useEffect(() => {
+    shown.current = papers;
+    focus();
+  }, [papers, focus]);
+  return (gone: string) => {
+    const at = shown.current.findIndex((p) => p.id === gone);
+    const next = shown.current[at + 1] ?? shown.current[at - 1];
+    after.current = next && { gone, next: next.id };
+    focus();
+  };
 }
 
 export type Lookup = {
@@ -117,6 +151,8 @@ const played = new Set<string>();
 const momentWatchers = new Set<() => void>();
 const tell = () => momentWatchers.forEach((w) => w());
 
+/** Its moment waits, or has played: the same paper open on another page plays it once (D184). */
+export const momentTaken = (id: string) => held.has(id) || played.has(id);
 /** You're typing the takeaway of a paper that has a category: if it becomes processed, wait. */
 export function holdMoment(id: string, done = false) {
   held.add(id);

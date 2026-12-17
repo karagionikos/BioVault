@@ -9,7 +9,6 @@ export function FormRow({
   required,
   help,
   error,
-  caution,
   id: fieldId,
   children,
 }: {
@@ -19,8 +18,6 @@ export function FormRow({
   required?: boolean;
   help?: ReactNode;
   error?: string | null;
-  /** A line under the field that warns without blocking (D151: no OpenAlex key). */
-  caution?: string | null;
   children: (field: {
     id: string;
     "aria-describedby": string;
@@ -48,12 +45,6 @@ export function FormRow({
           <span>{help}</span>
         )}
       </p>
-      {caution && !error && (
-        <p className="form-note caution">
-          <Icon name="warning" />
-          {caution}
-        </p>
-      )}
     </div>
   );
 }
@@ -102,6 +93,51 @@ export function SecretInput({
       >
         <Icon name={shown ? "hide" : "show"} />
       </button>
+    </span>
+  );
+}
+
+/**
+ * Publication years, From – To (C3, YearRange): digits only, four of them, either side empty for
+ * open-ended. `label` writes "Year" before them. The message for a wrong one is the caller's
+ * (`yearError`), since each bar has its own place for it.
+ */
+export function YearRange({
+  from,
+  to,
+  invalid,
+  label,
+  onChange,
+}: {
+  from: string;
+  to: string;
+  invalid: boolean;
+  label?: boolean;
+  onChange: (years: { from?: string; to?: string }) => void;
+}) {
+  const field = (side: "from" | "to", word: "From" | "To", value: string) => (
+    <input
+      className="text-field year"
+      inputMode="numeric"
+      placeholder={word}
+      aria-label={`${word} year`}
+      aria-invalid={invalid}
+      value={value}
+      onChange={(e) => onChange({ [side]: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+    />
+  );
+  return (
+    <span role="group" aria-label="Year" className={`year-range${invalid ? " invalid" : ""}`}>
+      {label && (
+        <span className="year-label" aria-hidden="true">
+          Year
+        </span>
+      )}
+      {field("from", "From", from)}
+      <span className="year-dash" aria-hidden="true">
+        –
+      </span>
+      {field("to", "To", to)}
     </span>
   );
 }

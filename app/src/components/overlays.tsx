@@ -115,8 +115,8 @@ let warmUntil = 0;
  * A tooltip (D142, D161, D178): paper, one line of caption words, after the hover delay or at once
  * on keyboard focus. Since D178 only controls that show no name of their own have one (icon-only
  * buttons, the sidebar's rail). It stays while the pointer is on its control or on itself, and
- * goes on Esc, on a click, or when the pointer leaves both; never while `off` (its menu is open).
- * `keys` adds keycaps. An icon button's tooltip repeats its name, so it's hidden from screen
+ * goes on Esc, on a click, or when the pointer leaves both; never while `off` (its menu is open),
+ * always while `show` (a drag, which sends no hover). `keys` adds keycaps. An icon button's tooltip repeats its name, so it's hidden from screen
  * readers; `describes` makes it the control's description.
  */
 export function Tip({
@@ -124,12 +124,14 @@ export function Tip({
   keys,
   describes,
   off,
+  show: forced,
   children,
 }: {
   text: string;
   keys?: string[];
   describes?: boolean;
   off?: boolean;
+  show?: boolean;
   children: ReactElement<{ "aria-describedby"?: string }>;
 }) {
   const [open, setOpen] = useState(false);
@@ -153,7 +155,7 @@ export function Tip({
     timer.current = window.setTimeout(hide, duration("fast"));
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const shown = open && !off;
+  const shown = (open || forced) && !off;
   return (
     <span
       ref={anchor}
@@ -316,9 +318,10 @@ export function MenuButton({
             note={note}
             align={align}
             anchor={button}
-            onClose={(chosen) => {
+            onClose={(_, away) => {
               setOpen(false);
-              if (!chosen) button.current?.focus();
+              // Before the item's action runs, so one that opens a field or a popover moves it on.
+              if (!away) button.current?.focus();
             }}
           />
         </Layer>
@@ -340,7 +343,8 @@ function Menu({
   align: "start" | "end";
   /** The button it opened from, or for a submenu the item. */
   anchor: RefObject<HTMLElement | null>;
-  onClose: (chosen: boolean) => void;
+  /** `chosen`: an item ran, so a submenu's parent closes too. `away`: a click outside. */
+  onClose: (chosen: boolean, away?: boolean) => void;
   submenu?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -355,7 +359,7 @@ function Menu({
       const target = e.target as Node;
       if (root.current?.contains(target) || anchor.current?.contains(target)) return;
       if ((target as Element).closest?.(".menu")) return;
-      onClose(true);
+      onClose(true, true);
     };
     if (submenu) return;
     document.addEventListener("mousedown", away);
@@ -363,7 +367,8 @@ function Menu({
   }, [onClose, submenu, anchor]);
   const move = (by: number | "first" | "last") => {
     const all = [
-      ...(root.current?.querySelectorAll<HTMLElement>(":scope > [role^=menuitem]") ?? []),
+      ...(root.current?.querySelectorAll<HTMLElement>(":scope > .menu-entry > [role^=menuitem]") ??
+        []),
     ];
     const at = all.indexOf(document.activeElement as HTMLElement);
     const next =

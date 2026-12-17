@@ -20,6 +20,7 @@ import {
   matches,
   nameProblem,
   pathOf,
+  sameName,
   suggestionName,
   suggestionPlace,
   suggestionWhy,
@@ -83,12 +84,17 @@ export function CategoryPicker({
   );
   useVault(load);
 
+  /** A row or link used from inside the picker goes away: focus stays here, in the field (D184). */
+  const stay = () => {
+    if (root.current?.contains(document.activeElement)) field.current?.focus();
+  };
   const name = (id: string) => nodes.find((n) => n.id === id)?.name ?? "the category";
   const attempt = (label: string, run: () => Promise<unknown>, after?: () => void) =>
     run().then(
       () => {
         setProblem(null);
         setSaid(`Added ${label}`);
+        stay();
         after?.();
       },
       () =>
@@ -97,27 +103,31 @@ export function CategoryPicker({
           retry: () => void attempt(label, run, after),
         }),
     );
-  const accept = (s: Suggestion, rename?: Form) =>
-    attempt(rename?.name ?? suggestionName(s, nodes), () =>
-      commands.acceptSuggestion(
-        paper,
-        s.source,
-        s.key,
-        rename ? rename.name.trim() : null,
-        rename ? rename.parent : s.parent,
-      ),
+  const accept = (s: Suggestion, rename?: Form, after?: () => void) =>
+    attempt(
+      rename?.name.trim() ?? suggestionName(s, nodes),
+      () =>
+        commands.acceptSuggestion(
+          paper,
+          s.source,
+          s.key,
+          rename ? rename.name.trim() : null,
+          rename ? rename.parent : s.parent,
+        ),
+      after,
     );
   const addExisting = (n: CategoryNode) =>
     attempt(n.name, () => commands.addToCategory(paper, n.id));
   const create = (f: Form) => {
-    const issue = nameProblem(f.name, f.parent, nodes);
-    if (issue && !f.s) return setForm({ ...f, error: issue });
+    // A renamed suggestion may have the name of a category there: it's that one (D188).
+    const issue = nameProblem(f.name, f.parent, f.s ? [] : nodes);
+    if (issue) return setForm({ ...f, error: issue });
     const done = () => {
       setForm(null);
       setQuery("");
       field.current?.focus();
     };
-    if (f.s) return accept(f.s, f).then(done);
+    if (f.s) return accept(f.s, f, done);
     return attempt(
       f.name.trim(),
       async () => {
@@ -130,11 +140,17 @@ export function CategoryPicker({
   const remove = (id: string) => {
     const label = name(id);
     void commands.removeFromCategory(paper, id).then(
-      () =>
+      () => {
+        // From the chip's own ×: on to the next chip, else the one before, else to adding one.
+        const chips = [...(root.current?.querySelectorAll<HTMLElement>(".chip-remove") ?? [])];
+        const at = chips.indexOf(document.activeElement as HTMLElement);
+        const add = root.current?.querySelector<HTMLElement>(".chosen > button");
+        if (at >= 0) (chips[at + 1] ?? chips[at - 1] ?? add ?? field.current)?.focus();
         shell.toast({
           text: `Removed ${label}`,
           action: { label: "Undo", undo: true, run: () => void commands.addToCategory(paper, id) },
-        }),
+        });
+      },
       () => setProblem({ text: `Couldn't remove ${label}.`, retry: () => remove(id) }),
     );
   };
@@ -164,7 +180,7 @@ export function CategoryPicker({
     if (r.kind === "category") return addExisting(r.node).then(() => setQuery(""));
     if (r.kind === "suggestion") return accept(r.s).then(() => setQuery(""));
     // Create: if the name is already yours at the top level, that's the one (D175).
-    const same = nodes.find((n) => !n.parent && byName(n.name, r.name) === 0);
+    const same = nodes.find((n) => !n.parent && sameName(n.name, r.name));
     if (same) return addExisting(same).then(() => setQuery(""));
     setForm({ name: r.name, parent: null });
   };
@@ -182,9 +198,6 @@ export function CategoryPicker({
       root.current
         ?.querySelectorAll<HTMLElement>(".chosen .chip-remove")
         [chosen.length - 1]?.focus();
-    } else if (e.key === "Escape" && processed) {
-      e.preventDefault();
-      setOpen(false);
     }
   };
   const rowKeys = (e: KeyboardEvent<HTMLElement>) => {
@@ -246,7 +259,7 @@ export function CategoryPicker({
   );
   if (folded)
     return (
-      <div className="picker folded">
+      <div className="picker folded" ref={root}>
         {chosen.length === 0 && (
           <p className="caption-line">No category yet. A paper needs one to be processed.</p>
         )}
@@ -260,7 +273,16 @@ export function CategoryPicker({
     <div
       className="picker"
       ref={root}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !processed || e.defaultPrevented) return;
+        e.preventDefault();
+        setOpen(false);
+        window.setTimeout(() =>
+          root.current?.querySelector<HTMLElement>(".chosen > button")?.focus(),
+        );
+      }}
       onBlur={(e) => {
+        if (e.target === document.activeElement) return; // another window in front
         if (processed && !e.currentTarget.contains(e.relatedTarget as Node) && !form)
           setOpen(false);
       }}
@@ -331,7 +353,14 @@ export function CategoryPicker({
             ))}
           </select>
           <div className="picker-form-actions">
-            <button type="button" className="button quiet small" onClick={() => setForm(null)}>
+            <button
+              type="button"
+              className="button quiet small"
+              onClick={() => {
+                setForm(null);
+                field.current?.focus();
+              }}
+            >
               Cancel
             </button>
             <button
@@ -380,9 +409,10 @@ export function CategoryPicker({
               onIgnore={
                 r.kind === "suggestion" && !r.ignored
                   ? () =>
-                      void commands
-                        .ignoreSuggestion(paper, r.s.source, r.s.key)
-                        .then(() => setSaid(`Ignored ${suggestionName(r.s, nodes)}`))
+                      void commands.ignoreSuggestion(paper, r.s.source, r.s.key).then(() => {
+                        setSaid(`Ignored ${suggestionName(r.s, nodes)}`);
+                        stay();
+                      })
                   : undefined
               }
             />
@@ -390,12 +420,26 @@ export function CategoryPicker({
           {!query && (
             <div className="picker-links">
               {!more && shown.length > 5 && (
-                <button type="button" className="text-button" onClick={() => setMore(true)}>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setMore(true);
+                    stay();
+                  }}
+                >
                   Show {count(shown.length - 5)} more
                 </button>
               )}
               {!showIgnored && found.ignored.length > 0 && (
-                <button type="button" className="text-button" onClick={() => setShowIgnored(true)}>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setShowIgnored(true);
+                    stay();
+                  }}
+                >
                   Show {count(found.ignored.length)} ignored
                 </button>
               )}
@@ -436,7 +480,7 @@ export function CategoryPicker({
         </div>
       )}
       {notice}
-      <span className="visually-hidden" role="status">
+      <span className="sr-only" role="status">
         {said}
       </span>
     </div>
@@ -475,7 +519,12 @@ function PickerRow({
   }
   return (
     <div className={`suggestion-row${highlighted ? " highlighted" : ""}`}>
-      <button type="button" className="row-add" onClick={onChoose} aria-label={`Add ${name}`}>
+      <button
+        type="button"
+        className="row-add"
+        onClick={onChoose}
+        aria-label={row.kind === "create" ? name : `Add ${name}`}
+      >
         <span className="add-circle">
           <Icon name="add" />
         </span>

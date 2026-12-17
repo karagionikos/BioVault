@@ -41,7 +41,7 @@ erDiagram
 | Field | Type | Notes |
 |---|---|---|
 | id | uuid | |
-| doi, pmid, pmcid, openalex_id | text, nullable | Identity keys, normalized (lowercase DOI, no prefix) — see identity merge in [06](06-sources-and-search.md) |
+| doi, pmid, pmcid, openalex_id | text, nullable | Identity keys, normalized (lowercase DOI, no prefix) — see identity merge in [06](06-sources-and-search.md). Each has an index, since every search result is looked up by them (schema 5, D190) |
 | title, abstract | text | `abstract` is the whole text, as now: search, trial numbers and SPECTER2 read it |
 | abstract_parts | json | **Since 1.3 (D150, D153).** `[{label?, text}]`, the abstract's parts as the source gives them, so the paper view can draw each label as a heading: PubMed's `AbstractText` with its `Label` attribute, Europe PMC's `<h4>` headings, Crossref's JATS section titles (none in the fixtures yet). Empty for an unstructured abstract (OpenAlex has none) and a hand-typed one. Parts and `abstract` always come from the same record when records are combined (`identity::combine`), so they never disagree |
 | authors | json | `[{name, orcid?}]`. `name` in the sources' "Given Family" order: names typed in the manual form as "Surname Initials" are stored that way too ("Ferracioli-Oda E" → "E Ferracioli-Oda"), since `identity::surname` reads the last word, and are shown as typed (D149) |
@@ -118,7 +118,7 @@ Binary content (screenshots, later PDFs) is stored as files named by content has
 
 ### Category & membership
 - **Category:** id, name, parent_id (nullable = root), color (unused: the map has no category colors, D94), order.
-  - **`name`** is 1 to 60 characters, trimmed at both ends, and unique among its parent's live children in any case. The core enforces this from step 1.4, with the cycle check, on the edits made on this device (D174); two devices can still create the same name before they sync ([05](05-sync-spec.md#merge-rules-per-data-type)).
+  - **`name`** is 1 to 60 characters, trimmed at both ends, and unique among its parent's live children in any case. The core has enforced this since step 1.4, with the cycle check, on the edits made on this device (D174); two devices can still create the same name before they sync ([05](05-sync-spec.md#merge-rules-per-data-type)).
   - **`order`** is still written, but the interface sorts by name, so an order of your own could come later without a migration (D173).
 - **Membership:** `(paper_id, category_id)` with add/remove operations (observed-remove set semantics, [05](05-sync-spec.md)). Each add is a row, named by its op; a remove names the adds it had seen and takes away only those (D188).
 - **Restore (D181):** a category comes back under its old parent, with the sub-categories that went to Trash with it and all its memberships. If its name was taken there meanwhile, it gets " (2)", or the next free number, and a long name loses characters so it stays within 60. A parent still in Trash comes back too (the parents only, not their other sub-categories); if the parent was purged, the category comes back at the top level.
@@ -158,7 +158,7 @@ Snapshotting features at decision time is what makes later training honest (no l
 - **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)
-`devices` (paired peers: id, name, public key, last_seen) · `op_log` and `version_vector` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `trash_purge_queue`.
+`local` (this device's id and its [settings](#settings)) · `op_log` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL). To come: `trash_purge_queue` (step 1.8), and `devices` (paired peers: id, name, public key, last_seen) and `version_vector` ([05](05-sync-spec.md)) in Phase 2.
 
 ## Size check at target scale (D34)
 ~1,000 papers, ~2,000 findings, ~5,000 blocks, ~3,000 links → well under 50 MB of database including fingerprints (≈3 KB each at f32). Screenshots dominate storage, not data.

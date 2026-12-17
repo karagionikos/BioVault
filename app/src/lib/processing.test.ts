@@ -1,5 +1,5 @@
-// Step 1.4's words and sorting (D173–D186): the tree, the name rules, a restored name, a paper's
-// needs, the suggestions' words.
+// Step 1.4's words and sorting (D173–D186): the tree, the name rules, a paper's needs, the
+// suggestions' words.
 
 import { describe, expect, it } from "vitest";
 import type { CategoryNode, Suggestion } from "../bindings.gen";
@@ -7,7 +7,6 @@ import {
   buildTree,
   checklistWords,
   flatten,
-  freeName,
   matches,
   nameProblem,
   needs,
@@ -70,7 +69,7 @@ describe("the category tree (D173)", () => {
   });
 });
 
-describe("names (D174, D181)", () => {
+describe("names (D174)", () => {
   it("are 1 to 60 characters, trimmed, unique among siblings in any case", () => {
     expect(nameProblem("   ", null, nodes)).toBe("A category needs a name.");
     expect(nameProblem("x".repeat(61), null, nodes)).toBe("Use 60 characters or fewer.");
@@ -80,13 +79,11 @@ describe("names (D174, D181)", () => {
     expect(nameProblem("Insomnia", null, nodes)).toBeNull();
     expect(nameProblem("Insomnia", "s", nodes, "i")).toBeNull();
   });
-  it('a restored category whose name is taken comes back as "Sleep (2)", within 60', () => {
-    expect(freeName("Sleep", ["sleep"])).toBe("Sleep (2)");
-    expect(freeName("Sleep", ["Sleep", "Sleep (2)"])).toBe("Sleep (3)");
-    expect(freeName("Rest", ["Sleep"])).toBe("Rest");
-    const long = "y".repeat(60);
-    expect(freeName(long, [long])).toHaveLength(60);
-    expect(freeName(long, [long]).endsWith(" (2)")).toBe(true);
+  it("differ by an accent or a leading zero, as the core has them", () => {
+    const mine = [n("1", "Café"), n("2", "Phase 2")];
+    expect(nameProblem("Cafe", null, mine)).toBeNull();
+    expect(nameProblem("Phase 02", null, mine)).toBeNull();
+    expect(nameProblem("CAFÉ", null, mine)).toBe("There's already a category called Café here.");
   });
 });
 
@@ -97,6 +94,8 @@ describe("what a paper needs (D149, D184)", () => {
     expect(needs(false, false)).toBe("needs a takeaway and a category");
     expect(checklistWords(true, false)).toBe("Takeaway written. Category still needed.");
     expect(checklistWords(true, true)).toBe("Processed.");
+    // Until the moment plays, it isn't said (D184).
+    expect(checklistWords(true, true, true)).toBe("Takeaway written. Category chosen.");
   });
 });
 

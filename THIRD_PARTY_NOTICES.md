@@ -33,7 +33,7 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | `tauri-plugin-opener` with `open` | 2.7.3 · 5.4.5 | plugin: Apache-2.0 OR MIT · open: MIT | Opening Read, Open in, Google Scholar and trial registry links in the system browser (step 1.3) | Tauri Programme within The Commons Conservancy; Sebastian Thiel (open) |
 | `tauri-specta`, `specta` and their macros, `specta-serde`, `specta-typescript` (release candidates, pinned exactly) | 2.0.0-rc.30 · 2.0.0-rc.29 · 0.0.16 · 0.0.16 | MIT | Typed commands and events between the core and the interface (step 1.3, docs/04) | Oscar Beaumont, Brendan Allan and the Specta contributors |
 | `serde` (feature `derive`) | 1.0.229 | MIT OR Apache-2.0 | Sending the core's types to the interface | Erick Tryzelaar, David Tolnay |
-| `roxmltree` | 0.21.1 | MIT OR Apache-2.0 | Reading PubMed's XML (step 1.2) | Yevhenii Reizner |
+| `roxmltree` | 0.21.2 | MIT OR Apache-2.0 | Reading PubMed's XML (step 1.2) | Yevhenii Reizner |
 | `mdns-sd` | 0.22.0 | Apache-2.0 OR MIT | LAN discovery (`_biovault._tcp.local`) | Han Xu |
 | `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |
 | **SPECTER2**: `allenai/specter2_base` + adapters `allenai/specter2` (proximity), `allenai/specter2_adhoc_query`, exported to int8 ONNX | — | **Apache-2.0**: ship its license text and credit AllenAI | Fingerprints | Allen Institute for AI (AI2) |
@@ -43,7 +43,7 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 
 ## Fonts (D116)
 
-Three families chosen at design sitting 3. Their six WOFF2 files are in `app/src/assets/fonts/` since Export 1 (2026-12-06, D125), with the Design System's `OFL.txt` beside them. The web build bundles them once step 1.3's shell imports the theme file. Each file is the Google Fonts release (github.com/google/fonts: `ofl/sourcesans3`, `ofl/sourceserif4`, `ofl/sourcecodepro`), unmodified apart from WOFF2 compression; only the file names are BioVault's. Step 1.8 ships these notices and the license text with the app, with the other notices.
+Three families chosen at design sitting 3. Their six WOFF2 files are in `app/src/assets/fonts/` since Export 1 (2026-12-06, D125), with the Design System's `OFL.txt` beside them. The web build has bundled them since step 1.3, when the shell started importing the theme file. Each file is the Google Fonts release (github.com/google/fonts: `ofl/sourcesans3`, `ofl/sourceserif4`, `ofl/sourcecodepro`), unmodified apart from WOFF2 compression; only the file names are BioVault's. Step 1.8 ships these notices and the license text with the app, with the other notices.
 
 **Never subset or modify these files.** All three carry the Reserved Font Name "Source". Under the OFL a modified copy, a subset included, may not use that name, so it would have to be renamed. They ship whole (D116).
 

@@ -38,6 +38,9 @@ const core = vi.hoisted(() => {
       recognize: vi.fn(),
       addByIdentifier: vi.fn(),
       search: vi.fn(),
+      check: vi.fn(),
+      joinResult: vi.fn(() => Promise.resolve(null)),
+      saveResult: vi.fn(),
       searchMore: vi.fn(() => Promise.resolve(null)),
       recentSearches: vi.fn(() => Promise.resolve([])),
       inbox: vi.fn(),
@@ -360,6 +363,28 @@ describe("Esc closes the topmost thing first (D140)", () => {
     expect(page).toHaveBeenCalledTimes(1);
   });
 
+  it("a menu's arrows move through its items, and choosing one gives focus back first (Menu)", () => {
+    const chosen: string[] = [];
+    const item = (label: string) => ({
+      label,
+      onSelect: () => chosen.push(`${label}, from ${document.activeElement?.textContent}`),
+    });
+    withShell(<MenuButton label="More" text="More" items={["One", "Two", "Three"].map(item)} />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    const at = () => document.activeElement?.textContent;
+    expect(at()).toBe("One");
+    press("ArrowDown");
+    expect(at()).toBe("Two");
+    press("End");
+    expect(at()).toBe("Three");
+    press("ArrowDown");
+    expect(at()).toBe("One");
+    fireEvent.click(document.activeElement!);
+    expect(chosen).toEqual(["One, from More"]);
+    expect(at()).toBe("More");
+  });
+
   it("a tooltip stays while the pointer is on it, and goes on Esc first (D161)", async () => {
     const page = vi.fn();
     render(
@@ -437,6 +462,39 @@ describe("adding by DOI or PMID (D147, D159, D164)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add to Inbox" }));
     await screen.findByText("Couldn't reach the sources. Your PMID may be fine.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+});
+
+describe("adding while offline (D147)", () => {
+  it("only the last one waits: a new text, or a new add, gives up the one before", async () => {
+    const online = (value: boolean) =>
+      Object.defineProperty(navigator, "onLine", { value, configurable: true });
+    core.commands.recognize.mockImplementation((text: string) =>
+      Promise.resolve({ id: { kind: "Doi", value: text }, maybe_pmid: null }),
+    );
+    core.commands.addByIdentifier.mockResolvedValue({ kind: "NotFound" });
+    online(false);
+    withShell(<AddPopover anchor={createRef()} onClose={vi.fn()} onByHand={vi.fn()} />);
+    const field = screen.getByLabelText("DOI, PMID or PMCID");
+    const add = async (text: string) => {
+      fireEvent.change(field, { target: { value: text } });
+      await screen.findByText("Looks like a DOI");
+      fireEvent.click(screen.getByRole("button", { name: "Add to Inbox" }));
+      await screen.findByText(/Adding waits for the internet/);
+    };
+    await add("10.1/wrong");
+    await add("10.1/right");
+    online(true);
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    const asked = core.commands.addByIdentifier.mock.calls.map((c) => c[0].value);
+    expect(asked).toEqual(["10.1/right"]);
+
+    online(false);
+    await add("10.1/given-up");
+    fireEvent.change(field, { target: { value: "" } });
+    online(true);
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    expect(core.commands.addByIdentifier).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -549,6 +607,103 @@ describe("Find papers (D146)", () => {
     expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
   });
 
+  it("a result's mark follows its paper: processed, in Trash, and back (D146)", async () => {
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      const mark = { id: "p1", same: "Yes", status: "Inbox", deleted: false };
+      core.send("searchEvent", { ...update([result("First paper")]), search: n, marks: [mark] });
+      return Promise.resolve(null);
+    });
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    await screen.findByText("In vault · inbox");
+    const vaultHolds = async (papers: unknown[]) => {
+      core.commands.vault.mockResolvedValue(papers as never);
+      await act(async () => core.send("vaultChanged", null));
+    };
+    await vaultHolds([{ id: "p1", status: "Processed" }]);
+    await screen.findByText("In vault · processed");
+    await vaultHolds([]);
+    await screen.findByRole("button", { name: "Save" });
+    await vaultHolds([{ id: "p1", status: "Processed" }]);
+    await screen.findByText("In vault · processed");
+  });
+
+  describe("saving a result you turn out to have (D142, D147)", () => {
+    const save = async (same: "Yes" | "Likely") => {
+      core.commands.search.mockImplementation((_query: string, n: number) => {
+        core.send("searchEvent", { ...update([result("A result")]), search: n });
+        return Promise.resolve(null);
+      });
+      core.commands.check.mockResolvedValue({
+        id: "mine",
+        same,
+        status: "Processed",
+        deleted: false,
+      });
+      core.commands.vault.mockResolvedValue([{ id: "mine", status: "Processed" }] as never);
+      core.commands.paper.mockResolvedValue({
+        id: "mine",
+        record: { ...result("Mine"), doi: null },
+        labels,
+        own: { study_type: null, species: null, peer_review: null, retraction: null },
+        status: "Processed",
+        details_verified: true,
+        saved_at: 0,
+        deleted: false,
+        back: false,
+        read: null,
+      });
+      withShell(<FindPapers active request={null} focusKey={0} />);
+      search("melatonin");
+      fireEvent.click(within(await screen.findByRole("row")).getByRole("button", { name: "Save" }));
+    };
+    const said = () => vi.mocked(shell.toast).mock.lastCall![0];
+
+    it("opens it, and saves nothing", async () => {
+      await save("Yes");
+      await waitFor(() => expect(said()).toEqual({ text: "Already in your vault" }));
+      expect(core.commands.saveResult).not.toHaveBeenCalled();
+      expect(core.commands.paper).toHaveBeenCalledWith("mine");
+      expect(await screen.findByText("In vault · processed")).toBeTruthy();
+    });
+
+    it("joining them never offers an Undo that would trash your paper", async () => {
+      await save("Likely");
+      fireEvent.click(await screen.findByRole("button", { name: "Same paper: join" }));
+      await waitFor(() => expect(core.commands.joinResult).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(said()).toEqual({ text: "Joined with the paper in your vault", icon: "check" }),
+      );
+    });
+  });
+
+  it("reads the vault for its marks only on screen, and only with something marked", async () => {
+    const reads = () => core.commands.vault.mock.calls.length;
+    const changes = () => act(async () => core.send("vaultChanged", null));
+    const page = (active: boolean) => (
+      <ShellContext.Provider value={shell}>
+        <FindPapers active={active} request={null} focusKey={0} />
+      </ShellContext.Provider>
+    );
+    core.commands.vault.mockResolvedValue([{ id: "p1", status: "Processed" }] as never);
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      const mark = { id: "p1", same: "Yes", status: "Inbox", deleted: false };
+      core.send("searchEvent", { ...update([result("First")]), search: n, marks: [mark] });
+      return Promise.resolve(null);
+    });
+    const { rerender } = render(page(true));
+    await changes();
+    expect(reads()).toBe(0);
+    search("melatonin");
+    await screen.findByText("In vault · processed");
+    await act(async () => rerender(page(false)));
+    const before = reads();
+    await changes();
+    expect(reads()).toBe(before);
+    rerender(page(true));
+    await waitFor(() => expect(reads()).toBe(before + 1));
+  });
+
   it("stops at the 200 best matches, with no Load more after them (D178)", async () => {
     const many = Array.from({ length: 230 }, (_, i) => ({
       ...result(`Paper ${i}`),
@@ -622,6 +777,37 @@ describe("offline is checked, not assumed (D145, D178)", () => {
     fireEvent.focus(window);
     await act(async () => answers[2](false));
     expect(screen.getByText(/You're offline/)).toBeTruthy();
+  });
+});
+
+describe("the shell's regions (D140)", () => {
+  it("Tab and F6 go sidebar → list pane → main area; F6 lands on the tree's row", async () => {
+    core.commands.appState.mockResolvedValue({
+      vault_error: null,
+      schema_version: 4,
+      counts: { papers: 0, inbox: 0, last_saved: null },
+      settings_needed: false,
+    });
+    core.commands.settings.mockResolvedValue({ saved: { email: "me@example.org" }, draft: null });
+    core.commands.inbox.mockResolvedValue([]);
+    core.commands.online.mockResolvedValue(true);
+    core.commands.vault.mockResolvedValue([]);
+    core.commands.categories.mockResolvedValue([
+      { id: "s", name: "Sleep", parent: null, count: 0 },
+    ] as never);
+    render(<App />);
+    const row = await screen.findByRole("button", { name: "Categories" });
+    fireEvent.click(row);
+    const sleep = await screen.findByRole("treeitem");
+    const inOrder = [...document.querySelectorAll("[data-region]")].filter(
+      (r) => !r.closest("[hidden]"),
+    );
+    expect(inOrder.map((r) => r.getAttribute("data-region"))).toEqual(["sidebar", "pane", "main"]);
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "F6" });
+    expect(document.activeElement).toBe(sleep);
+    fireEvent.keyDown(sleep, { key: "F6" });
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
   });
 });
 

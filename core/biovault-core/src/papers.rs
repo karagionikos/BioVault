@@ -191,6 +191,11 @@ pub struct FieldError {
     pub message: String,
 }
 
+/// The paper sharing an identifier, a live one first. Migration 0005 indexes the four columns.
+const BY_IDENTIFIER: &str = "SELECT id, status, deleted_at IS NOT NULL FROM paper
+     WHERE doi = ?1 OR pmid = ?2 OR pmcid = ?3 OR openalex_id = ?4
+     ORDER BY deleted_at IS NOT NULL, created_at";
+
 /// What `read_row` reads, in order, of the papers `which` picks.
 fn select(which: &str) -> String {
     format!("SELECT {COLUMNS}, {TAKEAWAY} FROM paper {which}")
@@ -249,10 +254,7 @@ impl Vault {
         if ids.iter().all(|id| id.is_none()) {
             return Ok(None);
         }
-        let mut by_id = self.conn.prepare_cached(
-            "SELECT id, status, deleted_at IS NOT NULL FROM paper WHERE doi = ?1 OR pmid = ?2
-             OR pmcid = ?3 OR openalex_id = ?4 ORDER BY deleted_at IS NOT NULL, created_at",
-        )?;
+        let mut by_id = self.conn.prepare_cached(BY_IDENTIFIER)?;
         let row = |row: &Row| -> rusqlite::Result<(String, String, bool)> {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         };
@@ -292,23 +294,30 @@ impl Vault {
         self.create(Kind::Paper, fields)
     }
 
-    /// Writes a lookup's result into the paper: each column whose value changed, one op each,
-    /// never your label corrections (D144). `found`: a source has the paper, so a hand-entered
-    /// one is confirmed (D150).
-    pub fn update_details(&mut self, id: Uuid, record: &Record, found: bool) -> Result<()> {
+    /// Writes a lookup's answer into the paper: each column it changed since `before` (the answer
+    /// before it, or the paper as the lookup found it), one op each, so an edit you made meanwhile
+    /// stays. Never your label corrections (D144). `found`: a source has the paper, so a
+    /// hand-entered one is confirmed (D150).
+    pub fn update_details(
+        &mut self,
+        id: Uuid,
+        before: &Record,
+        record: &Record,
+        found: bool,
+    ) -> Result<()> {
         let paper = self.paper(id)?;
-        let mut now = columns(&paper.record);
-        now.insert("details_verified".into(), json!(paper.details_verified));
-        let mut new = columns(record);
-        if found {
-            new.insert("details_verified".into(), json!(true));
-        }
-        for (field, value) in new {
-            if now.get(&field) != Some(&value) {
-                self.set_field(Kind::Paper, id, &field, value)?;
+        let (before, now) = (columns(before), columns(&paper.record));
+        self.transact(|w| {
+            for (field, value) in columns(record) {
+                if before[&field] != value && now[&field] != value {
+                    w.set_field(Kind::Paper, id, &field, value)?;
+                }
             }
-        }
-        Ok(())
+            if found && !paper.details_verified {
+                w.set_field(Kind::Paper, id, "details_verified", json!(true))?;
+            }
+            Ok(())
+        })
     }
 
     /// "Same paper: join" (D142, D144): the paper you have and a source's record of it become one,
@@ -319,9 +328,9 @@ impl Vault {
             likely: Vec::new(),
             ..record.clone()
         };
-        let mut joined = identity::combine(vec![source, mine]);
+        let mut joined = identity::combine(vec![source, mine.clone()]);
         joined.labels = crate::labels::derive(&joined);
-        self.update_details(id, &joined, true)
+        self.update_details(id, &mine, &joined, true)
     }
 
     /// Sets your value of a label (D144), or with `None` clears it ("Back to the sources' value").
@@ -360,13 +369,13 @@ impl Vault {
             Ok(record) => record,
             Err(errors) => return Ok(Err(errors)),
         };
-        let now = self.record_of(id)?;
+        let before = self.record_of(id)?;
         let record = Record {
-            sources: now.sources,
-            labels: now.labels,
+            sources: before.sources.clone(),
+            labels: before.labels,
             ..typed
         };
-        self.update_details(id, &record, false)?;
+        self.update_details(id, &before, &record, false)?;
         Ok(Ok(()))
     }
 
@@ -443,6 +452,7 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
         peer_review: PeerReview::from_column(&label(18)?),
         retraction: Retraction::from_column(&label(19)?),
     };
+    let (preprint, notices) = labels.evidence();
     let sources: Vec<String> = json(row, 24)?;
     let record = Record {
         sources: sources.iter().filter_map(|s| Source::from_key(s)).collect(),
@@ -466,6 +476,8 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
         best_oa_url: row.get(21)?,
         oa_checked_at: row.get(22)?,
         url: row.get(23)?,
+        preprint,
+        notices,
         ..Record::default()
     };
     let own_labels = OwnLabels {
@@ -741,6 +753,7 @@ mod tests {
             }],
             trial_ids: vec!["NCT01234567".into()],
             oa_checked_at: Some(1_765_000_000_000),
+            preprint: Some(false),
             labels: Labels {
                 study_type: StudyType::MetaAnalysis,
                 species: Species::Human,
@@ -829,7 +842,9 @@ mod tests {
             },
             ..melatonin()
         };
-        vault.update_details(id, &refreshed, true).unwrap();
+        vault
+            .update_details(id, &melatonin(), &refreshed, true)
+            .unwrap();
         let paper = vault.paper(id).unwrap();
         assert_eq!(paper.record.labels.study_type, StudyType::Rct); // the sources' value
         assert_eq!(paper.labels.study_type, StudyType::SystematicReview); // yours, shown
@@ -855,10 +870,87 @@ mod tests {
         let before = ops(&vault);
         let mut record = melatonin();
         record.best_oa_url = Some("https://example.org/free.pdf".into());
-        vault.update_details(id, &record, true).unwrap();
+        vault
+            .update_details(id, &melatonin(), &record, true)
+            .unwrap();
         assert_eq!(ops(&vault), before + 1);
         let paper = vault.paper(id).unwrap();
         assert_eq!(paper.read.map(|r| r.kind), Some(ReadKind::FreeCopy));
+    }
+
+    /// A lookup's answers land one by one, while you may be editing: each writes only what it
+    /// changed, so your edit stays, and an answer that goes back to the first value is written too.
+    #[test]
+    fn a_lookup_leaves_an_edit_made_meanwhile() {
+        let mut vault = memory();
+        let typed = |title: &str| ManualPaper {
+            title: title.into(),
+            ..ManualPaper::default()
+        };
+        let id = vault.add_manual(&typed("Tpyo")).unwrap().unwrap();
+        let known = vault.record_of(id).unwrap(); // the lookup starts
+        vault.edit_manual(id, &typed("Typo")).unwrap().unwrap();
+        let nothing_found = Record {
+            oa_checked_at: Some(5),
+            ..known.clone()
+        };
+        vault
+            .update_details(id, &known, &nothing_found, false)
+            .unwrap();
+        let record = vault.record_of(id).unwrap();
+        assert_eq!(
+            (record.title.as_str(), record.oa_checked_at),
+            ("Typo", Some(5))
+        );
+
+        let titled = |title: &str| Record {
+            title: title.into(),
+            ..nothing_found.clone()
+        };
+        let (first, second) = (titled("From OpenAlex"), titled("Tpyo"));
+        vault
+            .update_details(id, &nothing_found, &first, true)
+            .unwrap();
+        vault.update_details(id, &first, &second, true).unwrap();
+        assert_eq!(vault.record_of(id).unwrap().title, "Tpyo");
+    }
+
+    /// The README's rule: a change of several ops is recorded whole, or not at all.
+    #[test]
+    fn details_are_written_all_or_none() {
+        let mut vault = memory();
+        let id = vault.save(&melatonin()).unwrap();
+        let refuse = "CREATE TEMP TRIGGER refuse BEFORE UPDATE OF year ON paper
+                      BEGIN SELECT RAISE(ABORT, 'refused'); END";
+        vault.conn.execute_batch(refuse).unwrap();
+        let record = Record {
+            title: "Another title".into(),
+            year: Some(2014),
+            ..melatonin()
+        };
+        assert!(
+            vault
+                .update_details(id, &melatonin(), &record, true)
+                .is_err()
+        );
+        assert_eq!(vault.record_of(id).unwrap().title, melatonin().title);
+    }
+
+    /// A search marks up to 200 results at a time: each is looked up by an index, never by reading
+    /// every paper.
+    #[test]
+    fn papers_are_found_by_their_identifiers_through_an_index() {
+        let vault = memory();
+        let sql = format!("EXPLAIN QUERY PLAN {BY_IDENTIFIER}");
+        let mut plan = vault.conn.prepare(&sql).unwrap();
+        let steps = plan
+            .query_map(["a", "b", "c", "d"], |row| row.get::<_, String>(3))
+            .unwrap();
+        let steps: Vec<String> = steps.map(|step| step.unwrap()).collect();
+        assert!(
+            !steps.iter().any(|step| step.starts_with("SCAN")),
+            "{steps:?}"
+        );
     }
 
     /// D147, D149: a hand-entered paper is unverified with unknown labels, its typed authors are

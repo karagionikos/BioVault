@@ -29,7 +29,16 @@ Op {
 }
 ```
 
-**The interface supplies `base`:** the version of the text it showed when the edit began, sent with the save. If the core looked it up at save time, a sync arriving mid-edit would make the save look sequential and silently overwrite the other device's text (D89).
+**Set ops (D188, approved by Nikos on 2026-12-17).** `add_member` and `remove_member` change one of a paper's two sets, named in `field`:
+
+| `field` | An add's `value` | A remove's `value` |
+|---|---|---|
+| `categories` | `{"category"}`, and the suggestion's `"source"` and `"key"` when it came from one, which is how suggestions are learned ([03](03-data-model.md#topic-mapping-learned-suggestions-d31)) | `{"category", "adds": [op ids]}` |
+| `ignored_suggestions` | `{"source", "key"}` | `{"source", "key", "adds": [op ids]}` |
+
+Each add is a member of its own, named by its op. A remove lists in `adds` the adds it had seen and takes away only those, so an add made on the other device at the same time survives. **This relies on clock order:** a remove applied before an add it names would miss it, and the add would stay for good. Ops that arrive out of order must therefore still be applied in HLC order (below).
+
+**The interface supplies `base`:** the version of the text the edit started from, sent with the save. That is the version the block showed when you began, and while you keep typing, the version your own last save returned; saves go one at a time, so each has its answer before the next (D189). A version that arrives from a sync while you're in the block is never taken as `base`. If the core looked it up at save time, a sync arriving mid-edit would make the save look sequential and silently overwrite the other device's text (D89).
 
 Ops are stored in `op_log` and applied to tables in HLC order. Applying the same op twice has no effect (idempotent). **The op log is kept in full** — no compaction in v1 (my call): at the target scale it stays small, and the timelapse replays it (D74).
 

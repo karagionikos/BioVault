@@ -275,8 +275,8 @@ impl Vault {
         })
     }
 
-    /// A block's text. `base` is the version the block showed when the edit began (D89); the
-    /// answer carries the new one. A block in Trash takes it too, so a save still on its way when
+    /// A block's text. `base` is the version of the text the edit started from (D89); the answer
+    /// carries the new one, which the next save of the same edit starts from. A block in Trash takes it too, so a save still on its way when
     /// you delete the block comes back with Undo (docs/05 § Merge rules, Deletion).
     pub fn set_block_text(&mut self, id: Uuid, text: &str, base: &str) -> Result<Block> {
         let base = base.parse()?;

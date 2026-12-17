@@ -5,16 +5,18 @@
 
 import {
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type DragEvent,
   type KeyboardEvent,
 } from "react";
+import { trashedToast } from "../adder";
 import {
   commands,
   type CategoryNode,
+  type Paper,
   type PaperRow,
   type Species,
   type StudyType,
@@ -24,9 +26,10 @@ import { Empty } from "../components/feedback";
 import { Icon } from "../components/Icon";
 import { MenuButton, Popover, Tip, type MenuItem } from "../components/overlays";
 import { PaperGrid, type Row } from "../components/PaperList";
-import { PaperView, RowMore } from "../components/PaperView";
+import { PaperPanel } from "../components/PaperPanel";
+import { RowMore } from "../components/PaperView";
 import { StatusDot, Unverified } from "../components/badges";
-import { Switch } from "../components/forms";
+import { Switch, YearRange } from "../components/forms";
 import { count, speciesWords, studyTypeWords } from "../lib/format";
 import {
   buildTree,
@@ -42,7 +45,16 @@ import {
   type Sort,
   type TreeNode,
 } from "../lib/processing";
-import { useMoments, useShell, useVault, type Page, type Then } from "../state";
+import { yearError } from "../lib/results";
+import {
+  afterLeaving,
+  useFocusAfterDelete,
+  useMoments,
+  useShell,
+  useVault,
+  type Page,
+  type Then,
+} from "../state";
 
 type Filters = {
   status: "all" | "inbox" | "processed";
@@ -79,11 +91,22 @@ export function ListPane({
   const [papers, setPapers] = useState<PaperRow[]>([]);
   const [nodes, setNodes] = useState<CategoryNode[]>([]);
   const [open, setOpen] = useState<string | null>(null);
+  /** The category last opened: selected in the tree when you come back (D173). */
+  const [last, setLast] = useState<string | null>(null);
+  if (open && open !== last) setLast(open);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
   const [paper, setPaper] = useState<string | null>(null);
+  /** The open paper, entered by hand, whose details are being edited (D150). */
+  const [editing, setEditing] = useState<Paper | null>(null);
   const [focusTitle, setFocusTitle] = useState(0);
   const [filters, setFilters] = useState<Filters>(none);
   const [sort, setSort] = useState<Sort>("saved");
   const [renaming, setRenaming] = useState<string | null>(null);
+  // Opening a category replaces what had the focus: its title takes it.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    if (open) heading.current?.focus();
+  }, [open]);
   const load = useCallback(() => {
     void commands.vault().then(setPapers);
     void commands.categories().then(setNodes);
@@ -92,6 +115,7 @@ export function ListPane({
 
   // A chip opens its category here; a restored category's Rename renames its row (D181).
   const [taken, setTaken] = useState<Then | null>(null);
+  const asked = request !== taken && request?.category;
   if (request !== taken) {
     setTaken(request);
     if (request?.category) setOpen(request.category);
@@ -104,7 +128,7 @@ export function ListPane({
   const [shownView, setShownView] = useState(view);
   if (view !== shownView) {
     setShownView(view);
-    if (!request?.category) setOpen(null);
+    if (!asked) setOpen(null);
     setFilters(none);
   }
 
@@ -119,6 +143,7 @@ export function ListPane({
       ? subTree(filters.category, nodes)
       : new Set([filters.category])
     : null;
+  const years = yearError(filters.from, filters.to) ? { from: "", to: "" } : filters;
   const rowsOf = papers
     .filter((p) => !inView || p.categories.some((c) => inView.has(c)))
     .filter((p) => !pick || p.categories.some((c) => pick.has(c)))
@@ -129,8 +154,8 @@ export function ListPane({
       if (filters.study.length && !filters.study.includes(p.labels.study_type)) return false;
       if (filters.species.length && !filters.species.includes(p.labels.species)) return false;
       if (filters.peer && p.labels.peer_review !== "peer_reviewed") return false;
-      if (filters.from && (p.year ?? 0) < Number(filters.from)) return false;
-      if (filters.to && (p.year ?? 9999) > Number(filters.to)) return false;
+      if (years.from && (p.year ?? 0) < Number(years.from)) return false;
+      if (years.to && (p.year ?? 9999) > Number(years.to)) return false;
       return true;
     })
     .sort((a, b) =>
@@ -147,6 +172,21 @@ export function ListPane({
     !!filters.from ||
     !!filters.to ||
     !!filters.category;
+
+  const edit = (p: Paper) =>
+    afterLeaving(() => {
+      setPaper(p.id);
+      setEditing(p);
+    });
+  const focusAfterDelete = useFocusAfterDelete(".list-pane", rowsOf);
+  const deleted = (id: string) => {
+    if (id === paper) setPaper(null);
+    focusAfterDelete(id);
+    trashedToast(shell, id, () => {
+      setPaper(id);
+      setFocusTitle((n) => n + 1);
+    });
+  };
 
   const rows: Row[] = rowsOf.map((p) => {
     const status = shownStatus(p.status, moments.held.has(p.id));
@@ -177,15 +217,18 @@ export function ListPane({
             {p.findings > 0 && <span className="caption">{findingsWord(p.findings)}</span>}
           </span>
         ) : undefined,
-      actions: <RowMore id={p.id} onDeleted={() => setPaper(null)} />,
+      actions: <RowMore id={p.id} onEdit={edit} onDeleted={deleted} />,
     };
   });
   const selected = paper ? rows.findIndex((r) => r.key === paper) : -1;
   const openRow = (i: number, how: "click" | "enter" | "keys") => {
     const r = rows[i];
     if (!r) return;
-    setPaper(r.key);
-    if (how !== "keys") setFocusTitle((n) => n + 1);
+    afterLeaving(() => {
+      setPaper(r.key);
+      setEditing(null);
+      if (how !== "keys") setFocusTitle((n) => n + 1);
+    });
   };
 
   const closePaper = () => {
@@ -303,7 +346,9 @@ export function ListPane({
             </button>
           )}
           <div className="list-title-row">
-            <h2 className="list-title">{title}</h2>
+            <h2 className="list-title" tabIndex={-1} ref={heading}>
+              {title}
+            </h2>
             <span className="count">{count(total)}</span>
             {view === "categories" && !category && (
               <Tip text="New category">
@@ -332,7 +377,9 @@ export function ListPane({
         {view === "categories" && !category ? (
           <CategoryTree
             nodes={nodes}
-            selected={open}
+            selected={last}
+            closed={closed}
+            setClosed={setClosed}
             renaming={renaming}
             setRenaming={setRenaming}
             onOpen={(id) => setOpen(id)}
@@ -391,11 +438,13 @@ export function ListPane({
         )}
       </section>
       {paper && (
-        <PaperView
+        <PaperPanel
+          editing={editing}
+          onEditing={setEditing}
           target={{ kind: "paper", id: paper }}
           focusKey={focusTitle}
           onClose={closePaper}
-          onDeleted={() => setPaper(null)}
+          onDeleted={deleted}
           onOpenCategory={(id) => {
             shell.go("categories", { category: id });
           }}
@@ -405,7 +454,6 @@ export function ListPane({
   );
 }
 
-/** Filters and Sort (VaultFilterBar): the search field comes with vault search (step 1.6). */
 /** "66 papers · newest saved first": what the list shows, in its order. */
 function Caption({ shown, sort }: { shown: number; sort: Sort }) {
   return (
@@ -415,6 +463,7 @@ function Caption({ shown, sort }: { shown: number; sort: Sort }) {
   );
 }
 
+/** Filters and Sort (VaultFilterBar): the search field comes with vault search (step 1.6). */
 function FilterBar({
   filters,
   setFilters,
@@ -460,9 +509,11 @@ function FilterBar({
       label: "Peer-reviewed only",
       clear: () => setFilters({ ...filters, peer: false }),
     });
-  if (filters.from || filters.to)
+  const { from, to } = filters;
+  const yearProblem = yearError(from, to);
+  if ((from || to) && !yearProblem)
     applied.push({
-      label: `${filters.from || "…"} – ${filters.to || "…"}`,
+      label: from && to ? `${from}–${to}` : from ? `From ${from}` : `Up to ${to}`,
       clear: () => setFilters({ ...filters, from: "", to: "" }),
     });
   if (filters.category)
@@ -587,30 +638,19 @@ function FilterBar({
             />
             <div className="form-row">
               <span className="form-label">Year</span>
-              <div className="year-range" role="group" aria-label="Year">
-                <input
-                  className="text-field year"
-                  inputMode="numeric"
-                  placeholder="From"
-                  aria-label="From"
-                  value={filters.from}
-                  onChange={(e) =>
-                    setFilters({ ...filters, from: e.target.value.replace(/\D/g, "").slice(0, 4) })
-                  }
-                />
-                <span className="year-dash">–</span>
-                <input
-                  className="text-field year"
-                  inputMode="numeric"
-                  placeholder="To"
-                  aria-label="To"
-                  value={filters.to}
-                  onChange={(e) =>
-                    setFilters({ ...filters, to: e.target.value.replace(/\D/g, "").slice(0, 4) })
-                  }
-                />
-              </div>
+              <YearRange
+                from={filters.from}
+                to={filters.to}
+                invalid={!!yearProblem}
+                onChange={(years) => setFilters({ ...filters, ...years })}
+              />
             </div>
+            {yearProblem && (
+              <p className="form-note error" role="alert">
+                <Icon name="error" />
+                {yearProblem}
+              </p>
+            )}
             <Switch
               label="Peer-reviewed only"
               checked={filters.peer}
@@ -664,12 +704,17 @@ function MultiSelect<K extends string>({
 function CategoryTree({
   nodes,
   selected,
+  closed,
+  setClosed,
   renaming,
   setRenaming,
   onOpen,
 }: {
   nodes: CategoryNode[];
   selected: string | null;
+  /** The categories you closed, kept while the pane is open. */
+  closed: Set<string>;
+  setClosed: React.Dispatch<React.SetStateAction<Set<string>>>;
   /** A row being renamed, "new" for a new top-level category, or `new:<parent>`. */
   renaming: string | null;
   setRenaming: (r: string | null) => void;
@@ -677,8 +722,11 @@ function CategoryTree({
 }) {
   const shell = useShell();
   const tree = useMemo(() => buildTree(nodes), [nodes]);
-  const [closed, setClosed] = useState<Set<string>>(new Set());
-  const [focus, setFocus] = useState<string | null>(selected);
+  // The row that is the tree's Tab stop, and takes the focus each time `n` grows: at once, or when
+  // a new category's row arrives. Coming back from a category, its row does (D173).
+  const [focus, setFocused] = useState({ id: selected, n: selected && !renaming ? 1 : 0 });
+  const setFocus = (id: string) => setFocused((f) => ({ id, n: f.n + 1 }));
+  const focused = useRef(0);
   const [moving, setMoving] = useState<string | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -688,12 +736,21 @@ function CategoryTree({
   const openSet = new Set(nodes.map((n) => n.id).filter((id) => !closed.has(id)));
   const rows = flatten(tree, openSet);
 
-  useEffect(() => {
-    if (focus) root.current?.querySelector<HTMLElement>(`[data-id="${focus}"]`)?.focus();
-  }, [focus]);
+  useLayoutEffect(() => {
+    if (focus.n === focused.current) return;
+    const row = root.current?.querySelector<HTMLElement>(`[data-id="${focus.id}"]`);
+    if (!row) return;
+    focused.current = focus.n;
+    row.focus();
+  });
+  const stop = rows.some((r) => r.id === focus.id) ? focus.id : rows[0]?.id;
 
-  const del = (n: TreeNode) =>
+  const del = (n: TreeNode) => {
+    const gone = subTree(n.id, nodes);
+    const at = rows.findIndex((r) => r.id === n.id);
+    const next = rows.slice(at).find((r) => !gone.has(r.id)) ?? rows[at - 1];
     void commands.deleteCategory(n.id).then((d) => {
+      if (next) setFocus(next.id);
       const subs = d.categories - 1;
       let text =
         subs > 0
@@ -708,15 +765,20 @@ function CategoryTree({
           undo: true,
           run: () =>
             void commands.restoreCategory(n.id).then((r) => {
+              setFocus(n.id);
               if (r.renamed)
                 shell.toast({
                   text: `Restored ${r.name} as "${r.renamed}": there's already a ${r.name} here.`,
-                  action: { label: "Rename", run: () => setRenaming(n.id) },
+                  action: {
+                    label: "Rename",
+                    run: () => shell.go("categories", { rename: n.id }),
+                  },
                 });
             }),
         },
       });
     });
+  };
   const menu = (n: TreeNode): MenuItem[] => [
     { label: "New sub-category", icon: "add", onSelect: () => setRenaming(`new:${n.id}`) },
     { label: "Rename", icon: "edit", keys: "F2", onSelect: () => setRenaming(n.id) },
@@ -740,7 +802,8 @@ function CategoryTree({
   ];
 
   const keys = (n: TreeNode) => (e: KeyboardEvent<HTMLElement>) => {
-    if ((e.target as HTMLElement).tagName === "INPUT") return;
+    // The row's own keys: not its name field's, nor its More's and that menu's.
+    if ((e.target as HTMLElement).closest("input, .tree-more, .menu")) return;
     const i = rows.findIndex((r) => r.id === n.id);
     const isOpen = n.children.length > 0 && !closed.has(n.id);
     const toggle = (on: boolean) =>
@@ -762,10 +825,7 @@ function CategoryTree({
       F2: () => setRenaming(n.id),
       Delete: () => del(n),
     };
-    if (e.key === "F10" && e.shiftKey) {
-      e.preventDefault();
-      e.currentTarget.querySelector<HTMLButtonElement>(".tree-more button")?.click();
-    } else if (go[e.key]) {
+    if (go[e.key]) {
       e.preventDefault();
       go[e.key]();
     } else if (e.key.length === 1 && /\S/.test(e.key) && !e.ctrlKey && !e.altKey) {
@@ -812,6 +872,11 @@ function CategoryTree({
     );
   };
 
+  const named = (row: string | null) => {
+    setRenaming(null);
+    if (row) setFocus(row);
+  };
+
   if (!nodes.length && !renaming)
     return (
       <div className="tree-empty">
@@ -832,9 +897,6 @@ function CategoryTree({
           Categories come from processing papers: pick a suggestion or type a name. You can also add
           one here.
         </Empty>
-        {renaming === "new" && (
-          <NameRow parent={null} depth={0} nodes={nodes} onDone={() => setRenaming(null)} />
-        )}
       </div>
     );
 
@@ -847,9 +909,7 @@ function CategoryTree({
       onDragOver={(e) => e.preventDefault()}
       onDrop={dropOn(null)}
     >
-      {renaming === "new" && (
-        <NameRow parent={null} depth={0} nodes={nodes} onDone={() => setRenaming(null)} />
-      )}
+      {renaming === "new" && <NameRow parent={null} depth={0} nodes={nodes} onDone={named} />}
       {rows.map((n, i) => {
         const isOpen = n.children.length > 0 && !closed.has(n.id);
         const level = rows.filter((r, j) => j < i && r.parent === n.parent).length;
@@ -863,15 +923,19 @@ function CategoryTree({
               aria-selected={selected === n.id}
               aria-posinset={level + 1}
               aria-label={`${n.name}, ${count(n.count)} ${n.count === 1 ? "paper" : "papers"}`}
-              tabIndex={(focus ?? rows[0]?.id) === n.id ? 0 : -1}
-              className={`tree-row${n.depth ? " child" : ""}${selected === n.id ? " selected" : ""}${over === n.id ? " drop" : ""}`}
+              tabIndex={stop === n.id ? 0 : -1}
+              className={`tree-row${n.depth ? " child" : ""}${selected === n.id ? " selected" : ""}${over === n.id && !refused(n.id) ? " drop" : ""}`}
               style={{ "--depth": n.depth } as React.CSSProperties}
               draggable={renaming !== n.id}
               onDragStart={() => setDrag(n.id)}
+              onDragEnd={() => {
+                setDrag(null);
+                setOver(null);
+              }}
               onDragOver={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (!refused(n.id)) setOver(n.id);
+                setOver(n.id);
                 e.dataTransfer.dropEffect = refused(n.id) ? "none" : "move";
               }}
               onDragLeave={() => setOver(null)}
@@ -879,7 +943,15 @@ function CategoryTree({
                 e.stopPropagation();
                 dropOn(n.id)(e);
               }}
-              onFocus={(e) => e.target === e.currentTarget && setFocus(n.id)}
+              onFocus={(e) =>
+                e.target === e.currentTarget && setFocused((f) => ({ id: n.id, n: f.n }))
+              }
+              // A right-click, Shift F10 or the Menu key.
+              onContextMenu={(e) => {
+                if (!e.currentTarget.contains(e.target as Node)) return;
+                e.preventDefault();
+                e.currentTarget.querySelector<HTMLElement>(".tree-more button")?.click();
+              }}
               onClick={(e) => {
                 if ((e.target as HTMLElement).closest(".tree-more, .tree-twisty, input")) return;
                 onOpen(n.id);
@@ -910,15 +982,14 @@ function CategoryTree({
                 <span className="tree-twisty" />
               )}
               {renaming === n.id ? (
-                <NameRow
-                  parent={n.parent}
-                  depth={-1}
-                  nodes={nodes}
-                  self={n}
-                  onDone={() => setRenaming(null)}
-                />
+                <NameRow parent={n.parent} depth={-1} nodes={nodes} self={n} onDone={named} />
               ) : (
-                <CutName text={n.name} path={pathText(pathOf(n.id, nodes))} className="tree-name" />
+                <CutName
+                  text={n.name}
+                  path={pathText(pathOf(n.id, nodes))}
+                  say={over === n.id && refused(n.id) ? cantMove(drag, nodes) : undefined}
+                  className="tree-name"
+                />
               )}
               <span className="count">{count(n.count)}</span>
               <span className="tree-more">
@@ -931,12 +1002,7 @@ function CategoryTree({
               </span>
             </div>
             {renaming === `new:${n.id}` && (
-              <NameRow
-                parent={n.id}
-                depth={n.depth + 1}
-                nodes={nodes}
-                onDone={() => setRenaming(null)}
-              />
+              <NameRow parent={n.id} depth={n.depth + 1} nodes={nodes} onDone={named} />
             )}
           </div>
         );
@@ -950,12 +1016,16 @@ function CategoryTree({
           onMoved={(to) => {
             sayMoved(moving, to);
             setMoving(null);
+            setFocus(moving);
           }}
         />
       )}
     </div>
   );
 }
+
+const cantMove = (id: string | null, nodes: CategoryNode[]) =>
+  `Can't move ${nodes.find((n) => n.id === id)?.name} into its own sub-category`;
 
 /** A name in place (C8): rename a row, or name a new category. Enter or leaving saves; Esc cancels. */
 function NameRow({
@@ -970,24 +1040,28 @@ function NameRow({
   depth: number;
   nodes: CategoryNode[];
   self?: CategoryNode;
-  onDone: () => void;
+  /** `row`: the row the focus goes to after Enter or Esc; none when you left for somewhere else. */
+  onDone: (row: string | null) => void;
 }) {
   const [name, setName] = useState(self?.name ?? "");
   const [error, setError] = useState<string | null>(null);
   const done = useRef(false);
-  const save = () => {
+  const save = (stay: boolean) => {
     if (done.current) return;
-    if (!self && !name.trim()) return onDone();
+    if (!self && !name.trim()) return onDone(stay ? parent : null);
     const issue = nameProblem(name, parent, nodes, self?.id);
     if (issue) return setError(issue);
     done.current = true;
     const run = self
       ? commands.renameCategory(self.id, name.trim())
       : commands.createCategory(name.trim(), parent);
-    void Promise.resolve(run).then(onDone, (e: unknown) => {
-      done.current = false;
-      setError(typeof e === "string" ? e : "Couldn't save the name. Nothing changed.");
-    });
+    void run.then(
+      (made) => onDone(stay ? (self?.id ?? made) : null),
+      (e: unknown) => {
+        done.current = false;
+        setError(typeof e === "string" ? e : "Couldn't save the name. Nothing changed.");
+      },
+    );
   };
   const field = (
     <span className="name-field">
@@ -1006,14 +1080,14 @@ function NameRow({
           e.stopPropagation();
           if (e.key === "Enter") {
             e.preventDefault();
-            save();
+            save(true);
           } else if (e.key === "Escape") {
             e.preventDefault();
             done.current = true;
-            onDone();
+            onDone(self?.id ?? parent);
           }
         }}
-        onBlur={save}
+        onBlur={() => save(false)}
       />
       {error && <span className="name-error">{error}</span>}
     </span>
@@ -1049,8 +1123,7 @@ function MoveTo({
     (n) => !q || n.name.toLowerCase().includes(q.toLowerCase()),
   );
   const move = (to: string | null) => {
-    if (to && banned.has(to))
-      return setProblem(`Can't move ${self?.name} into its own sub-category`);
+    if (to && banned.has(to)) return setProblem(cantMove(id, nodes));
     void commands.moveCategory(id, to).then(
       () => onMoved(to),
       (e: unknown) => setProblem(typeof e === "string" ? e : "Couldn't move it. Nothing changed."),
