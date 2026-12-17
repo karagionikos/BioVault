@@ -112,7 +112,8 @@ function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): 
 
 /**
  * A row's More (PaperRow: on hover, focus and the selected row, D178): the paper's More menu. The
- * row has only what a list shows, so the paper loads when the pointer or focus reaches the button.
+ * row has only what a list shows, so the paper loads each time the pointer or focus reaches the
+ * button: a long list's rows don't each listen for changes.
  */
 export function RowMore({
   id,
@@ -125,15 +126,11 @@ export function RowMore({
 }) {
   const shell = useShell();
   const [paper, setPaper] = useState<Paper | null>(null);
-  const load = () => {
-    if (!paper || paper.id !== id)
-      void commands.paper(id).then(
-        (p) => setPaper(p),
-        () => setPaper(null),
-      );
-  };
-  // A change to the vault (a refresh, an edit) makes the next opening load it again.
-  useVault(useCallback(() => setPaper(null), []));
+  const load = () =>
+    void commands.paper(id).then(
+      (p) => setPaper(p),
+      () => setPaper(null),
+    );
   const items = paper
     ? paperMenu(paper.record, paper, {
         refresh: () => {

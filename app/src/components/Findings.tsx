@@ -52,8 +52,6 @@ const draftBlocks = (): Shown[] => [
   { id: null, kind: "Takeaway", text: "", parent: null, version: "" },
 ];
 
-export type FindingsHandle = { addFinding: () => void };
-
 /**
  * The Findings section's body. `editing`: the editor (an Inbox paper being processed, or one that
  * became processed while open, D184); otherwise FindingCards, edited in place by a click or Enter.
@@ -84,6 +82,13 @@ export function Findings({
   // Findings created from a draft keep the draft's key, so its fields keep focus and their text.
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [drafts, setDrafts] = useState<string[]>([]);
+  // The drafts' keys whose findings have arrived. Never a draft's again: deleting such a finding
+  // must not bring its fields back, since they'd save into the deleted one.
+  const [spent, setSpent] = useState<string[]>([]);
+  const arrived = findings.map((f) => aliases[f.id]).filter((k) => k && !spent.includes(k));
+  if (arrived.length) setSpent([...spent, ...arrived]);
+  /** The draft a paper with no finding shows. */
+  const first = `first-${spent.length}`;
   // Where focus goes next: a block by id, or a draft's field. `n` makes each request new.
   type Want = {
     n: number;
@@ -110,14 +115,14 @@ export function Findings({
   const [seenDraft, setSeenDraft] = useState(0);
   if (focusDraft !== seenDraft) {
     setSeenDraft(focusDraft);
-    if (draft) focusOn({ draftKey: "draft-0", kind: "Takeaway" });
+    if (draft) focusOn({ draftKey: first, kind: "Takeaway" });
   }
   const views: View[] = [
     ...findings.map((f) => ({ id: f.id, key: aliases[f.id] ?? f.id, blocks: f.blocks })),
-    ...(draft && findings.length === 0 && !drafts.includes("draft-0") ? ["draft-0"] : [])
+    ...(draft && findings.length === 0 ? [first] : [])
       .concat(drafts)
       // A draft stays until its finding comes back from the core, so its fields never unmount.
-      .filter((k) => !findings.some((f) => aliases[f.id] === k))
+      .filter((k) => !spent.includes(k) && !arrived.includes(k))
       .map((k) => ({ id: null, key: k, blocks: draftBlocks() })),
   ];
 

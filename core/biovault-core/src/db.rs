@@ -22,6 +22,7 @@ const MIGRATIONS: &[(&str, &str)] = migrations![
     "0002_api_cache",
     "0003_paper_details_and_label_corrections",
     "0004_processing_and_categories",
+    "0005_paper_identifier_indexes",
 ];
 
 /// The schema version this build writes. Devices sync only when theirs match (docs/05 § Versioning).

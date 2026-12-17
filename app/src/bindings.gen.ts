@@ -122,7 +122,6 @@ export const commands = {
 	 */
 	acceptSuggestion: (paper: string, source: SuggestionSource, key: string, name: string | null, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("accept_suggestion", { paper, source, key, name, parent }, options),
 	ignoreSuggestion: (paper: string, source: SuggestionSource, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ignore_suggestion", { paper, source, key }, options),
-	unignoreSuggestion: (paper: string, source: SuggestionSource, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unignore_suggestion", { paper, source, key }, options),
 };
 
 /** Events */

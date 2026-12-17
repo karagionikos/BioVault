@@ -139,7 +139,6 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             suggest_categories,
             accept_suggestion,
             ignore_suggestion,
-            unignore_suggestion,
         ])
         .events(tauri_specta::collect_events![
             VaultChanged,
@@ -422,7 +421,8 @@ async fn add_by_identifier(app: AppHandle, identifier: Identifier, lookup: u32) 
                 },
                 _ => {
                     let id = vault.save(&record)?;
-                    vault.update_details(id, &record, true)?;
+                    let before = vault.record_of(id)?;
+                    vault.update_details(id, &before, &record, true)?;
                     Added::Saved { id }
                 }
             })
@@ -472,9 +472,12 @@ fn look_up(app: AppHandle, core: &Core, id: Uuid, fresh: bool, only: Vec<Source>
             }
             .emit(&app);
         };
+        let mut before = known.clone();
         let last = sources.details(&known, fresh, &only, |update| {
-            let written = core.with(|vault| vault.update_details(id, &update.record, update.found));
+            let written =
+                core.with(|vault| vault.update_details(id, &before, &update.record, update.found));
             if written.is_ok() {
+                before.clone_from(&update.record);
                 let _ = VaultChanged.emit(&app);
             }
             report(update, false);
@@ -779,19 +782,6 @@ fn ignore_suggestion(
 ) -> Answer<()> {
     write(&app, &core, |vault| {
         vault.ignore_suggestion(paper, source, &key)
-    })
-}
-
-#[tauri::command]
-fn unignore_suggestion(
-    app: AppHandle,
-    core: State<'_, Core>,
-    paper: Uuid,
-    source: SuggestionSource,
-    key: String,
-) -> Answer<()> {
-    write(&app, &core, |vault| {
-        vault.unignore_suggestion(paper, source, &key)
     })
 }
 

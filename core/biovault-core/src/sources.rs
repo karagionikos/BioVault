@@ -463,19 +463,6 @@ impl Sources {
         })
     }
 
-    /// A new search for `query` across PubMed, Europe PMC and OpenAlex (F-01): `on_update` gets
-    /// the rows so far each time a source answers or fails. Returns once every source is done,
-    /// with the search, so Load more and Retry can ask it again (`run`).
-    pub fn search(
-        self: &Arc<Self>,
-        query: &str,
-        on_update: impl FnMut(SearchUpdate),
-    ) -> Mutex<Search> {
-        let search = Mutex::new(Search::new(query));
-        self.run(&search, &Source::SEARCH, on_update);
-        search
-    }
-
     /// Asks each of `which` for its next page of `search`: the first page if it hasn't answered
     /// yet (or failed), the next one after that (Load more); a source that has given everything,
     /// or is being asked already, is skipped. The sources run side by side and a failing one
@@ -860,7 +847,14 @@ impl Sources {
 fn combined(found: &[Record], known: &Record, unpaywall: &Option<(Option<String>, i64)>) -> Record {
     let mut all = found.to_vec();
     all.sort_by_key(|record| record.sources.first().copied());
-    all.push(known.clone());
+    let mut known = known.clone();
+    // Its notices come from its saved label (`Labels::evidence`): they stay until every source that
+    // had the paper has described it again. Unpaywall reports none.
+    let again = |source: &Source| found.iter().any(|r| r.sources.contains(source));
+    if (known.sources.iter()).all(|source| *source == Source::Unpaywall || again(source)) {
+        known.notices.clear();
+    }
+    all.push(known);
     let mut record = identity::combine(all);
     if let Some((copy, at)) = unpaywall {
         record.best_oa_url.clone_from(copy);

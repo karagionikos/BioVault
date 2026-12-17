@@ -112,10 +112,6 @@ button {
   width: var(--size-icon-m);
   height: var(--size-icon-m);
 }
-.icon-l {
-  width: var(--size-icon-l);
-  height: var(--size-icon-l);
-}
 .icon-empty {
   width: var(--size-icon-empty);
   height: var(--size-icon-empty);
@@ -940,10 +936,8 @@ input::-ms-clear {
 }
 .year-range {
   display: inline-flex;
-  gap: var(--space-2);
-}
-.year-range {
   align-items: center;
+  gap: var(--space-2);
 }
 .year-label {
   margin-right: var(--space-1);
@@ -1020,9 +1014,6 @@ input::-ms-clear {
   align-items: center;
   gap: var(--space-1);
   color: var(--text-tertiary);
-}
-.badge-host {
-  display: inline-flex;
 }
 .tag {
   display: inline-flex;
@@ -1890,14 +1881,6 @@ input::-ms-clear {
 
 /* ---- Step 1.4: processing, a processed paper and browsing (sitting 13, D180–D186) ---------- */
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .text-field.invalid {
   border-color: var(--danger);
 }

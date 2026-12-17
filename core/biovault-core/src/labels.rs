@@ -77,6 +77,27 @@ pub struct Labels {
     pub retraction: Retraction,
 }
 
+impl Labels {
+    /// What these labels were derived from that a saved paper doesn't keep: whether it's a
+    /// preprint, and its strongest notice. A lookup starts from them, so a source that doesn't
+    /// answer never clears a label.
+    pub fn evidence(self) -> (Option<bool>, Vec<Notice>) {
+        let preprint = match self.peer_review {
+            PeerReview::Preprint => Some(true),
+            PeerReview::PeerReviewed => Some(false),
+            PeerReview::Unknown => None,
+        };
+        let notice = match self.retraction {
+            Retraction::Retracted => Some(Notice::Retracted),
+            Retraction::WithdrawnPreprint => Some(Notice::Withdrawn),
+            Retraction::ExpressionOfConcern => Some(Notice::ExpressionOfConcern),
+            Retraction::Correction => Some(Notice::Corrected),
+            Retraction::Clear | Retraction::Unknown => None,
+        };
+        (preprint, notice.into_iter().collect())
+    }
+}
+
 pub fn derive(r: &Record) -> Labels {
     let peer_review = match r.preprint {
         Some(true) => PeerReview::Preprint,

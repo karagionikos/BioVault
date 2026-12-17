@@ -46,7 +46,6 @@ const core = vi.hoisted(() => {
       removeFromCategory: ok(),
       acceptSuggestion: vi.fn(() => Promise.resolve("c")),
       ignoreSuggestion: ok(),
-      unignoreSuggestion: ok(),
       openLink: ok(),
       setLabel: ok(),
       refreshDetails: ok(),
@@ -623,6 +622,56 @@ describe("a draft's words are never lost (D184)", () => {
     expect(core.commands.createFinding).toHaveBeenCalledTimes(1);
   });
 
+  it("after a delete, new words make a new finding, never go into the deleted one", async () => {
+    setText();
+    const first = finding([block("k", "KeyResult", ""), block("t", "Takeaway", "Small")]);
+    const second = {
+      id: "f2",
+      blocks: [block("k2", "KeyResult", ""), block("t2", "Takeaway", "")],
+    };
+    const vaultHas = async (findings: Finding[]) => {
+      core.commands.processing.mockImplementation(() =>
+        Promise.resolve({ findings, categories: [] }),
+      );
+      await act(async () => core.send("vaultChanged", null));
+    };
+    const takeaways = () =>
+      screen.getAllByRole<HTMLTextAreaElement>("textbox", { name: "Takeaway, needed to process" });
+    const write = async (field: HTMLTextAreaElement, text: string) => {
+      act(() => field.focus());
+      fireEvent.change(field, { target: { value: text } });
+      act(() => field.blur());
+      await wait(10);
+    };
+    const remove = async (more: string, left: Finding[]) => {
+      fireEvent.click(screen.getByRole("button", { name: more }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Delete finding" }));
+      await vaultHas(left);
+    };
+    core.commands.createFinding.mockImplementation(() => Promise.resolve(first));
+    await open(paper());
+    fireEvent.click(screen.getByRole("button", { name: "Process" }));
+    await write(takeaways()[0], "Small");
+    await vaultHas([first]);
+
+    // A second finding, deleted: nothing is left in its place.
+    core.commands.createFinding.mockImplementation(() => Promise.resolve(second));
+    fireEvent.click(screen.getByRole("button", { name: "Add finding" }));
+    await write(takeaways()[1], "Second");
+    await vaultHas([first, second]);
+    await remove("More: Finding 2", [first]);
+    expect(takeaways()).toHaveLength(1);
+
+    // The only finding, deleted: the empty draft is a new one.
+    await remove("More: Finding", []);
+    expect(takeaways().map((t) => t.value)).toEqual([""]);
+    core.commands.createFinding.mockClear();
+    core.commands.setBlockText.mockClear();
+    await write(takeaways()[0], "New words");
+    expect(core.commands.createFinding).toHaveBeenCalledWith("p1", null, "", "New words");
+    expect(core.commands.setBlockText.mock.calls.map((c) => c[0])).not.toContain("t");
+  });
+
   it("a draft note keeps its field and focus once it's created", async () => {
     setText();
     core.commands.createFinding.mockImplementation(() => Promise.resolve(made));
@@ -955,17 +1004,42 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
     expect(await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ })).toBeTruthy();
   });
 
+  it("rows don't each listen for changes; More reads its paper again each time", async () => {
+    core.commands.vault.mockImplementation(() =>
+      Promise.resolve(Array.from({ length: 50 }, (_, i) => row(`p${i}`, `Paper ${i}`, []))),
+    );
+    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    await screen.findByText("Paper 49");
+    expect(core.listeners.vaultChanged.length).toBeLessThan(5);
+    const more = screen.getAllByRole("button", { name: "More" })[0].closest(".row-more")!;
+    fireEvent.pointerEnter(more);
+    fireEvent.pointerEnter(more);
+    expect(core.commands.paper).toHaveBeenCalledTimes(2);
+  });
+
   it("a hand-entered paper's Edit details and Add a DOI or PMID work here too (D150)", async () => {
     const typed = paper().record;
+    const authors = ["Maria Papadopoulou", "ΑΒ Παπαδόπουλος", "J.A. van der Berg"];
     const panel = await openFirst({
       details_verified: false,
-      record: { ...typed, sources: [], doi: null, pmid: null, url: null },
+      record: {
+        ...typed,
+        sources: [],
+        doi: null,
+        pmid: null,
+        url: null,
+        authors: authors.map((name) => ({ name, orcid: null })),
+      },
     });
     fireEvent.click(within(panel).getByRole("button", { name: "Add a DOI or PMID" }));
     const popover = await screen.findByRole("dialog", { name: "Add by DOI or PMID" });
     fireEvent.keyDown(within(popover).getByRole("textbox"), { key: "Escape" });
     fireEvent.click(within(panel).getByRole("button", { name: "Edit details" }));
     const form = await screen.findByRole("complementary", { name: "Edit details" });
+    // As typed: no first name cut to an initial, none of the initials lost.
+    expect(within(form).getByLabelText<HTMLInputElement>("Authors").value).toBe(
+      "Maria Papadopoulou, Παπαδόπουλος ΑΒ, van der Berg J.A.",
+    );
     fireEvent.change(within(form).getByLabelText(/Title/), { target: { value: "Changed" } });
     // Another row asks first; Cancel keeps the form.
     fireEvent.click(screen.getByText("Next"));

@@ -178,15 +178,6 @@ impl Vault {
             w.op(Kind::Paper, paper, Action::AddMember, set, member, None)
         })
     }
-
-    pub fn unignore_suggestion(
-        &mut self,
-        paper: Uuid,
-        source: SuggestionSource,
-        key: &str,
-    ) -> Result<()> {
-        self.transact(|w| unignore(w, paper, source.key(), key))
-    }
 }
 
 #[cfg(test)]
@@ -302,10 +293,9 @@ mod tests {
         assert_eq!(keys(&all.shown), ["T2"]);
         assert_eq!(keys(&all.ignored), ["T1", "Melatonin"]);
         assert_eq!(vault.suggest_categories(b).unwrap().shown.len(), 3);
-        vault.unignore_suggestion(a, TOPIC, "T1").unwrap();
-        vault
-            .accept_suggestion(a, MESH, "Melatonin", None, None)
-            .unwrap();
+        for (source, key) in [(TOPIC, "T1"), (MESH, "Melatonin")] {
+            vault.accept_suggestion(a, source, key, None, None).unwrap();
+        }
         assert!(vault.suggest_categories(a).unwrap().ignored.is_empty());
     }
 }

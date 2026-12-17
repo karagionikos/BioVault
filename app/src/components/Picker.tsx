@@ -480,7 +480,7 @@ export function CategoryPicker({
         </div>
       )}
       {notice}
-      <span className="visually-hidden" role="status">
+      <span className="sr-only" role="status">
         {said}
       </span>
     </div>

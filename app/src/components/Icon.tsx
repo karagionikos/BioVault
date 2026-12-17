@@ -10,7 +10,7 @@ const icons: Record<string, string> = Object.fromEntries(
   Object.entries(files).map(([path, svg]) => [path.slice(path.lastIndexOf("/") + 1, -4), svg]),
 );
 
-export type IconSize = "s" | "m" | "l" | "empty";
+type IconSize = "s" | "m" | "empty";
 
 /** `label` names an icon that means something on its own; without one it's decoration. */
 export function Icon({

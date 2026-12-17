@@ -68,6 +68,9 @@ const particles = new Set([
 const groupWords =
   /\b(group|consortium|collaboration|investigators|society|committee|network|team|association|working|study)\b|\band\b|\bof\b|\bfor\b|\bon\b|\bthe\b/i;
 
+/** "E", "MH", "J.A.": one to three capitals of any alphabet, as the core reads them. */
+const initials = (word: string) => /^\p{Lu}{1,3}$/u.test(word.replace(/\./g, ""));
+
 /**
  * A name as rows and the paper view show it, "Surname Initials": the sources' "Eduardo
  * Ferracioli-Oda" and the stored "E Ferracioli-Oda" both read "Ferracioli-Oda E" (D149). A group
@@ -79,12 +82,23 @@ export function shortName(name: string): string {
   let split = words.length - 1;
   while (split > 0 && particles.has(words[split - 1])) split--;
   const surname = words.slice(split).join(" ");
-  const initials = words
+  const given = words
     .slice(0, split)
     .flatMap((w) => w.replace(/\./g, "").split("-"))
-    .map((w) => (/^[A-Z]{1,3}$/.test(w) ? w : w.charAt(0).toUpperCase()))
+    .map((w) => (initials(w) ? w : w.charAt(0).toUpperCase()))
     .join("");
-  return initials ? `${surname} ${initials}` : surname;
+  return given ? `${surname} ${given}` : surname;
+}
+
+/**
+ * A hand-entered name as the manual form asks for it, "Surname Initials" (D149), and nothing of it
+ * lost: a first name typed in full stays as it was typed.
+ */
+export function typedName(name: string): string {
+  const words = name.trim().split(/\s+/);
+  const given = words.slice(0, -1).findIndex((w) => !initials(w));
+  const split = given < 0 ? words.length - 1 : given;
+  return [...words.slice(split), ...words.slice(0, split)].join(" ");
 }
 
 /** Rows: the first three, then "et al." (D139). */
@@ -238,9 +252,8 @@ export const firstAuthorYear = (r: { authors: { name: string }[]; year?: number 
     .filter(Boolean)
     .join(" ");
 
-/** An email the sources will take, by the core's rule (`local::valid_email`). */
 /**
- * An email's form (D151, D178): one @, a name, a domain of dot-separated parts that ends in letters
+ * An email's form (D151, D178), by the core's rule (`local::valid_email`): one @, a name, a domain of dot-separated parts that ends in letters
  * ("name@example.org"), no spaces and no "..". Whether the address exists, no app can tell.
  */
 export const validEmail = (email: string) => {

@@ -10,7 +10,7 @@ import {
   type ManualPaper_Deserialize,
   type Paper,
 } from "../bindings.gen";
-import { shortName } from "../lib/format";
+import { typedName } from "../lib/format";
 import { ManualForm } from "../pages/ManualForm";
 import { startLookup } from "../state";
 import { PaperView } from "./PaperView";
@@ -76,7 +76,7 @@ function formOf(paper: Paper): ManualPaper_Deserialize {
   const r = paper.record;
   return {
     title: r.title,
-    authors: r.authors.map((a) => shortName(a.name)).join(", "),
+    authors: r.authors.map((a) => typedName(a.name)).join(", "),
     journal: r.journal ?? "",
     year: r.year?.toString() ?? "",
     doi: r.doi ?? "",

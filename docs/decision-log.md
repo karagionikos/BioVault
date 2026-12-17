@@ -1156,6 +1156,20 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D89, D140, D149, D150, D161, D173, D184, D185, D186, D188.
 
+### Review of steps 1.3 and 1.4 (2026-12-17)
+- 🟡 D190 (my calls; Nikos asked for the review and for all 13 fixes) **What a review of the whole branch found, fixed before step 1.4 closes.**
+  - **A label is never cleared by a source that didn't answer.** A saved paper keeps its labels, not the notices behind them, so a Refresh details with no internet, or a Retry of Unpaywall alone, turned a retracted paper into "No retraction or correction", and "Peer-reviewed" into unknown. A lookup now starts from the saved label. A retraction or correction goes only once every source that had the paper has described it again without one.
+  - **A lookup writes only what it changed.** It wrote the paper back as it was when the lookup began, so an edit you made meanwhile was undone. Its fields are also written in one transaction now, as every change of several ops should be.
+  - **A deleted finding's fields never come back.** Words written into the empty draft after a delete were saved into the deleted finding.
+  - **Undo never trashes a paper you had.** "Same paper: join" on Find papers offered the save's Undo. It says "Joined with the paper in your vault" now, and a result you have added since the search opens, with "Already in your vault".
+  - **Offline, only the last add waits** (D147), and a new text gives it up.
+  - **Schema version 5** indexes a paper's four identifiers. Marking 200 results read the whole table 200 times: 444 ms with 1,000 papers, 22 ms now.
+  - **Long lists and typing:** a row's More reads its paper when you reach the button, instead of every row listening for changes; Find papers reads the vault only while it shows a mark.
+  - **A hand-entered author stays as you typed it** (D149): the form cut first names to initials, and kept only the first of two Greek ones.
+  - **Removed:** `unignore_suggestion`, which is in step 1.4's command contract, but adding a suggestion already un-ignores it (D176); and code nothing used.
+
+  Refines D89, D144, D146, D147, D149, D153, D176, D180, D188.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

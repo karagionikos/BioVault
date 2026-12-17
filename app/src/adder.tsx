@@ -89,22 +89,22 @@ export function useAdder(onSaved?: () => void) {
     mine: SourceRecord;
     record: SourceRecord;
   } | null>(null);
+  // Offline, adding waits and runs when the connection is back (D147): the last one only.
   const waiting = useRef<(() => void) | null>(null);
-  useEffect(
-    () => () => {
-      if (waiting.current) window.removeEventListener("online", waiting.current);
-    },
-    [],
-  );
+  const stopWaiting = () => {
+    if (waiting.current) window.removeEventListener("online", waiting.current);
+    waiting.current = null;
+  };
+  useEffect(() => stopWaiting, []);
+  const wait = (id: Identifier) => {
+    setState({ kind: "waiting", id });
+    waiting.current = () => void add(id);
+    window.addEventListener("online", waiting.current);
+  };
 
   const add = async (id: Identifier) => {
-    if (!navigator.onLine) {
-      // Offline, adding waits and runs when the connection is back (D147).
-      setState({ kind: "waiting", id });
-      waiting.current = () => void add(id);
-      window.addEventListener("online", waiting.current, { once: true });
-      return;
-    }
+    stopWaiting();
+    if (!navigator.onLine) return wait(id);
     const lookup = ++lookups;
     const asked = new Set<Source>();
     setState({ kind: "adding", pending: [] });
@@ -134,9 +134,7 @@ export function useAdder(onSaved?: () => void) {
         setState({ kind: "notFound", id });
       } else if (allOffline(added.failed)) {
         shell.reportOffline(true);
-        setState({ kind: "waiting", id });
-        waiting.current = () => void add(id);
-        window.addEventListener("online", waiting.current, { once: true });
+        wait(id);
       } else {
         setState({ kind: "failed", id, failed: added.failed, asked: [...asked] });
       }
@@ -172,5 +170,9 @@ export function useAdder(onSaved?: () => void) {
       }}
     />
   );
-  return { state, add, reset: () => setState({ kind: "idle" }), dialog };
+  const reset = () => {
+    stopWaiting();
+    setState({ kind: "idle" });
+  };
+  return { state, add, reset, dialog };
 }

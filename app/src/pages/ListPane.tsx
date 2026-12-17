@@ -29,7 +29,7 @@ import { PaperGrid, type Row } from "../components/PaperList";
 import { PaperPanel } from "../components/PaperPanel";
 import { RowMore } from "../components/PaperView";
 import { StatusDot, Unverified } from "../components/badges";
-import { Switch } from "../components/forms";
+import { Switch, YearRange } from "../components/forms";
 import { count, speciesWords, studyTypeWords } from "../lib/format";
 import {
   buildTree,
@@ -454,7 +454,6 @@ export function ListPane({
   );
 }
 
-/** Filters and Sort (VaultFilterBar): the search field comes with vault search (step 1.6). */
 /** "66 papers · newest saved first": what the list shows, in its order. */
 function Caption({ shown, sort }: { shown: number; sort: Sort }) {
   return (
@@ -464,6 +463,7 @@ function Caption({ shown, sort }: { shown: number; sort: Sort }) {
   );
 }
 
+/** Filters and Sort (VaultFilterBar): the search field comes with vault search (step 1.6). */
 function FilterBar({
   filters,
   setFilters,
@@ -638,35 +638,12 @@ function FilterBar({
             />
             <div className="form-row">
               <span className="form-label">Year</span>
-              <div
-                className={`year-range${yearProblem ? " invalid" : ""}`}
-                role="group"
-                aria-label="Year"
-              >
-                <input
-                  className="text-field year"
-                  inputMode="numeric"
-                  placeholder="From"
-                  aria-label="From year"
-                  aria-invalid={!!yearProblem}
-                  value={filters.from}
-                  onChange={(e) =>
-                    setFilters({ ...filters, from: e.target.value.replace(/\D/g, "").slice(0, 4) })
-                  }
-                />
-                <span className="year-dash">–</span>
-                <input
-                  className="text-field year"
-                  inputMode="numeric"
-                  placeholder="To"
-                  aria-label="To year"
-                  aria-invalid={!!yearProblem}
-                  value={filters.to}
-                  onChange={(e) =>
-                    setFilters({ ...filters, to: e.target.value.replace(/\D/g, "").slice(0, 4) })
-                  }
-                />
-              </div>
+              <YearRange
+                from={filters.from}
+                to={filters.to}
+                invalid={!!yearProblem}
+                onChange={(years) => setFilters({ ...filters, ...years })}
+              />
             </div>
             {yearProblem && (
               <p className="form-note error" role="alert">
