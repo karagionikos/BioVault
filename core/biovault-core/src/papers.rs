@@ -10,9 +10,10 @@ use uuid::Uuid;
 
 use crate::{
     Result,
+    db::id_at,
     identity::{self, Same},
     labels::{Labels, PeerReview, Retraction, Species, StudyType},
-    oplog::{Hlc, Kind},
+    oplog::{Hlc, Kind, TAKEAWAY},
     sources::{AbstractPart, Author, Record, Source, Topic},
     vault::Vault,
 };
@@ -38,6 +39,16 @@ pub struct PaperRow {
     pub details_verified: bool,
     /// When it was saved (Unix ms, from its creation stamp).
     pub saved_at: f64,
+    /// When it entered the Inbox (D149): its first save, or when it came back. The Inbox sorts by it.
+    pub inbox_since: Option<f64>,
+    /// Its categories (S8); a list shows them as chips.
+    pub categories: Vec<Uuid>,
+    /// How many findings it has (S8: "2 findings").
+    pub findings: u32,
+    /// Whether a finding has a non-empty takeaway: with `categories`, what it needs (D149).
+    pub takeaway: bool,
+    /// Back in the Inbox: `inbox_since` later than its first save (D149).
+    pub back: bool,
 }
 
 /// A paper as the paper view shows it (F-05, D150).
@@ -52,6 +63,8 @@ pub struct Paper {
     pub details_verified: bool,
     pub saved_at: f64,
     pub deleted: bool,
+    /// Back in the Inbox: `inbox_since` later than its first save (D149, D184).
+    pub back: bool,
     /// Where Read goes (D150, D153).
     pub read: Option<ReadLink>,
 }
@@ -178,12 +191,22 @@ pub struct FieldError {
     pub message: String,
 }
 
-/// The columns `record_of` reads, in order.
+/// What `read_row` reads, in order, of the papers `which` picks.
+fn select(which: &str) -> String {
+    format!("SELECT {COLUMNS}, {TAKEAWAY} FROM paper {which}")
+}
+
 const COLUMNS: &str = "id, doi, pmid, pmcid, openalex_id, title, abstract, abstract_parts, \
      authors, journal, year, pub_date, pub_types, mesh_terms, openalex_topics, referenced_works, \
      label_study_type, label_species, label_peer_review, label_retraction, trial_ids, best_oa_url, \
      oa_checked_at, url, sources, status, details_verified, created_at, deleted_at, \
-     label_study_type_own, label_species_own, label_peer_review_own, label_retraction_own";
+     label_study_type_own, label_species_own, label_peer_review_own, label_retraction_own, \
+     inbox_since, \
+     (SELECT json_group_array(id) FROM ( \
+         SELECT m.category_id AS id FROM membership m JOIN category c ON c.id = m.category_id \
+         WHERE m.paper_id = paper.id AND c.deleted_at IS NULL \
+         GROUP BY m.category_id ORDER BY min(m.added))), \
+     (SELECT count(*) FROM finding f WHERE f.paper_id = paper.id AND f.deleted_at IS NULL)";
 
 impl Vault {
     /// The paper you already have that `record` is: one sharing an identifier (`Yes`), else one
@@ -196,8 +219,8 @@ impl Vault {
         let Some(year) = record.year else {
             return Ok(None);
         };
-        let mut near = self.conn.prepare_cached(&format!(
-            "SELECT {COLUMNS} FROM paper WHERE year BETWEEN ?1 AND ?2 AND deleted_at IS NULL"
+        let mut near = self.conn.prepare_cached(&select(
+            "WHERE year BETWEEN ?1 AND ?2 AND deleted_at IS NULL",
         ))?;
         let candidates = near.query_map([year - 1, year + 1], read_row)?;
         for candidate in candidates {
@@ -353,23 +376,27 @@ impl Vault {
     }
 
     pub fn paper(&self, id: Uuid) -> Result<Paper> {
-        let sql = format!("SELECT {COLUMNS} FROM paper WHERE id = ?1");
         let (paper, _) = self
             .conn
-            .query_row(&sql, [id.to_string()], read_row)
+            .query_row(&select("WHERE id = ?1"), [id.to_string()], read_row)
             .optional()?
             .ok_or_else(|| format!("no paper with id {id}"))?;
         Ok(paper)
     }
 
-    /// The papers waiting in the Inbox, newest first. They're ordered by when they were saved:
-    /// nothing can leave the Inbox before step 1.4, which adds `inbox_since` (D149).
+    /// The papers waiting in the Inbox, newest first by when they entered it, so one that comes
+    /// back goes to the top (D149).
     pub fn inbox(&self) -> Result<Vec<PaperRow>> {
-        let sql = format!(
-            "SELECT {COLUMNS} FROM paper WHERE deleted_at IS NULL AND status = 'inbox'
-             ORDER BY created_at DESC"
-        );
-        let mut stmt = self.conn.prepare(&sql)?;
+        self.rows("WHERE deleted_at IS NULL AND status = 'inbox' ORDER BY inbox_since DESC")
+    }
+
+    /// Every live paper, Inbox and processed, newest saved first (S8, D186).
+    pub fn papers(&self) -> Result<Vec<PaperRow>> {
+        self.rows("WHERE deleted_at IS NULL ORDER BY created_at DESC")
+    }
+
+    fn rows(&self, which: &str) -> Result<Vec<PaperRow>> {
+        let mut stmt = self.conn.prepare_cached(&select(which))?;
         let rows = stmt.query_map([], read_row)?;
         rows.map(|row| Ok(row?.1)).collect()
     }
@@ -408,10 +435,7 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
         let text: Option<String> = row.get(i)?;
         Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
     }
-    let id: String = row.get(0)?;
-    let id: Uuid = id.parse().map_err(|e| {
-        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
-    })?;
+    let id = id_at(row, 0)?.unwrap_or_default();
     let label = |i: usize| row.get::<_, String>(i);
     let labels = Labels {
         study_type: StudyType::from_column(&label(16)?),
@@ -472,6 +496,8 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
     let details_verified: bool = row.get(26)?;
     let created: Hlc = row.get(27)?;
     let deleted: Option<String> = row.get(28)?;
+    let inbox_since: Option<Hlc> = row.get(33)?;
+    let back = status == Status::Inbox && inbox_since.is_some_and(|since| since > created);
     let list_row = PaperRow {
         id,
         title: record.title.clone(),
@@ -482,6 +508,11 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
         status,
         details_verified,
         saved_at: created.ms as f64,
+        inbox_since: inbox_since.map(|since| since.ms as f64),
+        categories: json(row, 34)?,
+        findings: row.get(35)?,
+        takeaway: row.get(36)?,
+        back,
     };
     let paper = Paper {
         id,
@@ -493,6 +524,7 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
         details_verified,
         saved_at: created.ms as f64,
         deleted: deleted.is_some(),
+        back,
     };
     Ok((paper, list_row))
 }

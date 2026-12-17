@@ -97,8 +97,8 @@ Feed defaults (P3) are stricter (peer-reviewed only) than search (everything, la
 For a paper being processed:
 1. Collect candidate signals: its OpenAlex topics (`suggest_categories` returns each with its subfield and field, D175), its MeSH major headings. Only papers OpenAlex found have topics.
 2. If a **learned mapping** exists (topic or MeSH term → your category), suggest that category first, ranked by how often you've used the mapping. The picker shows up to 5 suggestions, learned ones first, then topics, best first, then MeSH headings; "Show N more" opens the rest (D175).
-3. Otherwise show the raw topic/term names as new categories. A topic's is placed under your category named exactly (in any case) like its OpenAlex subfield, else its field; otherwise at the top level. MeSH headings start at the top level, since they come without a place in a tree. The form can change the placement (D175).
-4. Your choice updates the mapping table. Nothing is assigned without your action.
+3. Otherwise show the raw topic/term names as new categories. A topic's is placed under your category named exactly (in any case) like its OpenAlex subfield, else its field; otherwise at the top level. MeSH headings start at the top level, since they come without a place in a tree. The form can change the placement (D175). If you already have a category of that name there, the suggestion adds that one, and a topic's name over 60 characters is cut to fit (D188).
+4. Your choice updates the mapping table, which is counted from the choices themselves (D188). Nothing is assigned without your action.
 5. An ignored suggestion is kept on the paper and not offered again there, unless you choose "Show 1 ignored"; adding it un-ignores it (D176, [03](03-data-model.md#ignored-suggestion-d176)).
 
 ## Add by identifier (F-03)

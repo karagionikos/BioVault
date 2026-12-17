@@ -1059,6 +1059,86 @@ A personal research vault for life-science and health research, running on deskt
 - **The Correction issued notice's colours** had reached every notice; they are its own again.
 - **The retraction label's source line** now names OpenAlex: "From the notices PubMed, Europe PMC, OpenAlex and Crossref report."
 
+### Design sitting 13 (2026-12-16)
+- ✅ D180 **Design reaches development as a tested interface patch.** Nikos, at the start of the sitting: design changes and additions come to the coding side as a tested patch, as the usability fixes did, built from the sketches and blueprints, which are the source of truth for how each element is built and looks. He set when and what:
+  - **When:** once per development step, after all of that step's design is done and before development continues on it. A step with design still pending gets its patch after that design.
+  - **What:** the interface, which design knows completely. The core stays the coding side's.
+
+  🟡 (my calls; Nikos accepted them on the patch plan)
+  - **Against a command contract.** The patch calls the core through new commands written by hand into `bindings.gen.ts` in tauri-specta's shape, listed with their rules in `command-contract.md`, so the patch builds and its tests run before the core has them. The coding side builds the commands to the contract; `cargo test` then regenerates the file, which should come out the same.
+  - **Tested the same way every time:** typecheck, lint, format, the interface tests, the production build and the licence check; the build drawn in a browser with a stand-in core that follows the contract, each screen beside its board, every difference listed (`build-against-design.html`); `git apply --check` on the base commit.
+  - **The export rides in the patch** when the step has one: `tokens.json` and the `theme.gen.ts` the generator writes from it.
+  - **The Design System still holds no component code** (D91): its cards stay specs; the patch is where the code lives.
+
+  For 1.4: `step-1.4-interface.patch` on `15e462b`, with Export 3.3. Refines D91, D101.
+- ✅ D181 **A category's delete and restore.** Nikos confirmed D174: **deleting a category never asks** (D129); the toast says what happened, with Undo. He picked how a restore meets a taken name: **it comes back as "Sleep (2)"**, the next free number, and the toast says so: “Restored Sleep as "Sleep (2)": there's already a Sleep here. · Rename”. Rename opens the Categories view with that row renaming. It can happen on one device: delete Sleep, create a new Sleep, then Undo.
+
+  🟡 (my calls; Nikos accepted them as defaults)
+  - **The same rule everywhere a category comes back:** Undo now, and Restore in Trash at step 1.8.
+  - **Its place:** under its old parent, with its sub-categories and its papers. A parent still in Trash comes back with it (the parents only, not their other sub-categories); a parent already purged: it comes back at the top level.
+  - **Within 60:** a name too long for its suffix loses characters before " (2)", so it stays within D174's limit.
+
+  Cards: CategoryTree, Toast. Refines D129, D174.
+- ✅ D182 **A tooltip only on a name that's cut off.** Nikos picked: D173 gave a cut-off name a tooltip with its full path; D178 later kept tooltips only on controls that show no name. They now meet: **a name gets a tooltip only when it's cut off**, and it shows the path ("Neuroscience › Neuroplasticity › … › GluN2B subunit › Ifenprodil and other GluN2B-selective antagonists", middle levels elided past three). A name that fits has none. This covers the tree's rows, the sub-category rows and the category chips, which lose the always-on path tooltip C5 gave them. D178's rule now reads "controls that show no name, or only part of it". The path stays every row's and chip's accessible description, so a screen reader hears it either way.
+
+  Cards: Tooltip, CategoryTree, CategoryChip. Refines D138, D173, D178.
+- ✅ D183 **Subnotes by Alt → and Alt ←; Tab leaves the editor.** Nikos picked: D177 made Tab turn a note into a subnote, which left a keyboard user no way out of the editor with Tab. Now **Alt → makes a note a subnote of the note above, and Alt ← makes it a note again**, beside Alt ↑ ↓ for moving. **Tab and Shift Tab always move focus,** as everywhere else. The block's More shows the keys (Make it a subnote · Alt →); the shortcuts dialog lists them.
+
+  Cards: FindingEditor, ShortcutsDialog. Refines D177.
+- ✅ D184 **Processing (S6).** Nikos picked **the checklist in the paper view's header, after Read** (Read first, then "— Takeaway — Category"; with no Read, the checklist leads). It isn't a control: a polite status, read as "Takeaway written. Category still needed."
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan)
+  - **Process** (primary) comes first on an Inbox paper nobody has started; the abstract still leads below (D108). It opens finding 1 with its takeaway focused, and the picker under it; Findings and Categories appear above the abstract. A paper with a finding or a category already is in the processing state at once.
+  - **A draft until it has text:** a new finding saves nothing until one of its blocks has words, so Process pressed and left behind leaves nothing.
+  - **The moment.** The core derives the status at once (docs/03). The interface plays the moment when both are met, but never under your typing: if the takeaway completes it, the moment waits until you leave the takeaway. Then the checklist shows both ticks and fades out (`duration-base-exit`), the state line says "In your vault · processed", the row's dot fills (D136, D148), and a toast says "Processed" ("Processed · See it on the map" from step 1.7). The editor and the picker stay until you next open the paper, so nothing reflows under you; on the Inbox page the row stays until you move on (D148).
+  - **Going back:** removing the last category, or emptying the takeaway, sends a processed paper back to the Inbox. The dot cross-fades to faint, with no swell; the checklist returns; an info notice under the header says what it needs, in the Inbox row's words: "Back in the Inbox · needs a category" (or "a takeaway", or "a takeaway and a category"), and stays while it's true. An emptied takeaway counts when you leave it, not while you rewrite it.
+  - **A write the core refuses:** a block keeps its text, with FindingEditor's notice and Retry; the picker says "Couldn't add Sleep." with Retry, and no chip appears; a removal that fails says "Couldn't remove Melatonin." The checklist ticks only what the core has.
+  - **By keyboard:** Process (Enter) → the takeaway → Tab → the picker's field → type → ↓ to a row, Enter adds it → the moment; focus stays where you are.
+  - **Over the map (from step 1.7):** the same sequence beside the dot, which fills and swells (sitting 10's frames).
+
+  Cards: ProcessingChecklist (new), PaperViewFrame, PaperViewContent, FindingEditor, CategoryPicker, InlineNotice, Toast. Canvas: the S6 boards. Refines D59, D108, D136, D148, D149, D177.
+- ✅ D185 **A processed paper (S5).** Nikos picked **chips you edit in place**: once processed, Categories shows its chips, each with its × on hover and focus, then "+ Category" (a quiet S button), which opens the picker's field and suggestions in place; Esc or leaving it folds it back. Removing a chip says "Removed Melatonin · Undo", and the going-back notice too when it was the last.
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan)
+  - **The order,** processing or processed: notices · the state line · title · authors · journal and year · identifiers · labels · trial numbers · **Findings** · (Related, from 1.6) · **Categories** · (Links and Attachments, from 1.5) · Abstract. The places in brackets are kept and show nothing until their step.
+  - **The header** has Read alone; the state line reads "In your vault · processed".
+  - **Findings** are FindingCards, edited in place (D177); "Finding 1" headers when there are several.
+  - **Sections fold** by their SectionHeader (chevron, label, bare count), remembered on the device per kind; Process and Add finding unfold Findings.
+  - **The worst case,** 6 findings and 4 categories, drawn at 560 and 480: the cards keep their 64ch measure and nothing truncates but the long chip. The 12-link case comes with the link rows at sitting 14 (D168).
+
+  Cards: PaperViewContent, PaperViewFrame, CategoryPicker, CategoryChip, FindingCard. Refines D108, D150, D157, D177.
+- ✅ D186 **Browsing the vault (S8).** Nikos picked **a category's list: its sub-categories first, then its papers**: one level of sub-categories under a small "Sub-categories" label, each a 28 row with its count, a click or Enter goes in; then the caption line ("12 papers · newest saved first") and every paper in the category and its sub-categories, each once, so the list matches the count (D173). Sub-categories and papers are one grid: ↑ ↓ go through both.
+
+  🟡 (my calls; Nikos accepted them as defaults on the plan)
+  - **The Vault:** every paper, Inbox and processed, newest saved first, as the PaperRow's vault item (its categories and its findings; a processed paper's dot full). The VaultFilterBar has Filters and Sort only until the vault search arrives (step 1.6, sitting 15), and a caption line, "66 papers · newest saved first". A paper opens in the paper view; the pane stays, the row stays selected, ↑ ↓ change the paper (D156).
+  - **Going deeper:** the back link names where it goes ("‹ Categories", then "‹ Sleep"); Backspace goes back one level. In a category's list the Filters popover has no Category select and keeps "Include sub-categories", on.
+  - **Empty:** "Your vault is empty" · "Find papers, or paste a DOI with +." · Find papers; "Nothing in Sleep yet" · "Papers you file under Sleep while processing show up here."; filtered to zero, "No papers match these filters" with Clear all. An empty vault or category shows no filter bar.
+  - **Processing from the pane** works as on the Inbox page; the row's dot fills and the row stays where it is.
+  - **Before step 1.7:** the pane and the paper view open over Home's dotted ground, as they will over the map (D111). Home's column centres in the space they leave and hides when less than 480 is left; a toast centres in that space too, never under a pane.
+
+  Cards: ListPane, VaultFilterBar, PaperRow, EmptyState, Toast. Canvas: the S8 boards. Refines D123, D131, D140, D156, D173.
+- ✅ D187 **G2 and Export 3.3.** 1.4's design is complete: sittings 10, 12 and 13 (D168), checked in `G2-checklist.md`. **Export 3.3** is the Design System's `tokens.json` unchanged: 180 tokens in 12 families, 18 type styles, 6 fonts; sittings 12 and 13 added none, so it carries sitting 10's tokens (D169–D172) and the usability fixes' (D178). It runs through the generator with sitting 10's change and rides in the interface patch (D180). The brief keeps revision 4, with a status pass (`brief-r4-status-pass.md`). Nikos confirmed G2 on 2026-12-17; development continues 1.4, and sitting 11 follows (D168).
+
+  Refines D152, D168, D172.
+
+**Sitting 13 adds no tokens.** The Design System has the new card ProcessingChecklist and updated cards (PaperViewFrame, PaperViewContent, CategoryPicker, CategoryChip, CategoryTree, FindingEditor, FindingCard, ListPane, VaultFilterBar, PaperRow, TrashRow, Tooltip, Toast, InlineNotice, EmptyState, ShortcutsDialog) and README sections. The canvas has the page "S5–S6–S8 · Processing and browse (sitting 13)" with 29 boards.
+
+### P1 step 1.4: the handover (2026-12-17)
+- 🟡 D188 (my calls; **human-owned: (1) and (2), for Nikos to review**, D77) **Findings, processing and categories** (F-04, F-06, F-09). Sitting 13's interface patch is applied with Export 3.3, and the core is built to its command contract (D180).
+  - **(1) Human-owned: the set ops.** `add_member` and `remove_member` work on a paper's `categories` (`{"category"}`) and `ignored_suggestions` (`{"source", "key"}`). Each add is a row of its own, named by its op. A remove lists in `adds` the adds it had seen and takes away only those, so an add from another device survives, as [05](05-sync-spec.md#merge-rules-per-data-type) says.
+  - **(2) Human-owned: learned suggestions need no merge rule.** A category added from a suggestion carries the suggestion's source and key in its add op, and `topic_mapping` is counted from those ops. Two devices that each choose a category twice count four, whatever the order.
+  - **(3) The status** is worked out inside `apply`, after each op that can change it, with `inbox_since`, the stamp of the op that sent the paper back. Both follow from the ops alone, so replaying the log gives the same answer; a test holds it.
+  - **(4) What comes back.** Restoring a category brings the sub-categories that went to Trash with it, not ones deleted before it: their dates tell. A subnote restored after its note has gone comes back as a note. A second key result is refused, on Undo too.
+  - **(5) Suggestions.** One named like a category you have in that place is that category (as "Create" is, D175), since a refusal would leave its Retry failing for ever. A topic's name longer than 60 characters is cut to fit.
+  - **(6) The contract held.** All 23 commands have its names, arguments and types. The regenerated `bindings.gen.ts` differs from the patch's only in the spacing of 17 comment lines. tauri-specta splits a type with an `Option` field into a `_Serialize` and a `_Deserialize` form; `Nullable`, an alias, says the field is always sent, which is what the contract wrote.
+  - **(7) The contract's three questions.** *The draft:* keep it in the interface. Ops are kept for ever, so creating a finding on Process would log an empty one each time you change your mind. *The emptied takeaway:* an edit like any other; the status follows at once. *The counts:* keep them. At 1,000 papers with 3 findings and 3 categories each, `vault()` takes 0.07 s and `categories()` with 300 categories 0.01 s; the chips and counts are a quarter of the first, and the rest is reading abstracts a row doesn't show. At 5,000 papers it is 0.37 s and 0.11 s, and a lighter read would be the fix before dropping any chip.
+  - **(8) Fixed in the patch,** from running it on Windows: the paper view kept saying Inbox while the moment waits (it had switched at once, D184); a click in a block showed the focus ring (D178); Process left a Findings section folded if you had folded it before (D185); closing a paper with Esc lost an emptied takeaway and the waiting moment; Esc in a card's editor dropped the focus, and Esc inside a paper beside the list did nothing (D140); a move had no Undo, and a refused drop said nothing (D174); Sort showed its tooltip twice; the paper view's hidden labels could shift the page.
+  - **(9) Schema version 4.** An older build refuses a vault this one has opened ("update BioVault", D89).
+
+  **Parked for the start of the step's development, human-owned: the base of an autosave.** While you type, every save carries the version the block showed when the edit began (D89, D177), so the second save's `base` isn't the op it overwrites: the first save is. By 05's rule ("an edit is concurrent if its `base` isn't the op it overwrote") that would read as a conflict with yourself once devices sync. Ops recorded now keep their `base`. My proposal: the interface sends the version its own last save returned. That's one line, 05's rule stays as written, and a sync arriving mid-edit is still caught. Nikos parked it on 2026-12-17, with the other pending items, as the first row of the [handover's carry-overs](10-roadmap.md#carried-over-from-the-step-14-handover).
+
+  Refines D31, D89, D149, D174, D175, D176, D177, D180, D181, D184.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

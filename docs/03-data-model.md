@@ -62,13 +62,13 @@ erDiagram
 | oa_checked_at | integer, nullable | **Since 1.3 (D150, D153),** for "No free copy found · Unpaywall, checked <date>". When Unpaywall last answered for this paper, whether or not it found a copy: written on save and Refresh details, left as it was when Unpaywall fails or isn't asked (no DOI, no contact email): a paper without a DOI never gets one, and shows no line (D153). A wall-clock time in Unix milliseconds, not an HLC: it dates a check, not an edit. An answer from `api_cache` keeps the time it was fetched. Synced like `best_oa_url`, so both devices show the same check (D153) |
 | details_verified | bool | false for manual entries (D28), which keep unknown labels until a lookup confirms them (D147). The column defaults to false, so saving a paper found by the sources sets it true |
 | status | enum | `inbox, processed` — **derived** (see below), stored for speed |
-| inbox_since | hlc | **Planned for 1.4 (D149).** Set at the first save and set again when the derived status goes back to `inbox`. The Inbox sorts by it, so a returning paper comes to the top; "Back in the Inbox" means it is later than `created_at` |
+| inbox_since | hlc | **Since 1.4 (D149, D188).** Derived with `status` on each device, never written by an op: the first save's stamp, then the stamp of the op that sends the derived status back to `inbox`. The Inbox sorts by it, so a returning paper comes to the top; "Back in the Inbox" means it is later than `created_at` |
 | sources | json | Which sources returned it |
 | created_at / updated_at / deleted_at | hlc | |
 
 **Derived status:** `processed` ⇔ ≥1 live finding with a non-empty takeaway block **and** ≥1 live category membership (a category in Trash doesn't count, so deleting a paper's only category sends it back to the Inbox, D174). Recomputed on every relevant change on each device (deterministic → no sync conflict).
 
-**Entering the Inbox (D149):** step 1.4 adds `inbox_since` (above), since `created_at` (the save) is the only date and `status` is derived, never written by an op. The reason isn't stored: a returning paper's row says what it lacks now, read from the paper itself ("Back in the Inbox · needs a category"). Until 1.4 nothing can leave the Inbox, so the Inbox sorts by `created_at`, which gives the same order.
+**Entering the Inbox (D149):** `inbox_since` (above) is there because `created_at` (the save) was the only date and `status` is derived, never written by an op. The reason isn't stored: a returning paper's row says what it lacks now, read from the paper itself ("Back in the Inbox · needs a category").
 
 ### Finding
 | Field | Type | Notes |
@@ -85,7 +85,7 @@ erDiagram
 | order | fractional index | |
 | text | text | For text kinds |
 | sketch | json, nullable | P3: `{strokes:[{points:[[x,y,pressure]...], color, width}], background_attachment_id?}` |
-| parent_id | uuid, nullable | A subnote's parent: a top-level `note` block in the same finding. Set only on `note` and `sketch` blocks, one level deep (D96). Arrives with a migration in step 1.4 |
+| parent_id | uuid, nullable | A subnote's parent: a top-level `note` block in the same finding. Set only on `note` and `sketch` blocks, one level deep (D96). Since 1.4 |
 | base_version | op id | The version this edit was based on — used for text conflict detection ([05](05-sync-spec.md)) |
 | ai_generated | bool | Must be **false** for `takeaway` — enforced in core (D41) |
 
@@ -120,13 +120,14 @@ Binary content (screenshots, later PDFs) is stored as files named by content has
 - **Category:** id, name, parent_id (nullable = root), color (unused: the map has no category colors, D94), order.
   - **`name`** is 1 to 60 characters, trimmed at both ends, and unique among its parent's live children in any case. The core enforces this from step 1.4, with the cycle check, on the edits made on this device (D174); two devices can still create the same name before they sync ([05](05-sync-spec.md#merge-rules-per-data-type)).
   - **`order`** is still written, but the interface sorts by name, so an order of your own could come later without a migration (D173).
-- **Membership:** `(paper_id, category_id)` with add/remove operations (observed-remove set semantics, [05](05-sync-spec.md)).
+- **Membership:** `(paper_id, category_id)` with add/remove operations (observed-remove set semantics, [05](05-sync-spec.md)). Each add is a row, named by its op; a remove names the adds it had seen and takes away only those (D188).
+- **Restore (D181):** a category comes back under its old parent, with the sub-categories that went to Trash with it and all its memberships. If its name was taken there meanwhile, it gets " (2)", or the next free number, and a long name loses characters so it stays within 60. A parent still in Trash comes back too (the parents only, not their other sub-categories); if the parent was purged, the category comes back at the top level.
 
 ### Topic mapping (learned suggestions, D31)
-| source (`openalex_topic`, `mesh`), source_key, category_id, times_used |
+| source (`openalex_topic`, `mesh`), source_key, category_id, times_used | Counted on each device from the membership adds that came from a suggestion, which carry its source and key, so it needs no merge rule (D188) |
 
 ### Ignored suggestion (D176)
-| paper_id, source (`openalex_topic`, `mesh`), source_key (the OpenAlex topic id or the MeSH heading) | Add and remove operations, an observed-remove set like memberships ([05](05-sync-spec.md#merge-rules-per-data-type)), so every ignore is kept. Adding the suggestion removes it from the set; "Show 1 ignored" only reveals it. Arrives with a migration in step 1.4 |
+| paper_id, source (`openalex_topic`, `mesh`), source_key (the OpenAlex topic id or the MeSH heading) | Add and remove operations, an observed-remove set like memberships ([05](05-sync-spec.md#merge-rules-per-data-type)), so every ignore is kept. Adding the suggestion removes it from the set; "Show 1 ignored" only reveals it. Since 1.4 |
 
 ### Map position (D73)
 | node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame). `node_kind` ∈ paper, lead: findings, notes and sketches take their place from their parent (D96).

@@ -1,13 +1,26 @@
-// The paper view in 1.3 (S5, D150, D153, D157): a panel on the right of a page. Its header holds
-// the paper's verbs (Save for a preview, then Read), More and Close; under it the notices, the
-// state line, the paper's details, its labels, trial numbers and abstract.
+// The paper view (S5, D150, D153, D157; from step 1.4 D184, D185): a panel on the right of a page,
+// or over Home's ground beside the list pane. Its header holds the paper's verbs (Save for a
+// preview; Process, then Read, for an Inbox paper nobody has started; Read and the processing
+// checklist while processing), More and Close; under it the notices, the state line, the paper's
+// details, its labels and trial numbers, its findings and categories once processing starts, and
+// the abstract.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   commands,
+  type CategoryNode,
   type LabelKind,
   type Match,
   type Paper,
+  type Processing,
   type SourceError,
   type SourceRecord,
 } from "../bindings.gen";
@@ -25,8 +38,24 @@ import {
   sourceNames,
   trialLink,
 } from "../lib/format";
-import { startLookup, useLookup, useShell, useVault, type Lookup } from "../state";
+import { duration } from "../lib/dom";
+import { count as countOf } from "../lib/format";
+import { needs, shownStatus } from "../lib/processing";
+import {
+  forgetMoment,
+  holdMoment,
+  playMoment,
+  startLookup,
+  useLookup,
+  useMoments,
+  useShell,
+  useVault,
+  type Lookup,
+} from "../state";
 import { InVault, PanelLabels, Unverified } from "./badges";
+import { Checklist } from "./categories";
+import { Findings } from "./Findings";
+import { CategoryPicker } from "./Picker";
 import { Empty, Notice } from "./feedback";
 import { Icon, Spinner } from "./Icon";
 import { MenuButton, Tip, type MenuItem } from "./overlays";
@@ -133,6 +162,8 @@ export function PaperView({
   onDeleted,
   onEdit,
   onAddIdentifier,
+  onMoment,
+  onOpenCategory,
 }: {
   target: ViewTarget;
   /** Changes when focus should go to the title: a paper opened by a click (D140, D156). */
@@ -143,9 +174,15 @@ export function PaperView({
   onDeleted?: (id: string) => void;
   onEdit?: (paper: Paper) => void;
   onAddIdentifier?: (paper: Paper) => void;
+  /** The completion moment played (D136, D184): the Inbox page fills the row's dot. */
+  onMoment?: (id: string) => void;
+  /** A category chip's click: its list in the list pane (CategoryChip). */
+  onOpenCategory?: (id: string) => void;
 }) {
   const shell = useShell();
   const [loaded, setPaper] = useState<Paper | null>(null);
+  const [work, setWork] = useState<{ id: string; processing: Processing } | null>(null);
+  const [nodes, setNodes] = useState<CategoryNode[]>([]);
   const id = target.kind === "paper" ? target.id : null;
   // The paper shown is the one asked for: one loaded for an earlier target counts for nothing.
   const paper = loaded && loaded.id === id ? loaded : null;
@@ -161,8 +198,15 @@ export function PaperView({
       (p) => (p.deleted ? close.current() : setPaper(p)),
       () => setPaper(null),
     );
+    void commands.processing(id).then(
+      (w) => setWork({ id, processing: w }),
+      () => setWork(null),
+    );
+    void commands.categories().then(setNodes, () => {});
   }, [id]);
   useVault(load);
+  const processing = work && work.id === id ? work.processing : null;
+  const moment = useMoment(id, paper, processing, onMoment);
   const lookup = useLookup(id);
   const record = target.kind === "preview" ? target.record : paper?.record;
 
@@ -208,6 +252,11 @@ export function PaperView({
     <>
       <div className="paper-verbs">
         {save}
+        {moment.process && (
+          <button type="button" className="button primary" onClick={moment.start}>
+            Process
+          </button>
+        )}
         {read && (
           <button
             type="button"
@@ -223,6 +272,13 @@ export function PaperView({
                 : "Open link"}
           </button>
         )}
+        {moment.checklist && (
+          <Checklist
+            takeaway={moment.takeaway}
+            category={moment.category}
+            leaving={moment.leaving}
+          />
+        )}
       </div>
       {more.length > 0 && <MenuButton label="More" icon="more" items={more} />}
     </>
@@ -235,6 +291,11 @@ export function PaperView({
         ref={body}
         onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
       >
+        {paper && moment.back && (
+          <div className="paper-notices">
+            <Notice tone="info">Back in the Inbox · {moment.back}</Notice>
+          </div>
+        )}
         <Notices
           record={record}
           paper={paper}
@@ -246,7 +307,7 @@ export function PaperView({
           onAddIdentifier={() => paper && onAddIdentifier?.(paper)}
         />
         <div className="paper-content">
-          <StateLine target={target} paper={paper} />
+          <StateLine target={target} paper={paper} held={moment.held} />
           <DetailsLine lookup={lookup} />
           <h2 className="paper-title" tabIndex={-1} ref={title}>
             {record.title || "Untitled"}
@@ -276,6 +337,42 @@ export function PaperView({
             }
           />
           <Trials ids={record.trial_ids} />
+          {paper && processing && moment.sections && (
+            <>
+              <Section
+                kind="findings"
+                label="Findings"
+                count={processing.findings.length}
+                open={moment.started}
+                reveal={moment.focusDraft + moment.addRequest}
+                action={
+                  <button type="button" className="button quiet small" onClick={moment.addFinding}>
+                    <Icon name="add" />
+                    Add finding
+                  </button>
+                }
+              >
+                <Findings
+                  paper={paper.id}
+                  findings={processing.findings}
+                  editing={moment.editing}
+                  draft={processing.findings.length === 0}
+                  focusDraft={moment.focusDraft}
+                  addRequest={moment.addRequest}
+                  onWorking={moment.typing}
+                />
+              </Section>
+              <Section kind="categories" label="Categories" count={processing.categories.length}>
+                <CategoryPicker
+                  paper={paper.id}
+                  chosen={processing.categories}
+                  nodes={nodes}
+                  processed={!moment.editing}
+                  onOpen={onOpenCategory}
+                />
+              </Section>
+            </>
+          )}
           <Abstract record={record} waiting={!!lookup && !lookup.done} />
         </div>
       </div>
@@ -479,7 +576,16 @@ function Notices({
  * Where the paper is (PaperViewContent, D178): "Not saved yet · PubMed · Europe PMC" (the sources
  * that found it), "In your vault · inbox", "Inbox · saved 3 Dec 2026 · entered by hand".
  */
-function StateLine({ target, paper }: { target: ViewTarget; paper: Paper | null }) {
+function StateLine({
+  target,
+  paper,
+  held,
+}: {
+  target: ViewTarget;
+  paper: Paper | null;
+  /** Its moment waits while you type (D184): it still says Inbox. */
+  held: boolean;
+}) {
   if (target.kind === "preview") {
     const mine = target.match && target.match.same === "Yes" && !target.match.deleted;
     return (
@@ -499,7 +605,7 @@ function StateLine({ target, paper }: { target: ViewTarget; paper: Paper | null 
   return (
     <p className="state-line">
       <span>
-        {paper.status === "Processed"
+        {shownStatus(paper.status, held) === "Processed"
           ? "In your vault · processed"
           : `Inbox · saved ${day(paper.saved_at)}`}
         {byHand && " · entered by hand"}
@@ -666,42 +772,87 @@ function Trials({ ids }: { ids: string[] }) {
 
 /** The Abstract section: whole, capped at 64ch, a structured abstract's labels as `h4` (D150, D157). */
 function Abstract({ record, waiting }: { record: SourceRecord; waiting: boolean }) {
-  const [folded, setFolded] = useState(() => localStorage.getItem("folded:abstract") === "1");
-  const toggle = () => {
-    localStorage.setItem("folded:abstract", folded ? "0" : "1");
-    setFolded(!folded);
-  };
   const parts = record.abstract_parts;
   return (
-    <section className="paper-section">
-      <h3 className="section-heading">
-        <button type="button" className="section-toggle" aria-expanded={!folded} onClick={toggle}>
+    <Section kind="abstract" label="Abstract">
+      <div className="abstract">
+        {parts.length ? (
+          parts.map((part, i) => (
+            <div key={i}>
+              {part.label && <h4 className="abstract-label">{sentenceCase(part.label)}</h4>}
+              <p>{part.text}</p>
+            </div>
+          ))
+        ) : record.abstract ? (
+          record.abstract.split("\n").map((p, i) => <p key={i}>{p}</p>)
+        ) : waiting ? (
+          <p className="caption-line">
+            <Spinner /> Looking for an abstract…
+          </p>
+        ) : (
+          <Empty compact icon="no-results">
+            No abstract.
+          </Empty>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * A section of the paper view (SectionHeader, C7, D140): the whole row folds it, chevron first, the
+ * label, a bare count (none at 0); an action at the row's end. Folding is remembered on this device
+ * per kind of section. `open`, when it first shows, and `reveal` changing open it (Process and Add
+ * finding need the editor seen).
+ */
+function Section({
+  kind,
+  label,
+  count,
+  action,
+  open,
+  reveal,
+  children,
+}: {
+  kind: "findings" | "categories" | "abstract";
+  label: string;
+  count?: number;
+  action?: ReactNode;
+  open?: boolean;
+  reveal?: number;
+  children: ReactNode;
+}) {
+  const key = `folded:${kind}`;
+  const [folded, setFolded] = useState(() => !open && localStorage.getItem(key) === "1");
+  const [seen, setSeen] = useState(reveal);
+  if (reveal !== seen) {
+    setSeen(reveal);
+    if (folded) setFolded(false);
+  }
+  const body = useId();
+  const toggle = () => {
+    localStorage.setItem(key, folded ? "0" : "1");
+    setFolded(!folded);
+  };
+  return (
+    <section className="paper-section" aria-label={label}>
+      <h3 className={`section-heading${action ? " with-action" : ""}`}>
+        <button
+          type="button"
+          className="section-toggle"
+          aria-expanded={!folded}
+          aria-controls={body}
+          onClick={toggle}
+        >
           <Icon name={folded ? "chevron-right" : "chevron-down"} />
-          Abstract
+          {label}
+          {!!count && <span className="count">{countOf(count)}</span>}
         </button>
+        {action}
       </h3>
-      {!folded && (
-        <div className="abstract">
-          {parts.length ? (
-            parts.map((part, i) => (
-              <div key={i}>
-                {part.label && <h4 className="abstract-label">{sentenceCase(part.label)}</h4>}
-                <p>{part.text}</p>
-              </div>
-            ))
-          ) : record.abstract ? (
-            record.abstract.split("\n").map((p, i) => <p key={i}>{p}</p>)
-          ) : waiting ? (
-            <p className="caption-line">
-              <Spinner /> Looking for an abstract…
-            </p>
-          ) : (
-            <Empty compact icon="no-results">
-              No abstract.
-            </Empty>
-          )}
-        </div>
-      )}
+      <div id={body} className="section-body" hidden={folded}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -793,4 +944,104 @@ function ResizeHandle() {
       }}
     />
   );
+}
+
+/**
+ * Processing and its moment (S6, D184). Process starts it: Findings and Categories appear above the
+ * abstract, finding 1 is a draft with its takeaway focused. The core makes the paper processed as
+ * soon as it has a takeaway and a category; the moment plays then, but never under your typing:
+ * if the takeaway completes it, it waits until you leave the takeaway. Nothing reflows while the
+ * paper stays open: a paper opened processed shows cards and chips, one processed while open keeps
+ * the editor and the picker until you next open it.
+ */
+function useMoment(
+  id: string | null,
+  paper: Paper | null,
+  processing: Processing | null,
+  onMoment?: (id: string) => void,
+) {
+  const shell = useShell();
+  const [started, setStarted] = useState<string | null>(null);
+  const [focusDraft, setFocusDraft] = useState(0);
+  const [addRequest, setAddRequest] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  // How the paper was when it opened decides cards or the editor until it opens again.
+  const [opened, setOpened] = useState<{ id: string; processed: boolean } | null>(null);
+  const last = useRef<{ id: string; status: string } | null>(null);
+  const typingNow = useRef(false);
+  const waiting = useRef(false);
+  const ready = paper && paper.id === id;
+  if (ready && opened?.id !== id)
+    setOpened({ id: paper.id, processed: paper.status === "Processed" });
+
+  const takeaway = !!processing?.findings.some((f) =>
+    f.blocks.some((b) => b.kind === "Takeaway" && b.text.trim()),
+  );
+  const category = !!processing?.categories.length;
+  // Like the lists, the paper view shows it in the Inbox until its moment plays.
+  const moments = useMoments();
+  const held = !!id && moments.held.has(id);
+  const processed = !!paper && shownStatus(paper.status, held) === "Processed";
+
+  const play = useCallback(() => {
+    if (!id) return;
+    waiting.current = false;
+    playMoment(id);
+    onMoment?.(id);
+    setLeaving(true);
+    window.setTimeout(() => setLeaving(false), duration("base-exit"));
+    shell.toast({ text: "Processed" });
+  }, [id, onMoment, shell]);
+
+  // The status as it changes while the paper is open.
+  useEffect(() => {
+    if (!paper || !id || paper.id !== id) return;
+    const before = last.current?.id === id ? last.current.status : null;
+    last.current = { id, status: paper.status };
+    if (before === "Inbox" && paper.status === "Processed") {
+      if (typingNow.current) {
+        holdMoment(id, true);
+        waiting.current = true;
+      } else play();
+    } else if (before === "Processed" && paper.status === "Inbox") {
+      forgetMoment(id);
+    }
+  }, [paper, id, play]);
+
+  const typing = useCallback(
+    (on: boolean) => {
+      typingNow.current = on;
+      if (!id) return;
+      if (on && !processed && category) holdMoment(id);
+      if (!on) {
+        if (waiting.current) play();
+        else if (!processed) forgetMoment(id);
+      }
+    },
+    [id, processed, category, play],
+  );
+
+  const has = !!processing && (processing.findings.length > 0 || processing.categories.length > 0);
+  const sections = processed || has || started === id;
+  const editing = !(opened?.id === id && opened.processed);
+  return {
+    process: !!ready && !processed && !sections,
+    checklist: !!ready && ((!processed && sections) || leaving),
+    leaving,
+    held,
+    takeaway,
+    category,
+    sections,
+    started: started === id,
+    editing,
+    focusDraft,
+    addRequest,
+    back: ready && paper.back && !processed ? needs(takeaway, category) : "",
+    start: () => {
+      setStarted(id);
+      setFocusDraft((n) => n + 1);
+    },
+    addFinding: () => setAddRequest((n) => n + 1),
+    typing,
+  };
 }

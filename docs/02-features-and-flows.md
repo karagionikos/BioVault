@@ -40,7 +40,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Processing = adding ≥1 finding with a non-empty takeaway + choosing ≥1 category → status `processed`.
 - Optional at save: "found via" note or link (e.g. the Reddit thread / podcast episode) as an attachment.
 - On the desktop the Inbox is a page of its own; selecting a paper opens the paper view on the right, where you process it (D135). When a paper becomes processed there, its row's dot fills and a toast offers "See it on the map" (D136).
-- The Inbox page lists papers newest first by when they entered the Inbox, so one that comes back goes to the top saying what it lacks now ("Back in the Inbox · needs a category"); a processed row stays, "Processed just now", until the selection moves on, then folds away (D148, D149). Entering and coming back wait for 1.4, when papers can first leave the Inbox and `inbox_since` records when one entered ([03](03-data-model.md#paper)).
+- The Inbox page lists papers newest first by when they entered the Inbox, so one that comes back goes to the top saying what it lacks now ("Back in the Inbox · needs a category"); a processed row stays, "Processed just now", until the selection moves on, then folds away (D148, D149). `inbox_since` records when one entered ([03](03-data-model.md#paper), since 1.4).
 - *Done when:* status changes automatically when both conditions are met and back to `inbox` if either is removed; Inbox count is visible on desktop and phone, 0 included (D145).
 
 **F-05 Paper page** *(D24, D26, D108)*
@@ -51,7 +51,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Authors: up to 5 in full; from 6, the first three, " … ", the last, and the count, which opens every name (D150).
 - A structured abstract keeps its labels, drawn as small headings (D150).
 - Trial registration numbers mentioned in metadata are shown with a link out (D23): three chips, then "and N more" (D150). Each opens its own registry where a direct link exists (ClinicalTrials.gov, ISRCTN, the EU register, DRKS), the rest WHO ICTRP, and the chip's tooltip names where it goes (D160; the registries and addresses are in [06](06-sources-and-search.md#trial-numbers-d160-d164), D164).
-- In 1.3 the paper view shows the paper's details, labels, trial numbers and abstract, with Read, More and Close; Process appears with step 1.4. Details arriving after a save or a refresh, a refresh that failed, a hand-entered paper and Delete are in [07](07-map-and-interface.md#other-screens-p1-unless-noted) (D150, D153). Refresh details while offline shows the offline notice, and a source that needs you to act names the fix (D159).
+- In 1.3 the paper view shows the paper's details, labels, trial numbers and abstract, with Read, More and Close; since step 1.4 Process comes first on an Inbox paper nobody has started, and its findings and categories show above the abstract (D184, D185). Details arriving after a save or a refresh, a refresh that failed, a hand-entered paper and Delete are in [07](07-map-and-interface.md#other-screens-p1-unless-noted) (D150, D153). Refresh details while offline shows the offline notice, and a source that needs you to act names the fix (D159).
 - The vault itself failing has its own screen: "Your vault couldn't be opened", with the reason, Try again and Show the vault's folder; a write that fails is a toast with Retry (D159).
 - You can correct any evidence label by hand; corrected labels are marked "edited by you" (my call — heuristics will sometimes be wrong). Your value is kept beside the sources' value: Refresh details keeps your correction, and "Back to the sources' value" clears it (D144).
 - *Done when:* every label shows a value or an explicit "unknown"/"n/a"; Read never opens a paywalled page when a free legal copy is known.
@@ -59,7 +59,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 **F-06 Findings & takeaways** *(D21, D41, D67, D96)*
 - A paper holds 1..n findings. A finding is an ordered **stack of blocks**: `key_result` (objective), `takeaway` (yours, required for "processed"), optional `note` blocks; a note can have subnotes, one level deep (D96). (Sketch blocks arrive in P3 — the block structure exists from day one.)
 - Each finding, note and sketch also shows on the map as a small node tied to its paper (D96).
-- Editing (D177): every block is edited in place and saves as you type; there is no Save and no Edit button. Enter is a new line, Ctrl Enter adds a note, Alt ↑ ↓ moves the block, Tab and Shift Tab make a note a subnote and back, and Backspace in an empty note deletes it. The takeaway can be moved but not deleted. A failed save keeps your text, with Retry; a deleted block or finding leaves an Undo toast.
+- Editing (D177): every block is edited in place and saves as you type; there is no Save and no Edit button. Enter is a new line, Ctrl Enter adds a note, Alt ↑ ↓ moves the block, Alt → makes a note a subnote of the note above and Alt ← a note again, and Backspace in an empty note deletes it. Tab and Shift Tab always move the focus (D183). A new finding is a draft: nothing is saved until one of its blocks has text (D184). The takeaway can be moved but not deleted. A failed save keeps your text, with Retry; a deleted block or finding leaves an Undo toast.
 - *Done when:* blocks can be added, reordered and deleted; no AI ever writes into a takeaway block (enforced in the core, not just the UI).
 
 **F-07 Typed links** *(D21, D35, D98)*
@@ -75,7 +75,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Your own tree (any depth), several categories per paper.
 - The tree is alphabetical at every level; dragging, or Move to…, puts a category under another and never reorders (D173).
 - Names are 1 to 60 characters, trimmed, and unique under one parent in any case; the same name under different parents is fine (D174).
-- Deleting a category never asks (D129): it goes to Trash with its sub-categories, and papers are never deleted with it. A paper left with no live category goes back to the Inbox, the toast says so, and Undo or restoring puts everything back (D174).
+- Deleting a category never asks (D129): it goes to Trash with its sub-categories, and papers are never deleted with it. A paper left with no live category goes back to the Inbox, the toast says so, and Undo or restoring puts everything back (D174, confirmed in D181). If its name was taken meanwhile, it comes back as "Sleep (2)", and the toast offers Rename (D181).
 - Suggestions from OpenAlex topics and MeSH terms, up to 5, learned ones first. Choosing a suggestion adds it; Rename (on new categories) and Ignore are beside it (D175). An ignored suggestion is kept for that paper and doesn't come back unless you show it (D176).
 - Suggestions **learn**: once you map a topic/term to your category, future papers with it are pre-suggested there.
 - *Done when:* nothing is ever assigned without your confirmation; a move that would put a category inside its own descendant is refused.
@@ -170,6 +170,8 @@ flowchart TD
 ```
 
 On the desktop, steps D to K happen on the Inbox page, with the paper view on the right (D135). There the completion moment plays on the paper's row, and the toast's "See it on the map" shows the dot settling (D136).
+
+**Processing (D184):** Process opens finding 1 with its takeaway focused, and the category picker under it. A checklist in the header ticks Takeaway and Category as the core has them. When both are met the paper is processed, and the moment plays, but never while you type: if the takeaway completes it, it waits until you leave the takeaway. Removing the last category, or emptying the takeaway and leaving it, sends the paper back to the Inbox, with a notice saying what it needs ("Back in the Inbox · needs a category").
 
 ### Flow 2 — From a lead to a paper
 1. Hear a claim on a podcast → on the phone, **New lead**: "X improves Y — find source", attach the episode link.

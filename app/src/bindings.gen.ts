@@ -74,6 +74,52 @@ export const commands = {
 	 * Only http(s) links: nothing else leaves the app this way.
 	 */
 	openLink: (url: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_link", { url }, options),
+	/** Every live paper, Inbox and processed (S8, step 1.4): the Vault and a category's list. */
+	vault: (options?: InvokeOptions) => __TAURI_INVOKE<PaperRow_Serialize[]>("vault", undefined, options),
+	/** A paper's findings and categories (S5, S6, D184). */
+	processing: (paper: string, options?: InvokeOptions) => __TAURI_INVOKE<Processing>("processing", { paper }, options),
+	/**
+	 * A new finding after `after` (`null`: first) with its key result and its takeaway (D177, D184),
+	 * either of them possibly empty. The interface keeps a new finding as a draft until one of its
+	 * blocks has text, then sends those first words here.
+	 */
+	createFinding: (paper: string, after: string | null, keyResult: string, takeaway: string, options?: InvokeOptions) => __TAURI_INVOKE<Finding>("create_finding", { paper, after, keyResult, takeaway }, options),
+	/**
+	 * A key result (at most one) or a note, after the block `after` (`null`: first);
+	 * `parent`: the note a subnote hangs off (D96).
+	 */
+	addBlock: (finding: string, kind: BlockKind, after: string | null, parent: string | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<Block>("add_block", { finding, kind, after, parent, text }, options),
+	/** A block's text as you type (AS-10), with the version the block showed when the edit began (D89). */
+	setBlockText: (block: string, text: string, base: string, options?: InvokeOptions) => __TAURI_INVOKE<Block>("set_block_text", { block, text, base }, options),
+	/** Moves a block after another (`null`: first), as a note or under `parent` as its subnote. */
+	moveBlock: (block: string, after: string | null, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_block", { block, after, parent }, options),
+	/** To Trash; the takeaway is refused (a finding has exactly one). */
+	deleteBlock: (block: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_block", { block }, options),
+	restoreBlock: (block: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_block", { block }, options),
+	moveFinding: (finding: string, after: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_finding", { finding, after }, options),
+	deleteFinding: (finding: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_finding", { finding }, options),
+	restoreFinding: (finding: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_finding", { finding }, options),
+	/** Every live category, with its count (its papers and its sub-categories', each once; D173). */
+	categories: (options?: InvokeOptions) => __TAURI_INVOKE<CategoryNode[]>("categories", undefined, options),
+	/** D174's name rules and the cycle check are the core's: a refusal's message is the one to show. */
+	createCategory: (name: string, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("create_category", { name, parent }, options),
+	renameCategory: (id: string, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("rename_category", { id, name }, options),
+	moveCategory: (id: string, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_category", { id, parent }, options),
+	/** To Trash with its sub-categories, never asking (D174, D181); papers left with none go back to the Inbox. */
+	deleteCategory: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<CategoryDeleted>("delete_category", { id }, options),
+	/** Back under its old parent, renamed "Sleep (2)" if its name was taken there (D181). */
+	restoreCategory: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<CategoryRestored>("restore_category", { id }, options),
+	addToCategory: (paper: string, category: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("add_to_category", { paper, category }, options),
+	removeFromCategory: (paper: string, category: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_from_category", { paper, category }, options),
+	/** The picker's suggestions (D175), learned ones first, and the ones you ignored (D176). */
+	suggestCategories: (paper: string, options?: InvokeOptions) => __TAURI_INVOKE<Suggestions>("suggest_categories", { paper }, options),
+	/**
+	 * Adds a suggestion to the paper: its learned category, or a new one (named `name` if you
+	 * renamed it, under `parent`), learning the mapping (D31). Returns the category.
+	 */
+	acceptSuggestion: (paper: string, source: SuggestionSource, key: string, name: string | null, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("accept_suggestion", { paper, source, key, name, parent }, options),
+	ignoreSuggestion: (paper: string, source: SuggestionSource, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ignore_suggestion", { paper, source, key }, options),
+	unignoreSuggestion: (paper: string, source: SuggestionSource, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unignore_suggestion", { paper, source, key }, options),
 };
 
 /** Events */
@@ -206,6 +252,41 @@ export type Author_Serialize = {
 	orcid: string | null,
 };
 
+/**
+ *  One block of a finding (D177): `version` is the op it shows, sent back with an edit (D89);
+ *  `parent` is a subnote's note (D96).
+ */
+export type Block = {
+	id: string,
+	kind: BlockKind,
+	text: string,
+	parent: string | null,
+	version: string,
+};
+
+/**  A block's kind (docs/03): at most one key result, exactly one takeaway, any number of notes. */
+export type BlockKind = "KeyResult" | "Takeaway" | "Note";
+
+/**  What a category's delete did (D174): the categories it took to Trash, and the papers back in the Inbox. */
+export type CategoryDeleted = {
+	categories: number,
+	papers_back: number,
+};
+
+/**  A category in the tree (C8, D173): `count` is its papers and its sub-categories', each once. */
+export type CategoryNode = {
+	id: string,
+	name: string,
+	parent: string | null,
+	count: number,
+};
+
+/**  What a restore did (D181): `renamed` when its name was taken under its parent ("Sleep (2)"). */
+export type CategoryRestored = {
+	name: string,
+	renamed: string | null,
+};
+
 export type Counts = Counts_Serialize | Counts_Deserialize;
 
 export type Counts_Deserialize = {
@@ -253,6 +334,12 @@ export type Failure =
 export type FieldError = {
 	field: ManualField,
 	message: string,
+};
+
+/**  A finding: its blocks in order, each subnote right after its note (D96, D177). */
+export type Finding = {
+	id: string,
+	blocks: Block[],
 };
 
 /**  An identifier typed or pasted to add a paper (F-03, D147). */
@@ -395,6 +482,16 @@ export type PaperRow_Deserialize = {
 	details_verified: boolean,
 	/**  When it was saved (Unix ms, from its creation stamp). */
 	saved_at: number | null,
+	/**  When it entered the Inbox (D149): its first save, or when it came back. The Inbox sorts by it. */
+	inbox_since?: number | null,
+	/**  Its categories (S8); a list shows them as chips. */
+	categories: string[],
+	/**  How many findings it has (S8: "2 findings"). */
+	findings: number,
+	/**  Whether a finding has a non-empty takeaway: with `categories`, what it needs (D149). */
+	takeaway: boolean,
+	/**  Back in the Inbox: `inbox_since` later than its first save (D149). */
+	back: boolean,
 };
 
 /**  A paper as a list shows it (C6): the Inbox now, the vault list later. */
@@ -410,6 +507,16 @@ export type PaperRow_Serialize = {
 	details_verified: boolean,
 	/**  When it was saved (Unix ms, from its creation stamp). */
 	saved_at: number | null,
+	/**  When it entered the Inbox (D149): its first save, or when it came back. The Inbox sorts by it. */
+	inbox_since: number | null,
+	/**  Its categories (S8); a list shows them as chips. */
+	categories: string[],
+	/**  How many findings it has (S8: "2 findings"). */
+	findings: number,
+	/**  Whether a finding has a non-empty takeaway: with `categories`, what it needs (D149). */
+	takeaway: boolean,
+	/**  Back in the Inbox: `inbox_since` later than its first save (D149). */
+	back: boolean,
 };
 
 /**  A paper as the paper view shows it (F-05, D150). */
@@ -423,6 +530,8 @@ export type Paper_Deserialize = {
 	details_verified: boolean,
 	saved_at: number | null,
 	deleted: boolean,
+	/**  Back in the Inbox: `inbox_since` later than its first save (D149, D184). */
+	back: boolean,
 	/**  Where Read goes (D150, D153). */
 	read?: ReadLink | null,
 };
@@ -438,11 +547,19 @@ export type Paper_Serialize = {
 	details_verified: boolean,
 	saved_at: number | null,
 	deleted: boolean,
+	/**  Back in the Inbox: `inbox_since` later than its first save (D149, D184). */
+	back: boolean,
 	/**  Where Read goes (D150, D153). */
 	read: ReadLink | null,
 };
 
 export type PeerReview = "peer_reviewed" | "preprint" | "unknown";
+
+/**  A paper's findings and categories (S5, S6): what processing reads (D184). */
+export type Processing = {
+	findings: Finding[],
+	categories: string[],
+};
 
 export type ReadKind = 
 /**  "Read free copy": Unpaywall's, or PubMed Central's for a paper with a PMCID and no DOI. */
@@ -738,6 +855,27 @@ export type Species = "mixed" | "in_vitro" | "human" | "animal" | "unknown";
 export type Status = "Inbox" | "Processed";
 
 export type StudyType = "meta_analysis" | "systematic_review" | "rct" | "clinical_trial" | "observational" | "case_report" | "review" | "other" | "preprint_other" | "unknown";
+
+/**
+ *  A category suggestion (D175): learned, with `category` (yours, chosen `uses` times for this
+ *  topic or heading); or new, to go under `parent` (the top level when `null`).
+ */
+export type Suggestion = {
+	source: SuggestionSource,
+	key: string,
+	label: string,
+	category: string | null,
+	parent: string | null,
+	uses: number,
+};
+
+export type SuggestionSource = "OpenalexTopic" | "Mesh";
+
+/**  The suggestions shown, and those ignored on this paper (D176). */
+export type Suggestions = {
+	shown: Suggestion[],
+	ignored: Suggestion[],
+};
 
 /**  An OpenAlex topic with its place in the hierarchy (docs/03). */
 export type Topic = {

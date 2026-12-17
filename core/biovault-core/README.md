@@ -2,35 +2,40 @@
 
 The library: BioVault's data, rules and logic, shared by the Windows and Android builds. It's a plain Rust crate with **no Tauri dependency** (D68).
 
-## What's built (steps 1.1 to 1.3, D89, D90, D167)
+## What's built (steps 1.1 to 1.3 and 1.4's commands, D89, D90, D167, D188)
 
 | File | What it does |
 |---|---|
 | [`src/db.rs`](src/db.rs) | Opens the SQLite file and runs the [migrations](migrations/) it hasn't had. `PRAGMA user_version` is the schema version; a vault from a newer app is refused, not opened |
-| [`src/oplog.rs`](src/oplog.rs) | The hybrid logical clock (`Hlc`), the op format of [05](../../docs/05-sync-spec.md#operation), and `record` / `apply` |
-| [`src/vault.rs`](src/vault.rs) | `Vault`: open, and the field-level writes `create`, `set_field`, `delete`, `restore` that the feature functions of later steps build on |
+| [`src/oplog.rs`](src/oplog.rs) | The hybrid logical clock (`Hlc`), the op format of [05](../../docs/05-sync-spec.md#operation), and `record` / `apply`, which also holds a paper's sets (its categories, its ignored suggestions), refuses a category cycle, and works out `status` and `inbox_since` after each op that can change them |
+| [`src/vault.rs`](src/vault.rs) | `Vault`: open, and the field-level writes `create`, `set_field`, `delete`, `restore` that the feature functions build on. A change of several ops goes through `transact`: all of them are recorded, or none |
 | [`src/sources.rs`](src/sources.rs) and [`src/sources/`](src/sources/) | The clients for PubMed, Europe PMC, OpenAlex, Crossref and Unpaywall, each turning its answers into a `Record` (with a structured abstract's labelled parts and every registry's trial numbers). `Sources` calls them politely (rate limit per source, 3 retries with backoff, answers cached in `api_cache`). A `Search` runs F-01 page by page (`run`: the first page, Load more, or Retry for one source), each source within 15 s; `details` is the lookup made on save, Add by DOI or PMID and Refresh details, reporting each source as it joins and answers. Each failure keeps its kind (`Failure`). `online` asks OpenAlex for one work's id to tell whether the internet is there (D178) |
 | [`src/identity.rs`](src/identity.rs) | Normalized identifiers and `recognize` (an identifier in any form typed or pasted, D147, D149); `same` (one paper, likely one, or two) and `Rows`, which keeps a search's papers in their order of arrival, merging a later copy into its row in place (D146). A likely match is shown with the paper but kept apart in `Record::likely`, for the save to ask about |
 | [`src/papers.rs`](src/papers.rs) | Papers in the vault: `save` a source's record, `find` the paper you have that a record is, the lookup's details written field by field (`update_details`), your label corrections (D144), papers entered by hand, Read's address, and what the Inbox and the paper view show |
+| [`src/findings.rs`](src/findings.rs) | A paper's findings and their blocks: create, edit with its `base` (D89), move, subnotes one level deep, Trash and Undo |
+| [`src/categories.rs`](src/categories.rs) | The category tree: the name rules (D174), counts, moves, deleting with the sub-tree and restoring it (D181), and the papers in each |
+| [`src/suggest.rs`](src/suggest.rs) | Category suggestions from a paper's topics and MeSH headings, learned ones first, and the ignored ones (D175, D176) |
+| [`src/order.rs`](src/order.rs) | Fractional indexes: the text a finding, block or category is ordered by |
 | [`src/local.rs`](src/local.rs) | Device-local values, never ops: recent searches (D146), and step 1.3's contact email, API keys and the draft Later keeps (D151, D161) |
 | [`src/labels.rs`](src/labels.rs) | The evidence labels of a merged record: study type, species, peer review, retraction |
 | [`src/ml/specter.rs`](src/ml/specter.rs), [`src/sync/lan.rs`](src/sync/lan.rs) | Spike 0 code, moved here unchanged apart from the test helpers; their shortcuts are listed in [10](../../docs/10-roadmap.md#carried-over-from-spike-0) |
 
-**Schema v3.** Version 3 ([`migrations/0003_paper_details_and_label_corrections.sql`](migrations/0003_paper_details_and_label_corrections.sql)) adds to `paper` the hand-entered paper's `url`, the abstract's parts, `oa_checked_at` and your four label corrections (`label_*_own`, `{value, at}` or null). **Schema v2.** Version 1 ([`migrations/0001_op_log_and_core_entities.sql`](migrations/0001_op_log_and_core_entities.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: category memberships, topic mappings and ignored suggestions (1.4), fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too. Version 2 ([`0002_api_cache.sql`](migrations/0002_api_cache.sql)) adds `api_cache`, the source clients' device-local cache: it holds no vault data, so `Sources` writes it directly, through its own connection to the file, not through the op log.
+**Schema v4.** Version 4 ([`migrations/0004_processing_and_categories.sql`](migrations/0004_processing_and_categories.sql)) adds `paper.inbox_since` and `block.parent_id`, the sets `membership` and `ignored_suggestion` (a row per add), `topic_mapping`, and indexes. **Schema v3.** Version 3 ([`migrations/0003_paper_details_and_label_corrections.sql`](migrations/0003_paper_details_and_label_corrections.sql)) adds to `paper` the hand-entered paper's `url`, the abstract's parts, `oa_checked_at` and your four label corrections (`label_*_own`, `{value, at}` or null). **Schema v2.** Version 1 ([`migrations/0001_op_log_and_core_entities.sql`](migrations/0001_op_log_and_core_entities.sql)) holds the op log, one device-local table (this device's id) and seven entities: paper, finding, block, link, lead, attachment, category. The rest of [03](../../docs/03-data-model.md) arrives with the step that builds it, as a new migration: fingerprints and suggestion events (1.6), map positions (1.7), settings and the purge queue (1.8), the sync tables (P2). The block's `sketch` (P3) and `base_version` columns wait too. Version 2 ([`0002_api_cache.sql`](migrations/0002_api_cache.sql)) adds `api_cache`, the source clients' device-local cache: it holds no vault data, so `Sources` writes it directly, through its own connection to the file, not through the op log.
 
 **How a write works.** In one transaction that takes the write lock first, `Vault` reads the newest stamp in `op_log`, stamps the change with the next HLC, stores the op and applies it to its table. The clock lives in the log, not in memory, so two copies of the app open on one file (Windows allows that) still stamp in commit order. If applying fails (an unknown entity or field, a base or derived column, a broken constraint), the transaction rolls back and no op is recorded. Replaying the op log into an empty vault rebuilds it exactly; a test holds that.
 
 **Rules for the steps that add to it**
 
 - Every data change goes through `Vault`, so it becomes an op. Nothing else writes to an entity table. (`api_cache` is no entity: the source clients write it.)
-- A new table or column is a new migration, named `NNNN_what_it_adds.sql` in snake_case, NNNN being the schema version it produces (e.g. `0003_category_memberships.sql`), and listed in `MIGRATIONS` in `src/db.rs`. A test checks both. Migrations are append-only: never edit one, add the next (D89).
-- Columns that are derived (like `paper.status`) or device-local must be refused by `oplog::check_field`; generated columns are refused already.
+- A new table or column is a new migration, named `NNNN_what_it_adds.sql` in snake_case, NNNN being the schema version it produces (e.g. `0002_api_cache.sql`), and listed in `MIGRATIONS` in `src/db.rs`. A test checks both. Migrations are append-only: never edit one, add the next (D89).
+- Columns that are derived (`paper.status`, `paper.inbox_since`) or device-local must be refused by `oplog::check_field`; generated columns are refused already.
 - Text edits (block text, link notes) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#operation)). The interface sends it: the version it showed when the edit began. The core never looks it up at save time (D89).
-- New op actions (`add_member`, `remove_member`, `append`) come with the features that need them, named as in 05.
+- New op actions (`append`, for decision logging) come with the features that need them, named as in 05.
+- An answer's field that can be empty but is always sent is `Nullable`, not `Option`: tauri-specta would export a second type for it.
 
 ## Planned modules
 
-From [04 · Core modules](../../docs/04-architecture.md#core-modules). Each becomes a module under `src/`. `sources`, `identity` and `labels` are built (above); `vault` and `ml` grow with their steps.
+From [04 · Core modules](../../docs/04-architecture.md#core-modules). Each becomes a module under `src/`. `sources`, `identity` and `labels` are built (above); `vault`, `suggest` and `ml` grow with their steps.
 
 | Module | Responsibility | Phase |
 |---|---|---|

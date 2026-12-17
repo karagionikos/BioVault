@@ -73,10 +73,10 @@ button {
 
 /* ---- Scroll bars (D178) -------------------------------------------------------------------- */
 /* Thin and quiet, always there: a 6-wide rounded thumb in border-control (text-tertiary under the
-   pointer) in an 8-wide gutter, no track and no arrows. size-scrollbar comes with Export 3.3. */
+   pointer) in an 8-wide gutter, no track and no arrows. */
 ::-webkit-scrollbar {
-  width: var(--size-scrollbar, var(--space-2));
-  height: var(--size-scrollbar, var(--space-2));
+  width: var(--size-scrollbar);
+  height: var(--size-scrollbar);
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
@@ -432,12 +432,12 @@ input::-ms-clear {
 .sidebar.rail .sidebar-top {
   padding-left: 0;
 }
-/* The Design System's wordmark: Source Serif 4, 18/24 600 (Export 3.3 adds its type style). */
+/* The Design System's wordmark: Source Serif 4, 18/24 600. */
 .wordmark {
-  font-family: var(--type-wordmark-family, var(--font-serif));
-  font-size: var(--type-wordmark-size, var(--type-panel-title-size));
-  line-height: var(--type-wordmark-line-height, var(--type-panel-title-line-height));
-  font-weight: var(--type-wordmark-weight, var(--type-panel-title-weight));
+  font-family: var(--type-wordmark-family);
+  font-size: var(--type-wordmark-size);
+  line-height: var(--type-wordmark-line-height);
+  font-weight: var(--type-wordmark-weight);
   color: var(--text-primary);
 }
 .sidebar-rows {
@@ -503,7 +503,7 @@ input::-ms-clear {
   color: var(--text-primary);
 }
 /* The Inbox's count on the rail: at the icon's top right, on a patch of the sidebar's colour,
-   11/14 600 (the rail-count style comes with Export 3.3; the badge style until then). */
+   11/14 600. */
 .rail-count {
   position: absolute;
   top: calc(var(--space-1) * -1);
@@ -511,10 +511,10 @@ input::-ms-clear {
   padding: 0 calc(var(--space-1) / 2);
   border-radius: var(--radius-s);
   background: var(--surface-sidebar);
-  font-family: var(--type-rail-count-family, var(--type-badge-family));
-  font-weight: var(--type-rail-count-weight, var(--type-badge-weight));
-  font-size: var(--type-rail-count-size, var(--type-badge-size));
-  line-height: var(--type-rail-count-line-height, var(--type-badge-line-height));
+  font-family: var(--type-rail-count-family);
+  font-weight: var(--type-rail-count-weight);
+  font-size: var(--type-rail-count-size);
+  line-height: var(--type-rail-count-line-height);
   color: var(--text-secondary);
 }
 .sidebar-row[aria-current="page"] .rail-count {
@@ -577,8 +577,8 @@ input::-ms-clear {
   height: 100%;
   padding: var(--space-16);
   background-color: var(--map-ground);
-  background-image: radial-gradient(var(--map-grid) var(--border-width-focus), transparent 0);
-  background-size: var(--space-6) var(--space-6);
+  background-image: radial-gradient(var(--map-grid) var(--map-grid-dot-radius), transparent 0);
+  background-size: var(--map-grid-pitch) var(--map-grid-pitch);
 }
 /* Centred in the canvas and lifted a little, as on S1 (D145, D178). */
 .home-column {
@@ -1259,6 +1259,8 @@ input::-ms-clear {
   margin-right: auto;
 }
 .paper-body {
+  /* Holds its screen-reader-only labels: they'd stretch the page it scrolls in. */
+  position: relative;
   flex: 1;
   overflow-y: auto;
   /* The scroll bar keeps its place, so nothing re-wraps when it comes and goes (D178). */
@@ -1757,10 +1759,9 @@ input::-ms-clear {
   transform-origin: top left;
   animation: open-from-trigger var(--duration-fast) var(--easing-enter);
 }
-/* 360, so a DOI fits (D147): size-popover-l (D168) from Export 3.3; size-toast (also 360) until
-   then. */
+/* 360, so a DOI fits (D147, D168). */
 .popover.wide {
-  width: var(--size-popover-l, var(--size-toast));
+  width: var(--size-popover-l);
 }
 .popover-title {
   margin-bottom: var(--space-3);
@@ -1884,5 +1885,820 @@ input::-ms-clear {
   }
   .button:active:not(:disabled) {
     transform: none;
+  }
+}
+
+/* ---- Step 1.4: processing, a processed paper and browsing (sitting 13, D180–D186) ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.text-field.invalid {
+  border-color: var(--danger);
+}
+.mini-label {
+  margin: var(--space-2) 0 var(--space-1);
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  font-weight: var(--type-button-weight);
+  color: var(--text-tertiary);
+}
+.select-field {
+  width: 100%;
+  min-height: var(--size-control-m);
+  padding: 0 var(--space-2);
+  border: var(--border-width-hairline) solid var(--border-control);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-family: var(--type-input-family);
+  font-size: var(--type-input-size);
+}
+
+/* The processing checklist (ProcessingChecklist): in the header, after Read (Nikos). */
+.checklist {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: var(--space-1);
+  white-space: nowrap;
+}
+.check-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--text-secondary);
+}
+.check-item .icon {
+  color: var(--text-tertiary);
+}
+.check-item.met {
+  color: var(--text-primary);
+}
+.check-item.met .icon {
+  color: var(--success);
+}
+.checklist.leaving {
+  opacity: 0;
+  transition: opacity var(--duration-base-exit) var(--easing-exit);
+}
+
+/* The Findings and Categories sections' headers: the label, a bare count, an action at the end. */
+.section-heading.with-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.section-heading.with-action .section-toggle {
+  flex: 1;
+  width: auto;
+}
+/* SectionHeader (C7): a border-subtle hairline above each header, the body space-3 under it. */
+.paper-section {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+}
+.section-body {
+  margin-top: var(--space-3);
+}
+.section-toggle .count {
+  margin-left: var(--space-1);
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: var(--type-body-weight);
+  color: var(--text-tertiary);
+}
+
+/* Findings (FindingEditor, FindingCard, D177). */
+.findings {
+  display: flex;
+  flex-direction: column;
+}
+.finding {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.finding.several + .finding.several {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+}
+.finding-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  font-weight: var(--type-button-weight);
+  color: var(--text-tertiary);
+}
+.block {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.block.sub {
+  margin-left: var(--space-6);
+}
+.block.dragging {
+  opacity: 0.5;
+}
+.block-label {
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
+.block-label .needed {
+  font-weight: var(--type-button-weight);
+  color: var(--text-secondary);
+}
+.block textarea {
+  display: block;
+  width: 100%;
+  max-width: 64ch;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  resize: none;
+}
+.key-result {
+  margin: 0;
+  max-width: 64ch;
+  font-family: var(--type-abstract-family);
+  font-size: var(--type-abstract-size);
+  line-height: var(--type-abstract-line-height);
+  color: var(--text-primary);
+}
+/* Your words (D112, D117): italic, on ruled lines one line apart. */
+.your-words {
+  margin: 0;
+  max-width: 64ch;
+  font-family: var(--type-abstract-family);
+  font-size: var(--type-abstract-size);
+  line-height: var(--type-abstract-line-height);
+  font-style: italic;
+  color: var(--your-words-text);
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--type-abstract-line-height) - var(--border-width-hairline)),
+    var(--your-words-rule) calc(var(--type-abstract-line-height) - var(--border-width-hairline))
+  );
+  background-size: 100% var(--type-abstract-line-height);
+  white-space: pre-wrap;
+}
+.block textarea::placeholder {
+  color: var(--text-tertiary);
+}
+:root[data-input="keyboard"] .block textarea:focus {
+  outline: var(--border-width-focus) solid var(--focus-ring);
+  outline-offset: var(--border-width-focus);
+}
+.block-handle {
+  position: absolute;
+  left: calc(var(--space-5) * -1);
+  top: var(--space-5);
+  display: flex;
+  color: var(--text-tertiary);
+  cursor: grab;
+  opacity: 0;
+}
+.block-more {
+  position: absolute;
+  right: 0;
+  top: calc(var(--space-1) * -1);
+  opacity: 0;
+}
+.block:hover .block-handle,
+.block:focus-within .block-handle,
+.block:hover .block-more,
+.block:focus-within .block-more {
+  opacity: 1;
+}
+.block .notice {
+  margin-top: var(--space-1);
+}
+.finding-adds {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.save-state {
+  margin-left: auto;
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  color: var(--text-tertiary);
+}
+.finding.card {
+  border-radius: var(--radius-s);
+}
+.block.read {
+  cursor: text;
+  border-radius: var(--radius-s);
+}
+.block.read:hover {
+  background: var(--surface-hover);
+  box-shadow: 0 0 0 var(--space-2) var(--surface-hover);
+}
+
+/* Category chips (CategoryChip): outlined, the name only, at most 200 wide; a child is smaller. */
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(var(--space-16) * 3 + var(--space-2));
+  height: var(--size-badge-l);
+  padding: 0 var(--space-2);
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  color: var(--text-secondary);
+}
+.category-chip.child {
+  height: var(--size-badge);
+  font-size: var(--type-caption-size);
+}
+.category-chip:hover {
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+}
+.category-chip .chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.category-chip:has(.chip-remove) {
+  padding-right: 0;
+}
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--size-hit-min);
+  height: var(--size-hit-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-tertiary);
+}
+.chip-remove:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+/* On a processed paper the × shows on hover and focus only (D185). */
+.category-chip.hover-remove {
+  padding-right: var(--space-2);
+}
+.category-chip.hover-remove .chip-remove {
+  width: 0;
+  overflow: hidden;
+}
+.category-chip.hover-remove:hover,
+.category-chip.hover-remove:focus-within {
+  padding-right: 0;
+}
+.category-chip.hover-remove:hover .chip-remove,
+.category-chip.hover-remove:focus-within .chip-remove {
+  width: var(--size-hit-min);
+}
+/* A name that may be cut: its tooltip's anchor shrinks with it, so the "…" can show (D182). */
+.category-chip > .tip-anchor,
+.tree-row > .tip-anchor,
+.sub-row > .tip-anchor {
+  min-width: 0;
+}
+.cut-name,
+.tree-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The category picker (CategoryPicker, D175, D185). */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.picker-field {
+  position: relative;
+}
+.suggestions {
+  display: flex;
+  flex-direction: column;
+}
+.suggestion-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: calc(var(--space-10) + var(--space-1));
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-s);
+}
+.suggestion-row:last-of-type {
+  border-bottom: 0;
+}
+.suggestion-row:hover,
+.suggestion-row.highlighted {
+  background: var(--surface-hover);
+}
+.row-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-1) var(--space-1);
+  border: 0;
+  background: none;
+  text-align: left;
+  color: var(--text-primary);
+}
+.add-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--size-hit-min);
+  height: var(--size-hit-min);
+  border: var(--border-width-hairline) solid var(--border-control);
+  border-radius: var(--radius-round);
+  color: var(--text-secondary);
+}
+.suggestion-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.suggestion-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.suggestion-name {
+  font-weight: var(--type-button-weight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suggestion-place,
+.suggestion-why {
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
+.suggestion-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.suggestion-skeleton span {
+  height: var(--size-control-m);
+  border-radius: var(--radius-s);
+  background: var(--surface-pressed);
+}
+.picker-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+}
+.picker-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+.picker-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.picker-browse,
+.move-tree {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--space-16) * 3 + var(--space-12));
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-m);
+}
+.browse-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-control-s);
+  padding-right: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  text-align: left;
+  font-weight: var(--type-button-weight);
+  color: var(--text-primary);
+}
+.browse-row.child {
+  font-weight: var(--type-body-weight);
+  font-size: var(--type-metadata-size);
+  color: var(--text-secondary);
+}
+.browse-row:hover {
+  background: var(--surface-hover);
+}
+.browse-row:disabled {
+  color: var(--text-disabled);
+  background: none;
+}
+.browse-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The completion moment on a row (D136, D184): faint → full with the map's fill, then a swell. */
+.filling .status-dot {
+  animation:
+    dot-fill var(--map-duration-fill) var(--map-easing-enter),
+    dot-settle var(--map-duration-settle) var(--map-easing-settle);
+}
+@keyframes dot-fill {
+  from {
+    background: var(--map-paper-muted-fill);
+  }
+}
+@keyframes dot-settle {
+  50% {
+    transform: scale(var(--map-swell-scale));
+  }
+}
+/* A paper back in the Inbox (D148): its row a little faint. A processed row folding away. */
+.paper-row.back .row-title,
+.paper-row.back .row-meta {
+  color: var(--text-secondary);
+}
+.paper-row.leaving {
+  opacity: 0;
+  transition: opacity var(--duration-base-exit) var(--easing-exit);
+}
+
+/* The list pane over Home's ground (ListPane, D111, D186). */
+.list-view {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-panel);
+  pointer-events: none;
+}
+.list-view > * {
+  pointer-events: auto;
+}
+.list-pane {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-panel);
+  border-right: var(--border-width-hairline) solid var(--border-subtle);
+  box-shadow: var(--shadow-list-pane);
+}
+.list-view .paper-panel {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  box-shadow: var(--shadow-panel);
+}
+.list-header {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-2) 0 var(--space-4);
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  align-self: flex-start;
+  font-size: var(--type-metadata-size);
+  font-weight: var(--type-body-weight);
+  color: var(--text-secondary);
+}
+.list-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--space-12);
+}
+.list-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--type-panel-title-family);
+  font-size: var(--type-panel-title-size);
+  line-height: var(--type-panel-title-line-height);
+  font-weight: var(--type-panel-title-weight);
+}
+.list-title-row .count {
+  margin-right: auto;
+}
+.list-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.vault-filters.bare {
+  border-bottom: 0;
+}
+.vault-filters {
+  padding: 0 var(--space-4);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+}
+.vault-filter-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.vault-filter-row .spacer {
+  flex: 1;
+}
+.applied-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-control-s);
+  padding-left: var(--space-2);
+  border-radius: var(--radius-m);
+  background: var(--selection);
+  font-size: var(--type-metadata-size);
+}
+.filter-chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-hit-min);
+  height: var(--size-hit-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text-secondary);
+}
+.vault-caption {
+  margin: var(--space-2) 0;
+}
+.filters-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.filters-form .segmented {
+  display: flex;
+}
+.filters-form .segment {
+  flex: 1;
+  justify-content: center;
+}
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: calc(var(--space-2) * -1);
+}
+.checkbox-row input {
+  accent-color: var(--text-primary);
+}
+.vault-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.list-pane .paper-grid .paper-row {
+  padding-left: var(--space-4);
+  padding-right: var(--space-2);
+}
+.list-pane .empty.compact {
+  margin: var(--space-4);
+}
+.sub-categories {
+  padding: 0 var(--space-2);
+}
+.sub-categories .bare-caption {
+  margin: var(--space-2) calc(-1 * var(--space-2)) 0;
+}
+.sub-categories .mini-label {
+  padding-left: var(--space-2);
+}
+.sub-categories ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sub-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--size-control-s);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  text-align: left;
+  font-size: var(--type-metadata-size);
+  color: var(--text-secondary);
+}
+.sub-row .icon {
+  color: var(--text-tertiary);
+}
+.sub-row .count {
+  margin-left: auto;
+}
+.sub-row:hover {
+  background: var(--surface-hover);
+}
+
+/* The category tree (CategoryTree, D173): 16 a level, a guide line down each level. */
+.category-tree {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: var(--space-2);
+}
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-control-m);
+  padding-left: calc(var(--space-2) + var(--depth, 0) * var(--space-4));
+  padding-right: var(--space-1);
+  border-radius: var(--radius-s);
+  font-weight: var(--type-button-weight);
+  color: var(--text-primary);
+  cursor: default;
+}
+.tree-row.child {
+  height: var(--size-control-s);
+  font-weight: var(--type-body-weight);
+  font-size: var(--type-metadata-size);
+  color: var(--text-secondary);
+}
+.tree-row:hover {
+  background: var(--surface-hover);
+}
+.tree-row.selected {
+  background: var(--selection);
+  color: var(--text-primary);
+}
+.tree-row.drop {
+  background: var(--accent-subtle);
+  box-shadow: inset 0 0 0 var(--border-width-hairline) var(--accent);
+}
+:root[data-input="keyboard"] .tree-row:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 var(--border-width-focus) var(--focus-ring);
+}
+.tree-guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(
+    var(--space-2) + var(--at) * var(--space-4) + var(--space-2) - var(--border-width-hairline)
+  );
+  width: var(--border-width-hairline);
+  background: var(--border-subtle);
+}
+.tree-twisty {
+  display: inline-flex;
+  flex: none;
+  width: var(--space-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+}
+.tree-name {
+  flex: 1;
+}
+.tree-row .count {
+  margin-left: auto;
+  padding: 0 var(--space-1);
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-body-weight);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+}
+/* More shows on hover, focus and the selected row; the count sits at the row's end until then. */
+.tree-more {
+  display: none;
+}
+.tree-row:hover .tree-more,
+.tree-row:focus .tree-more,
+.tree-row:focus-within .tree-more,
+.tree-row.selected .tree-more {
+  display: inline-flex;
+}
+.name-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.text-field.small {
+  min-height: var(--size-hit-min);
+  padding: 0 var(--space-1);
+  font-size: inherit;
+}
+.name-error {
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-body-weight);
+  color: var(--danger);
+}
+.tree-row.editing {
+  height: auto;
+  min-height: var(--size-control-m);
+}
+.tree-empty .empty.compact {
+  margin: var(--space-4);
+}
+
+/* Home under the panes: its column centres in the space they leave, and hides under 480 (D186).
+   A toast centres in that space too, never under a pane (Toast). --over-panel is the paper
+   view's width beside the list pane (layout.css's), or 0. */
+.home {
+  container: home / inline-size;
+}
+.canvas:has(.list-view) {
+  --over-panel: 0px;
+}
+.canvas:has(.list-view .paper-panel) {
+  --over-panel: clamp(
+    var(--size-panel-min),
+    calc(var(--panel-share, 1 / 3) * 100cqi),
+    min(var(--size-panel-max), 100cqi - var(--list-pane-width) - var(--size-map-min))
+  );
+}
+.canvas:has(.list-pane) .home {
+  padding-left: calc(var(--list-pane-width) + var(--space-6));
+  padding-right: calc(var(--over-panel) + var(--space-6));
+}
+.canvas:has(.list-view) > .toast {
+  left: calc(var(--list-pane-width) + (100% - var(--list-pane-width) - var(--over-panel)) / 2);
+}
+@container home (width < 480px) {
+  .home-column {
+    visibility: hidden;
   }
 }

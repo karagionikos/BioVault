@@ -21,10 +21,13 @@ const prompt = prompts[Math.floor(Math.random() * prompts.length)];
 export function Home({
   counts,
   active,
+  shown,
   focusKey,
 }: {
   counts: Counts | null;
   active: boolean;
+  /** Home stays under the list pane (S8, D186): shown, but focus stays in the pane. */
+  shown?: boolean;
   focusKey: number;
 }) {
   const shell = useShell();
@@ -46,7 +49,7 @@ export function Home({
           .filter(Boolean)
           .join(" · ");
   return (
-    <main className="home" data-region="main" hidden={!active}>
+    <main className="home" data-region="main" hidden={!(shown ?? active)}>
       <div className="home-column">
         <h1 className="greeting">{prompt}</h1>
         <SearchBox

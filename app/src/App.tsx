@@ -1,7 +1,8 @@
 // The desktop shell (S1, D102, D140, D145): a sidebar and the canvas right of it. Until the map
 // renderer (step 1.7) the canvas is the plain dotted ground, with no Map row (D111). Vault and
-// Categories wait for their screens too. Tab goes sidebar → main area → paper view → a toast's
-// action; F6 and Shift F6 jump between those regions; `/` goes to the search box.
+// Categories open the list pane over it (S8, D186). Tab goes sidebar → list pane → main area →
+// paper view → a toast's action; F6 and Shift F6 jump between those regions; `/` goes to the
+// search box.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commands, type AppState } from "./bindings.gen";
@@ -15,13 +16,24 @@ import { count } from "./lib/format";
 import { FindPapers } from "./pages/FindPapers";
 import { Home } from "./pages/Home";
 import { Inbox } from "./pages/Inbox";
-import { leaving, ShellContext, useVault, type Page, type Shell, type Then } from "./state";
+import { ListPane } from "./pages/ListPane";
+import {
+  leaving,
+  ShellContext,
+  useMoments,
+  useVault,
+  type Page,
+  type Shell,
+  type Then,
+} from "./state";
 
 export default function App() {
   const [state, setState] = useState<AppState | null>(null);
   const [page, setPage] = useState<Page>("home");
   const [findRequest, setFindRequest] = useState<{ query: string; n: number } | null>(null);
   const [inboxRequest, setInboxRequest] = useState<Then | null>(null);
+  const [listRequest, setListRequest] = useState<Then | null>(null);
+  const moments = useMoments();
   // One toast at a time; a new one replaces it, its number restarting the timer (D141).
   const [toast, setToast] = useState<{ toast: Toast; n: number } | null>(null);
   // Stable, so the toast's timer isn't restarted every time the shell redraws.
@@ -95,6 +107,7 @@ export default function App() {
     if (to === "find" && then?.query)
       setFindRequest((r) => ({ query: then.query!, n: (r?.n ?? 0) + 1 }));
     if (to === "inbox" && (then?.paper || then?.manual)) setInboxRequest({ ...then });
+    if ((to === "categories" || to === "vault") && then) setListRequest({ ...then });
     setFocusKey((n) => n + 1);
   }, []);
 
@@ -148,12 +161,16 @@ export default function App() {
     localStorage.setItem("sidebar-folded", folded ? "0" : "1");
     window.setTimeout(() => setFolding(false), duration("base"));
   };
-  const inbox = state?.counts?.inbox ?? 0;
+  // A paper whose moment waits while you type still counts as in the Inbox (D184).
+  const inbox = (state?.counts?.inbox ?? 0) + moments.heldDone.size;
   const rows: { page: Page; label: string; icon: string; count?: number }[] = [
     { page: "home", label: "Home", icon: "home" },
     { page: "find", label: "Find papers", icon: "find-papers" },
     { page: "inbox", label: "Inbox", icon: "inbox", count: inbox },
+    { page: "vault", label: "Vault", icon: "vault" },
+    { page: "categories", label: "Categories", icon: "categories" },
   ];
+  const overHome = page === "home" || page === "vault" || page === "categories";
   // The page keeps the narrow column for the whole fold either way, so the sidebar always slides
   // over it and nothing shows through beside it: the page reflows once, when a fold starts or an
   // unfold ends (D162, D178). The rail's centred layout and the labels change only at the end.
@@ -261,7 +278,7 @@ export default function App() {
             </div>
           </div>
         </nav>
-        <div className={`canvas${page === "home" ? "" : " page"}`}>
+        <div className={`canvas${overHome ? "" : " page"}`}>
           {state?.vault_error ? (
             <main className="home" data-region="main">
               <Empty icon="error" error title="Your vault couldn't be opened">
@@ -270,7 +287,15 @@ export default function App() {
             </main>
           ) : (
             <>
-              <Home counts={state?.counts ?? null} active={page === "home"} focusKey={focusKey} />
+              <Home
+                counts={state?.counts ?? null}
+                active={page === "home"}
+                shown={overHome}
+                focusKey={focusKey}
+              />
+              {(page === "vault" || page === "categories") && (
+                <ListPane view={page} request={listRequest} onClose={() => void go("home")} />
+              )}
               <FindPapers active={page === "find"} request={findRequest} focusKey={focusKey} />
               <Inbox
                 active={page === "inbox"}

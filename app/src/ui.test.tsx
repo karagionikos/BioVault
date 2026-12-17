@@ -41,6 +41,10 @@ const core = vi.hoisted(() => {
       searchMore: vi.fn(() => Promise.resolve(null)),
       recentSearches: vi.fn(() => Promise.resolve([])),
       inbox: vi.fn(),
+      vault: vi.fn(() => Promise.resolve([])),
+      processing: vi.fn(() => Promise.resolve({ findings: [], categories: [] })),
+      categories: vi.fn(() => Promise.resolve([])),
+      suggestCategories: vi.fn(() => Promise.resolve({ shown: [], ignored: [] })),
     },
     events: {
       vaultChanged: on("vaultChanged"),
@@ -278,6 +282,7 @@ describe("the paper view in 1.3 (D150, D157)", () => {
     details_verified: true,
     saved_at: Date.UTC(2026, 11, 3),
     deleted: false,
+    back: false,
     read: { kind: "Publisher", url: "https://doi.org/10.1/x" },
   });
 
@@ -631,6 +636,11 @@ describe("the Inbox page (D148, D150)", () => {
     status: "Inbox",
     details_verified: true,
     saved_at: Date.UTC(2026, 11, 10),
+    inbox_since: Date.UTC(2026, 11, 10),
+    categories: [],
+    findings: 0,
+    takeaway: false,
+    back: false,
   });
 
   it("after Delete, focus goes to the next row once the list has reloaded", async () => {
@@ -646,6 +656,7 @@ describe("the Inbox page (D148, D150)", () => {
         details_verified: true,
         saved_at: Date.UTC(2026, 11, 10),
         deleted: false,
+        back: false,
         read: null,
       }),
     );

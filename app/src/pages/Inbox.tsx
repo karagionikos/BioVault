@@ -1,6 +1,7 @@
-// The Inbox page (S4, D135, D148): the papers waiting, newest first by when they were saved (from
-// step 1.4, by `inbox_since`). Selecting one opens the paper view beside the list. A long Inbox
-// draws only what's on screen (`content-visibility`).
+// The Inbox page (S4, D135, D148): the papers waiting, newest first by when they entered the Inbox
+// (`inbox_since`, D149). Selecting one opens the paper view beside the list, where it's processed
+// (S6, D184): once its moment plays its row's dot fills, and the row stays, "Processed just now",
+// until you move on; then it folds away. A long Inbox draws only what's on screen.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { manualFrom, savedToast } from "../adder";
@@ -17,8 +18,10 @@ import { Empty } from "../components/feedback";
 import { PaperGrid, type Row } from "../components/PaperList";
 import { PaperView, RowMore } from "../components/PaperView";
 import { MenuButton } from "../components/overlays";
+import { duration } from "../lib/dom";
 import { count, day, shortName } from "../lib/format";
-import { leaving, startLookup, useShell, useVault, type Then } from "../state";
+import { needs, shownStatus } from "../lib/processing";
+import { leaving, startLookup, useMoments, useShell, useVault, type Then } from "../state";
 import { ManualForm } from "./ManualForm";
 
 type Sort = "newest" | "oldest" | "year";
@@ -45,6 +48,10 @@ export function Inbox({
   const addAnchor = useRef<HTMLElement | null>(null);
   const load = useCallback(() => void commands.inbox().then(setPapers), []);
   useVault(load);
+  const moments = useMoments();
+  // The selected paper's row, kept while it's selected once it has left the Inbox (D148).
+  const [kept, setKept] = useState<{ row: PaperRow; at: number } | null>(null);
+  const [folding, setFolding] = useState<string | null>(null);
 
   // A paper opened from elsewhere (just added, already in your vault), or the manual form: taken
   // in as the request changes, during render (React's pattern for state that follows a prop).
@@ -58,13 +65,34 @@ export function Inbox({
     if (request?.manual) setPanel({ kind: "form", start: request.manual });
   }
 
-  const sorted = [...papers].sort((a, b) =>
+  const since = (p: PaperRow) => p.inbox_since ?? p.saved_at ?? 0;
+  const inOrder = [...papers].sort((a, b) =>
     sort === "oldest"
-      ? (a.saved_at ?? 0) - (b.saved_at ?? 0)
+      ? since(a) - since(b)
       : sort === "year"
         ? (b.year ?? 0) - (a.year ?? 0)
-        : (b.saved_at ?? 0) - (a.saved_at ?? 0),
+        : since(b) - since(a),
   );
+  const openId = panel?.kind === "paper" ? panel.id : null;
+  const openAt = openId ? inOrder.findIndex((p) => p.id === openId) : -1;
+  if (openId && openAt >= 0 && (kept?.row !== inOrder[openAt] || kept.at !== openAt))
+    setKept({ row: inOrder[openAt], at: openAt });
+  const stays =
+    !!kept &&
+    !papers.some((p) => p.id === kept.row.id) &&
+    (kept.row.id === openId || folding === kept.row.id);
+  const sorted =
+    stays && kept ? [...inOrder.slice(0, kept.at), kept.row, ...inOrder.slice(kept.at)] : inOrder;
+  /** Moving on from a processed row folds it away (`duration-base-exit`, D148). */
+  const moveOn = () => {
+    if (!kept || papers.some((p) => p.id === kept.row.id)) return;
+    const id = kept.row.id;
+    setFolding(id);
+    window.setTimeout(() => {
+      setFolding((f) => (f === id ? null : f));
+      setKept((k) => (k?.row.id === id ? null : k));
+    }, duration("base-exit"));
+  };
   // After a delete, focus goes to the next row (D150) once the Inbox no longer lists the deleted
   // paper; the reload and Delete's own reply can come in either order.
   const shown = useRef(papers);
@@ -137,24 +165,44 @@ export function Inbox({
           } as Row,
         ]
       : []),
-    ...sorted.map((p) => ({
-      key: p.id,
-      title: p.title,
-      authors: p.authors,
-      journal: p.journal,
-      year: p.year,
-      labels: p.labels,
-      mark: (
-        <StatusDot
-          status={p.status}
-          retracted={["retracted", "withdrawn_preprint"].includes(p.labels.retraction)}
-        />
-      ),
-      before: p.details_verified ? undefined : <Unverified />,
-      lines: <span className="caption">Saved {day(p.saved_at)}</span>,
-      // More on hover, focus and the selected row (PaperRow, D178); Process joins it at 1.4.
-      actions: <RowMore id={p.id} onEdit={edit} onDeleted={deleted} />,
-    })),
+    ...sorted.map((p) => {
+      const gone = !papers.some((q) => q.id === p.id);
+      const done = gone && moments.played.has(p.id);
+      const status = gone
+        ? done
+          ? "Processed"
+          : "Inbox"
+        : shownStatus(p.status, moments.held.has(p.id));
+      return {
+        key: p.id,
+        title: p.title,
+        authors: p.authors,
+        journal: p.journal,
+        year: p.year,
+        labels: p.labels,
+        tone: folding === p.id ? "leaving" : p.back && !gone ? "back" : undefined,
+        mark: (
+          <span className={done ? "filling" : undefined}>
+            <StatusDot
+              status={status}
+              retracted={["retracted", "withdrawn_preprint"].includes(p.labels.retraction)}
+            />
+          </span>
+        ),
+        before: p.details_verified ? undefined : <Unverified />,
+        lines: (
+          <span className="caption">
+            {done
+              ? "Processed just now"
+              : p.back
+                ? `Back in the Inbox · ${needs(p.takeaway, p.categories.length > 0)}`
+                : `Saved ${day(p.saved_at)}`}
+          </span>
+        ),
+        // More on hover, focus and the selected row (PaperRow, D178).
+        actions: <RowMore id={p.id} onEdit={edit} onDeleted={deleted} />,
+      } as Row;
+    }),
   ];
   const selectedId =
     panel?.kind === "paper" ? panel.id : panel?.kind === "form" ? (panel.editing ?? "draft") : null;
@@ -164,6 +212,7 @@ export function Inbox({
     const row = rows[i];
     if (!row || row.key === "draft") return;
     const go = () => {
+      if (row.key !== openId) moveOn();
       setPanel({ kind: "paper", id: row.key });
       if (how !== "keys") setFocusTitle((n) => n + 1);
     };
@@ -180,6 +229,7 @@ export function Inbox({
         // Esc closes the paper view once nothing above it is open (D140); the form asks first.
         if (e.key === "Escape" && !e.defaultPrevented && panel?.kind === "paper") {
           e.preventDefault();
+          moveOn();
           setPanel(null);
           document.querySelector<HTMLElement>(".inbox [role=row][aria-selected=true]")?.focus();
         }
@@ -267,9 +317,11 @@ export function Inbox({
             target={panel}
             focusKey={focusTitle}
             onClose={() => {
+              moveOn();
               setPanel(null);
               document.querySelector<HTMLElement>(".inbox [role=row][aria-selected=true]")?.focus();
             }}
+            onOpenCategory={(id) => shell.go("categories", { category: id })}
             onDeleted={deleted}
             onEdit={edit}
             onAddIdentifier={(paper) => {

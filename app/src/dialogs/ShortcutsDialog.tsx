@@ -13,6 +13,11 @@ const shortcuts: { keys: string[]; does: string }[] = [
   { keys: ["F6"], does: "The next area: sidebar, page, paper view (Shift F6 goes back)" },
   { keys: ["←", "→"], does: "On the paper view's edge: wider or narrower" },
   { keys: ["Ctrl", "Z"], does: "Undo, while its message shows" },
+  { keys: ["Ctrl", "Enter"], does: "In a finding: add a note after this block" },
+  { keys: ["Alt", "↑", "↓"], does: "In a finding: move the block up or down" },
+  { keys: ["Alt", "→", "←"], does: "In a finding: make a note a subnote, and back" },
+  { keys: ["F2"], does: "In Categories: rename the category" },
+  { keys: ["Del"], does: "In Categories: move the category to Trash" },
   { keys: ["?"], does: "This list" },
 ];
 
