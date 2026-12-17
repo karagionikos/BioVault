@@ -16,14 +16,14 @@ React + TypeScript: the screens, the map renderer and the theme. It talks to the
 
 Home screens (D58, D93, D102): the desktop opens on Home, the map blurred behind one search box, inside a narrow left sidebar that replaces D58's side panels. A click on the map clears the blur and docks the search box at the bottom. The paper view is a panel on the right over the live map, so the map stays visible while you process. The phone opens on the Inbox, with tabs Inbox · Search · Map · Vault.
 
-## What's here (steps 1.3 and 1.4, D167, D188)
+## What's here (steps 1.3 and 1.4, D167, D188, D189)
 
 | File | What it is |
 |---|---|
 | `main.tsx`, `App.tsx` | The theme installed (a constructed stylesheet: the CSP refuses inline `<style>`) and its fonts registered; the shell: sidebar, pages, F6 and `/`, the toast, step 1.3's form at launch, offline (the system's signal and the core's `online` check, D178), and whether the keyboard or the pointer is moving focus, which the focus ring follows |
 | `state.tsx` | What the shell shares: the toast, moving between pages, each paper's lookup as it arrives, and the papers whose completion moment waits or has played (D184) |
 | `pages/` | Home, Find papers, the Inbox, the manual form, and the list pane over Home: the Vault, the category tree and a category's list (D186) |
-| `components/` | Icons, overlays (tooltip, menu, popover, dialog; the first three drawn in the top layer and kept inside the window, D178), feedback (toast, notice, empty state), badges, the paper grid, the paper view, its findings (`Findings.tsx`) and category picker (`Picker.tsx`), the checklist and category chips, form fields |
+| `components/` | Icons, overlays (tooltip, menu, popover, dialog; the first three drawn in the top layer and kept inside the window, D178), feedback (toast, notice, empty state), badges, the paper grid, the paper view (`PaperPanel.tsx` adds a hand-entered paper's Edit details and Add a DOI or PMID), its findings (`Findings.tsx`) and category picker (`Picker.tsx`), the checklist and category chips, form fields |
 | `adder.tsx`, `adding.tsx` | Adding by identifier: the lookup and its outcomes; the search box and the Add by DOI or PMID popover |
 | `dialogs/` | Step 1.3's form, the keyboard shortcuts, "Is this the same paper?", "Discard this paper?" |
 | `lib/` | Wording, links, filters, Read's timing, the category tree and its name rules (pure, tested without a DOM), and small page helpers |

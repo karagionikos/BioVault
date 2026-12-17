@@ -360,6 +360,28 @@ describe("Esc closes the topmost thing first (D140)", () => {
     expect(page).toHaveBeenCalledTimes(1);
   });
 
+  it("a menu's arrows move through its items, and choosing one gives focus back first (Menu)", () => {
+    const chosen: string[] = [];
+    const item = (label: string) => ({
+      label,
+      onSelect: () => chosen.push(`${label}, from ${document.activeElement?.textContent}`),
+    });
+    withShell(<MenuButton label="More" text="More" items={["One", "Two", "Three"].map(item)} />);
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    const at = () => document.activeElement?.textContent;
+    expect(at()).toBe("One");
+    press("ArrowDown");
+    expect(at()).toBe("Two");
+    press("End");
+    expect(at()).toBe("Three");
+    press("ArrowDown");
+    expect(at()).toBe("One");
+    fireEvent.click(document.activeElement!);
+    expect(chosen).toEqual(["One, from More"]);
+    expect(at()).toBe("More");
+  });
+
   it("a tooltip stays while the pointer is on it, and goes on Esc first (D161)", async () => {
     const page = vi.fn();
     render(
@@ -549,6 +571,27 @@ describe("Find papers (D146)", () => {
     expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
   });
 
+  it("a result's mark follows its paper: processed, in Trash, and back (D146)", async () => {
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      const mark = { id: "p1", same: "Yes", status: "Inbox", deleted: false };
+      core.send("searchEvent", { ...update([result("First paper")]), search: n, marks: [mark] });
+      return Promise.resolve(null);
+    });
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    await screen.findByText("In vault · inbox");
+    const vaultHolds = async (papers: unknown[]) => {
+      core.commands.vault.mockResolvedValue(papers as never);
+      await act(async () => core.send("vaultChanged", null));
+    };
+    await vaultHolds([{ id: "p1", status: "Processed" }]);
+    await screen.findByText("In vault · processed");
+    await vaultHolds([]);
+    await screen.findByRole("button", { name: "Save" });
+    await vaultHolds([{ id: "p1", status: "Processed" }]);
+    await screen.findByText("In vault · processed");
+  });
+
   it("stops at the 200 best matches, with no Load more after them (D178)", async () => {
     const many = Array.from({ length: 230 }, (_, i) => ({
       ...result(`Paper ${i}`),
@@ -622,6 +665,37 @@ describe("offline is checked, not assumed (D145, D178)", () => {
     fireEvent.focus(window);
     await act(async () => answers[2](false));
     expect(screen.getByText(/You're offline/)).toBeTruthy();
+  });
+});
+
+describe("the shell's regions (D140)", () => {
+  it("Tab and F6 go sidebar → list pane → main area; F6 lands on the tree's row", async () => {
+    core.commands.appState.mockResolvedValue({
+      vault_error: null,
+      schema_version: 4,
+      counts: { papers: 0, inbox: 0, last_saved: null },
+      settings_needed: false,
+    });
+    core.commands.settings.mockResolvedValue({ saved: { email: "me@example.org" }, draft: null });
+    core.commands.inbox.mockResolvedValue([]);
+    core.commands.online.mockResolvedValue(true);
+    core.commands.vault.mockResolvedValue([]);
+    core.commands.categories.mockResolvedValue([
+      { id: "s", name: "Sleep", parent: null, count: 0 },
+    ] as never);
+    render(<App />);
+    const row = await screen.findByRole("button", { name: "Categories" });
+    fireEvent.click(row);
+    const sleep = await screen.findByRole("treeitem");
+    const inOrder = [...document.querySelectorAll("[data-region]")].filter(
+      (r) => !r.closest("[hidden]"),
+    );
+    expect(inOrder.map((r) => r.getAttribute("data-region"))).toEqual(["sidebar", "pane", "main"]);
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "F6" });
+    expect(document.activeElement).toBe(sleep);
+    fireEvent.keyDown(sleep, { key: "F6" });
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
   });
 });
 

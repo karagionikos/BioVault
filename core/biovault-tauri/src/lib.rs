@@ -622,7 +622,8 @@ fn add_block(
     })
 }
 
-/// A block's text as you type (AS-10), with the version the block showed when the edit began (D89).
+/// A block's text as you type (AS-10), with the version of the text it started from (D89): the one
+/// the block showed, then the one your last save returned.
 #[tauri::command]
 fn set_block_text(
     app: AppHandle,

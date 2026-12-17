@@ -1139,6 +1139,23 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D31, D89, D149, D174, D175, D176, D177, D180, D181, D184.
 
+### P1 step 1.4: the development (2026-12-17)
+- ✅ D189 **Nikos's answers before the development, and what it closed** (F-04, F-06, F-09).
+  - **Human-owned, approved as proposed: an autosave's `base`.** Each save carries the version of the text it started from: the version the block showed, then the one its own last save returned. Saves go one at a time. A version that arrives while you're in the block isn't taken, so both edits are kept. 05's rule stays as written. This closes the question D188 parked.
+  - **Human-owned, approved as built: D188 (1) and (2).** The set ops' values are in [05](05-sync-spec.md#operation), with the one thing they rely on: a remove is applied after the adds it names, which clock order gives. Learned suggestions stay counted from the adds that came from a suggestion, so a choice you take back still counts.
+  - **The list pane's edge waits for step 1.8.** The ResizeHandle and ListPane cards make it draggable between 320 and 400, and sitting 13's patch left it out. Settings' width preference (D161) covers those 80 px; the drag comes with it.
+
+  🟡 (my calls)
+  - **The upgrade to schema 4 was tried on two vaults.** Nikos's own `vault.db` was still at schema 1 and empty, so the 1.3 code (`15e462b`) wrote one from the recorded papers: 32 papers, 37 ops. The new build opened copies of both. Every row of the 1.3 vault came through unchanged and every paper kept its place in the Inbox.
+  - **Words that could be lost.** In a new finding, text typed into a second block while the first one's save was creating the finding was never saved, though the screen said "Saved"; it now goes out as an edit. A draft's note lost its field, and the focus, at the moment it was created.
+  - **The list pane had parts missing.** Deleting a paper from the Vault or from Find papers offered no Undo, and there's no Trash page before step 1.8. A hand-entered paper's Edit details and Add a DOI or PMID did nothing there. The Vault showed only one category's papers after a chip had opened that category.
+  - **Keyboard and focus (D140, D156, Menu).** ↑ ↓ did nothing in any menu, and Enter in a category's menu opened the category. A click on a paper didn't move the focus to its title. Naming, moving or deleting a category, adding a suggestion, removing a chip and opening a category all dropped the focus. Each now keeps it where you are. Choosing a menu's item gives focus back to its button first.
+  - **From the cards:** a single finding can be deleted (its menu is on the Findings header); a click on a card puts the caret where you clicked; a drag over a category's own sub-category says why it can't go there; a right-click opens a category's menu; your words are on their ruled lines in the editor too.
+  - **The moment, with the same paper open on two pages,** plays once, and waits for the takeaway you're typing (D184). Find papers' "In vault" marks follow the paper when it's processed, deleted or restored.
+  - **Kept as it was:** an Inbox row shows More only, as sitting 13's boards draw it. The PaperRow card still lists Process there.
+
+  Refines D89, D140, D149, D150, D161, D173, D184, D185, D186, D188.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

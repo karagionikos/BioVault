@@ -2,7 +2,7 @@
 
 The library: BioVault's data, rules and logic, shared by the Windows and Android builds. It's a plain Rust crate with **no Tauri dependency** (D68).
 
-## What's built (steps 1.1 to 1.3 and 1.4's commands, D89, D90, D167, D188)
+## What's built (steps 1.1 to 1.4, D89, D90, D167, D188, D189)
 
 | File | What it does |
 |---|---|
@@ -29,7 +29,7 @@ The library: BioVault's data, rules and logic, shared by the Windows and Android
 - Every data change goes through `Vault`, so it becomes an op. Nothing else writes to an entity table. (`api_cache` is no entity: the source clients write it.)
 - A new table or column is a new migration, named `NNNN_what_it_adds.sql` in snake_case, NNNN being the schema version it produces (e.g. `0002_api_cache.sql`), and listed in `MIGRATIONS` in `src/db.rs`. A test checks both. Migrations are append-only: never edit one, add the next (D89).
 - Columns that are derived (`paper.status`, `paper.inbox_since`) or device-local must be refused by `oplog::check_field`; generated columns are refused already.
-- Text edits (block text, link notes) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#operation)). The interface sends it: the version it showed when the edit began. The core never looks it up at save time (D89).
+- Text edits (block text, link notes) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#operation)). The interface sends it: the version the block showed, then the one its own last save returned (D189). The core never looks it up at save time (D89).
 - New op actions (`append`, for decision logging) come with the features that need them, named as in 05.
 - An answer's field that can be empty but is always sent is `Nullable`, not `Option`: tauri-specta would export a second type for it.
 

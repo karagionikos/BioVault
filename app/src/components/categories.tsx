@@ -14,25 +14,26 @@ import { Tip } from "./overlays";
 export function Checklist({
   takeaway,
   category,
+  held,
   leaving,
 }: {
   takeaway: boolean;
   category: boolean;
+  /** The moment waits for you to leave the takeaway (D184). */
+  held?: boolean;
   /** Both met: it shows both ticks, then fades out (`duration-base-exit`). */
   leaving?: boolean;
 }) {
   const item = (word: string, met: boolean) => (
-    <span className={`check-item${met ? " met" : ""}`}>
+    <span className={`check-item${met ? " met" : ""}`} aria-hidden="true">
       <Icon name={met ? "check" : "minus"} />
       {word}
     </span>
   );
   return (
-    <span
-      className={`checklist${leaving ? " leaving" : ""}`}
-      role="status"
-      aria-label={checklistWords(takeaway, category)}
-    >
+    <span className={`checklist${leaving ? " leaving" : ""}`} role="status">
+      {/* In the text, not a label: a live region announces its text when it changes. */}
+      <span className="sr-only">{checklistWords(takeaway, category, held)}</span>
       {item("Takeaway", takeaway)}
       {item("Category", category)}
     </span>
@@ -46,10 +47,13 @@ export function Checklist({
 export function CutName({
   text,
   path,
+  say,
   className = "cut-name",
 }: {
   text: string;
   path: string;
+  /** Shown in the tooltip now, whatever the name's width: why a drop is refused (C8). */
+  say?: string;
   className?: string;
 }) {
   const el = useRef<HTMLSpanElement>(null);
@@ -59,7 +63,7 @@ export function CutName({
     setCut(!!e && e.scrollWidth > e.clientWidth + 1);
   };
   return (
-    <Tip text={path} off={!cut} describes>
+    <Tip text={say ?? path} off={!cut && !say} show={!!say} describes>
       <span ref={el} className={className} onPointerEnter={measure} onFocus={measure}>
         {text}
       </span>

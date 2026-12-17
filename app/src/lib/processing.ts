@@ -9,6 +9,9 @@ export type TreeNode = CategoryNode & { depth: number; children: TreeNode[] };
 /** Names sort alphabetically at every level, in any case, in the locale's order (D173). */
 export const byName = new Intl.Collator(undefined, { sensitivity: "base", numeric: true }).compare;
 
+/** The same name, as the core has it (D174): case aside, so "Café" and "Cafe" are two. */
+export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
 /** The category tree, alphabetical at every level. A category whose parent is gone sits at the top. */
 export function buildTree(nodes: CategoryNode[]): TreeNode[] {
   const ids = new Set(nodes.map((n) => n.id));
@@ -80,24 +83,9 @@ export function nameProblem(
   if (!t) return "A category needs a name.";
   if ([...t].length > 60) return "Use 60 characters or fewer.";
   const clash = nodes.find(
-    (n) => n.id !== self && (n.parent ?? null) === parent && byName(n.name, t) === 0,
+    (n) => n.id !== self && (n.parent ?? null) === parent && sameName(n.name, t),
   );
   return clash ? `There's already a category called ${clash.name} here.` : null;
-}
-
-/** "Sleep (2)": a restored category's name when its own is taken (D181), within 60 characters. */
-export function freeName(name: string, taken: string[]): string {
-  const used = new Set(taken.map((t) => t.toLocaleLowerCase()));
-  if (!used.has(name.toLocaleLowerCase())) return name;
-  for (let n = 2; ; n++) {
-    const suffix = ` (${n})`;
-    const base = [...name]
-      .slice(0, 60 - suffix.length)
-      .join("")
-      .trimEnd();
-    const candidate = base + suffix;
-    if (!used.has(candidate.toLocaleLowerCase())) return candidate;
-  }
 }
 
 /** What an Inbox paper still lacks, in the Inbox row's words (D149): "needs a category". */
@@ -107,9 +95,12 @@ export function needs(takeaway: boolean, category: boolean): string {
   return takeaway ? "needs a category" : "needs a takeaway";
 }
 
-/** The checklist's words for screen readers (ProcessingChecklist). */
-export function checklistWords(takeaway: boolean, category: boolean): string {
-  if (takeaway && category) return "Processed.";
+/**
+ * The checklist's words for screen readers (ProcessingChecklist). `held`: both are met, and the
+ * moment waits for you to leave the takeaway, so it isn't processed yet on screen (D184).
+ */
+export function checklistWords(takeaway: boolean, category: boolean, held = false): string {
+  if (takeaway && category) return held ? "Takeaway written. Category chosen." : "Processed.";
   if (takeaway) return "Takeaway written. Category still needed.";
   if (category) return "Category chosen. Takeaway still needed.";
   return "Takeaway and category still needed.";

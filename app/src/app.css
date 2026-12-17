@@ -1078,7 +1078,8 @@ input::-ms-clear {
 }
 .paper-row {
   display: grid;
-  grid-template-columns: var(--size-icon-s) minmax(0, 1fr) auto;
+  /* The dot's own width, then the gap (PaperRow): an empty slot keeps titles aligned. */
+  grid-template-columns: var(--size-status-dot) minmax(0, 1fr) auto;
   column-gap: var(--space-3);
   row-gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
@@ -1131,7 +1132,6 @@ input::-ms-clear {
   grid-column: 1;
   grid-row: 1;
   display: flex;
-  justify-content: center;
   padding-top: calc((var(--type-paper-title-row-line-height) - var(--size-status-dot)) / 2);
 }
 .row-title {
@@ -2035,7 +2035,7 @@ input::-ms-clear {
   overflow: hidden;
   border: 0;
   border-radius: var(--radius-s);
-  background: transparent;
+  background-color: transparent; /* not `background`: your words' rules are its image */
   resize: none;
 }
 .key-result {
@@ -2521,6 +2521,11 @@ input::-ms-clear {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
+}
+/* In a row every chip is the smaller size (CategoryChip). */
+.vault-line .category-chip {
+  height: var(--size-badge);
+  font-size: var(--type-caption-size);
 }
 .list-pane .paper-grid .paper-row {
   padding-left: var(--space-4);

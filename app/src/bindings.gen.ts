@@ -89,7 +89,10 @@ export const commands = {
 	 * `parent`: the note a subnote hangs off (D96).
 	 */
 	addBlock: (finding: string, kind: BlockKind, after: string | null, parent: string | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<Block>("add_block", { finding, kind, after, parent, text }, options),
-	/** A block's text as you type (AS-10), with the version the block showed when the edit began (D89). */
+	/**
+	 * A block's text as you type (AS-10), with the version of the text it started from (D89): the one
+	 * the block showed, then the one your last save returned.
+	 */
 	setBlockText: (block: string, text: string, base: string, options?: InvokeOptions) => __TAURI_INVOKE<Block>("set_block_text", { block, text, base }, options),
 	/** Moves a block after another (`null`: first), as a note or under `parent` as its subnote. */
 	moveBlock: (block: string, after: string | null, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("move_block", { block, after, parent }, options),

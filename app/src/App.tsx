@@ -128,15 +128,17 @@ export default function App() {
     const keys = (e: KeyboardEvent) => {
       if (e.key === "F6") {
         e.preventDefault();
-        const regions = [...document.querySelectorAll<HTMLElement>("[data-region]")].filter(
-          (r) => !r.closest("[hidden]"),
-        );
+        // The pane's paper view comes before Home in the page, and after it here.
+        const order = ["sidebar", "pane", "main", "panel", "toast"];
+        const regions = [...document.querySelectorAll<HTMLElement>("[data-region]")]
+          .filter((r) => !r.closest("[hidden]"))
+          .sort((a, b) => order.indexOf(a.dataset.region!) - order.indexOf(b.dataset.region!));
         if (!regions.length) return;
         const here = regions.findLastIndex((r) => r.contains(document.activeElement));
         const next = regions[(here + (e.shiftKey ? -1 : 1) + regions.length) % regions.length];
         const target =
           next.querySelector<HTMLElement>(".paper-title") ??
-          next.querySelector<HTMLElement>('[role=row][tabindex="0"]') ??
+          next.querySelector<HTMLElement>(':is([role=row], [role=treeitem])[tabindex="0"]') ??
           next.querySelector<HTMLElement>("[aria-current=page]") ??
           focusables(next)[0];
         target?.focus();
@@ -287,15 +289,16 @@ export default function App() {
             </main>
           ) : (
             <>
+              {/* Before Home, so Tab reaches the pane first (D140). */}
+              {(page === "vault" || page === "categories") && (
+                <ListPane view={page} request={listRequest} onClose={() => void go("home")} />
+              )}
               <Home
-                counts={state?.counts ?? null}
+                counts={state?.counts ? { ...state.counts, inbox } : null}
                 active={page === "home"}
                 shown={overHome}
                 focusKey={focusKey}
               />
-              {(page === "vault" || page === "categories") && (
-                <ListPane view={page} request={listRequest} onClose={() => void go("home")} />
-              )}
               <FindPapers active={page === "find"} request={findRequest} focusKey={focusKey} />
               <Inbox
                 active={page === "inbox"}

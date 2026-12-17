@@ -4,7 +4,7 @@
 // pointer leaves it. A result opens in the paper view beside the list.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { manualFrom, savedToast } from "../adder";
+import { manualFrom, savedToast, trashedToast } from "../adder";
 import { SearchBox } from "../adding";
 import {
   commands,
@@ -48,7 +48,8 @@ import {
   yearError,
   type Filters,
 } from "../lib/results";
-import { useShell } from "../state";
+import { shownStatus } from "../lib/processing";
+import { useMoments, useShell, useVault } from "../state";
 
 // Each search's number, chosen here before the core is asked, so its updates are known however
 // fast they come: a search answered from the cache can report before the command returns.
@@ -97,6 +98,26 @@ export function FindPapers({
   const latest = useRef<SourceRecord[]>([]);
   const seen = useRef(0);
   const arrival = useRef<number[]>([]);
+
+  // A marked paper may be processed, deleted or restored after the search marked it.
+  const moments = useMoments();
+  const refreshMarks = useCallback(
+    () =>
+      void commands.vault().then((papers) => {
+        const statuses = new Map(papers.map((p) => [p.id, p.status]));
+        const now = (m: Match | null) => {
+          if (m?.same !== "Yes") return m;
+          const status = statuses.get(m.id);
+          return { ...m, status: status ?? m.status, deleted: !status };
+        };
+        setCurrent((c) => c && { ...c, marks: c.marks.map(now) });
+        setOwnMarks((own) =>
+          Object.fromEntries(Object.entries(own).map(([i, m]) => [i, now(m) as Match])),
+        );
+      }),
+    [],
+  );
+  useVault(refreshMarks);
 
   const loadRecent = useCallback(() => void commands.recentSearches().then(setRecent), []);
   useEffect(loadRecent, [loadRecent]);
@@ -191,7 +212,11 @@ export function FindPapers({
   // Load more stops at the 200 best matches (D178): the sources rank their best first.
   const results = shown.length > LIMIT ? shown.slice(0, LIMIT) : shown;
   const capped = shown.length >= LIMIT;
-  const marks = (i: number) => ownMarks[i] ?? current?.marks[i] ?? null;
+  /** A paper whose moment waits while you type still reads Inbox here too (D184). */
+  const marks = (i: number) => {
+    const m = ownMarks[i] ?? current?.marks[i] ?? null;
+    return m && { ...m, status: shownStatus(m.status, moments.held.has(m.id)) };
+  };
   const visible = useMemo(() => applyFilters(results, filters), [results, filters]);
   const { bySource, overlap } = sourceCounts(results);
   const pending = update?.pending ?? (current && !waiting ? searchedSources : []);
@@ -606,7 +631,17 @@ export function FindPapers({
             save={
               view.kind === "preview" && selected !== null ? saveButton(selected, true) : undefined
             }
-            onDeleted={() => setView(null)}
+            onEdit={(paper) => shell.go("inbox", { paper: paper.id, edit: paper })}
+            onDeleted={(id) => {
+              setView(null);
+              document
+                .querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")
+                ?.focus();
+              trashedToast(shell, id, () => {
+                setView({ kind: "paper", id });
+                setFocusTitle((n) => n + 1);
+              });
+            }}
           />
         )}
       </div>

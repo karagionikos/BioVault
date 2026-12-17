@@ -27,6 +27,7 @@ const core = vi.hoisted(() => {
       categories: vi.fn((): Promise<unknown> => Promise.resolve([])),
       suggestCategories: vi.fn((): Promise<unknown> => Promise.resolve({ shown: [], ignored: [] })),
       vault: vi.fn((): Promise<unknown> => Promise.resolve([])),
+      inbox: vi.fn((): Promise<unknown> => Promise.resolve([])),
       createFinding: vi.fn(),
       addBlock: vi.fn(),
       setBlockText: vi.fn(),
@@ -50,6 +51,9 @@ const core = vi.hoisted(() => {
       setLabel: ok(),
       refreshDetails: ok(),
       deletePaper: ok(),
+      restorePaper: ok(),
+      editManual: vi.fn(),
+      recognize: vi.fn((): Promise<unknown> => Promise.resolve({ id: null, maybe_pmid: null })),
     },
     events: {
       vaultChanged: on("vaultChanged"),
@@ -63,6 +67,7 @@ vi.mock("./bindings.gen", () => core);
 
 import type { CategoryNode, Finding, Paper, PaperRow } from "./bindings.gen";
 import { PaperView } from "./components/PaperView";
+import { Inbox } from "./pages/Inbox";
 import { ListPane } from "./pages/ListPane";
 import { ShellContext, type Shell } from "./state";
 
@@ -149,6 +154,27 @@ const open = async (p: Paper, findings: Finding[] = [], categories: string[] = [
   await screen.findByRole("heading", { name: /Meta-analysis/ });
 };
 
+describe("opening a paper (D140, D156)", () => {
+  it("a click moves focus to its title once the paper has loaded; ↑ ↓ leave it in the list", async () => {
+    core.commands.vault.mockImplementation(() =>
+      Promise.resolve([row("p1", "Meta", []), row("p2", "Next", [])]),
+    );
+    core.commands.paper.mockImplementation((id: string) => Promise.resolve(paper({ id })));
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({ findings: [], categories: [] }),
+    );
+    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    fireEvent.click(await screen.findByText("Meta"));
+    const title = await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
+    expect(document.activeElement).toBe(title);
+    const [first, second] = screen.getAllByRole("row");
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
+    expect(document.activeElement).toBe(second);
+  });
+});
+
 describe("processing (S6, D184)", () => {
   it("an Inbox paper nobody has started shows Process first; Process opens a draft finding, saved only once you type", async () => {
     await open(paper());
@@ -164,9 +190,27 @@ describe("processing (S6, D184)", () => {
     await waitFor(() => expect(document.activeElement).toBe(takeaway));
     expect(core.commands.createFinding).not.toHaveBeenCalled();
     // The checklist sits after Read (Nikos), and Process is gone.
-    const status = screen.getByRole("status", { name: "Takeaway and category still needed." });
-    expect(verbs.lastElementChild).toBe(status);
+    const status = screen.getByText("Takeaway and category still needed.");
+    expect(verbs.lastElementChild).toBe(status.closest("[role=status]"));
     expect(screen.queryByRole("button", { name: "Process" })).toBeNull();
+  });
+
+  it("Process pressed and left behind leaves nothing: the paper starts over next time", async () => {
+    core.commands.vault.mockImplementation(() =>
+      Promise.resolve([row("p1", "Meta", [], "Inbox"), row("p2", "Next", [], "Inbox")]),
+    );
+    core.commands.paper.mockImplementation((id: string) => Promise.resolve(paper({ id })));
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({ findings: [], categories: [] }),
+    );
+    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    fireEvent.click(await screen.findByText("Meta"));
+    fireEvent.click(await screen.findByRole("button", { name: "Process" }));
+    fireEvent.click(screen.getByText("Next"));
+    await screen.findByRole("button", { name: "Process" });
+    fireEvent.click(screen.getByText("Meta"));
+    expect(await screen.findByRole("button", { name: "Process" })).toBeTruthy();
+    expect(core.commands.createFinding).not.toHaveBeenCalled();
   });
 
   it("the first words of the takeaway create the finding", async () => {
@@ -259,8 +303,10 @@ describe("processing (S6, D184)", () => {
     await act(async () => core.send("vaultChanged", null));
     expect(shell.toast).not.toHaveBeenCalledWith({ text: "Processed" });
     expect(screen.getByText(/^Inbox · saved/)).toBeTruthy();
-    expect(screen.getByRole("status", { name: "Processed." })).toBeTruthy(); // both ticked
+    // Both ticked, and nothing says Processed before the moment plays.
+    expect(screen.getByText("Takeaway written. Category chosen.")).toBeTruthy();
     fireEvent.blur(takeaway);
+    expect(screen.getByText("Processed.")).toBeTruthy();
     await wait(10);
     expect(shell.toast).toHaveBeenCalledWith({ text: "Processed" });
     expect(screen.getByText("In your vault · processed")).toBeTruthy();
@@ -273,9 +319,7 @@ describe("processing (S6, D184)", () => {
       [],
     );
     expect(await screen.findByText("Back in the Inbox · needs a category")).toBeTruthy();
-    expect(
-      screen.getByRole("status", { name: "Takeaway written. Category still needed." }),
-    ).toBeTruthy();
+    expect(screen.getByText("Takeaway written. Category still needed.")).toBeTruthy();
   });
 
   it("an emptied takeaway is saved only when you leave it", async () => {
@@ -358,6 +402,72 @@ describe("leaving and coming to the editor (D140, D184, D185)", () => {
   });
 });
 
+describe("a processed row on the Inbox page (D148)", () => {
+  it("stays while it's selected, and is gone once you leave the page", async () => {
+    let inbox = [row("p1", "Meta", ["m"], "Inbox"), row("p2", "Next", [], "Inbox")];
+    core.commands.inbox.mockImplementation(() => Promise.resolve(inbox));
+    core.commands.paper.mockImplementation(() => Promise.resolve(paper()));
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({ findings: [finding([block("t", "Takeaway", "Small")])], categories: [] }),
+    );
+    const page = (active: boolean) => (
+      <ShellContext.Provider value={shell}>
+        <Inbox active={active} request={null} anyPapers />
+      </ShellContext.Provider>
+    );
+    const { rerender } = render(page(true));
+    fireEvent.click(await screen.findByText("Meta"));
+    await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
+    inbox = inbox.slice(1);
+    core.commands.paper.mockImplementation(() => Promise.resolve(paper({ status: "Processed" })));
+    await act(async () => core.send("vaultChanged", null));
+    expect(await screen.findByText("Processed just now")).toBeTruthy();
+    rerender(page(false));
+    rerender(page(true));
+    expect(screen.queryByText("Meta")).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: /Meta-analysis/ })).toBeNull();
+  });
+});
+
+describe("the same paper open on two pages", () => {
+  it("the moment waits for the takeaway being typed, and plays once (D184)", async () => {
+    const words = (text: string) => [
+      finding([block("k", "KeyResult", ""), block("t", "Takeaway", text)]),
+    ];
+    core.commands.setBlockText.mockImplementation((id: string, text: string) =>
+      Promise.resolve(block(id, "Takeaway", text)),
+    );
+    core.commands.paper.mockImplementation(() => Promise.resolve(paper()));
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({ findings: words(""), categories: ["m"] }),
+    );
+    const view = () => (
+      <PaperView target={{ kind: "paper", id: "p1" }} focusKey={0} onClose={() => {}} />
+    );
+    // A page you left stays mounted, hidden, with its paper.
+    withShell(
+      <>
+        <div hidden>{view()}</div>
+        <div data-testid="here">{view()}</div>
+      </>,
+    );
+    const here = within(screen.getByTestId("here"));
+    const takeaway = await here.findByRole("textbox", { name: "Takeaway, needed to process" });
+    act(() => takeaway.focus());
+    fireEvent.change(takeaway, { target: { value: "Small" } });
+    await wait(450);
+    core.commands.paper.mockImplementation(() => Promise.resolve(paper({ status: "Processed" })));
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({ findings: words("Small"), categories: ["m"] }),
+    );
+    await act(async () => core.send("vaultChanged", null));
+    expect(shell.toast).not.toHaveBeenCalled();
+    act(() => takeaway.blur());
+    await wait(10);
+    expect(shell.toast).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the finding editor's keys (D177, D183)", () => {
   const blocks = [
     block("k", "KeyResult", "Seven minutes"),
@@ -406,6 +516,153 @@ describe("the finding editor's keys (D177, D183)", () => {
   });
 });
 
+describe("a save's base is the version of the text the field shows (D89, 05 § Operation)", () => {
+  /** A core that takes each save and answers when `answer` says so, its versions rising. */
+  const saves = () => {
+    let n = 0;
+    const waiting: (() => void)[] = [];
+    core.commands.setBlockText.mockImplementation(
+      (id: string, text: string) =>
+        new Promise((done) =>
+          waiting.push(() => done({ ...block(id, "Takeaway", text), version: `v${++n}` })),
+        ),
+    );
+    return { answer: () => act(async () => waiting.shift()?.()) };
+  };
+  const field = () => screen.getByRole("textbox", { name: "Takeaway, needed to process" });
+  const type = (value: string) => fireEvent.change(field(), { target: { value } });
+  const sent = () => core.commands.setBlockText.mock.calls.map((c) => [c[1], c[2]]);
+  const start = async () => {
+    const core = saves();
+    await open(paper(), [finding([block("k", "KeyResult", ""), block("t", "Takeaway", "")])]);
+    act(() => field().focus());
+    return core;
+  };
+
+  it("two saves in one edit: the second starts from the first", async () => {
+    const { answer } = await start();
+    type("Small");
+    await wait(450);
+    await answer();
+    type("Small but real");
+    await wait(450);
+    expect(sent()).toEqual([
+      ["Small", "v-t"],
+      ["Small but real", "v1"],
+    ]);
+  });
+
+  it("a save waits for the one before it, so it never starts from an older version", async () => {
+    const { answer } = await start();
+    type("Small");
+    await wait(450);
+    type("Small but real");
+    act(() => field().blur());
+    expect(sent()).toHaveLength(1);
+    await answer();
+    expect(sent()[1]).toEqual(["Small but real", "v1"]);
+  });
+
+  it("back in the block before the paper has reloaded, it still starts from your last save", async () => {
+    const { answer } = await start();
+    type("Small");
+    act(() => field().blur());
+    await answer();
+    act(() => field().focus());
+    type("Small but real");
+    act(() => field().blur());
+    expect(sent()[1]).toEqual(["Small but real", "v1"]);
+  });
+
+  it("a version that arrives while you're in the block isn't your base: both are kept (05)", async () => {
+    await start();
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({
+        findings: [
+          finding([
+            block("k", "KeyResult", ""),
+            { ...block("t", "Takeaway", "The other device's words"), version: "v-z" },
+          ]),
+        ],
+        categories: [],
+      }),
+    );
+    await act(async () => core.send("vaultChanged", null));
+    type("Mine");
+    act(() => field().blur());
+    expect(sent()).toEqual([["Mine", "v-t"]]);
+  });
+});
+
+describe("a draft's words are never lost (D184)", () => {
+  const made = finding([block("k", "KeyResult", "Seven"), block("t", "Takeaway", "")]);
+  const setText = () =>
+    core.commands.setBlockText.mockImplementation((id: string, text: string) =>
+      Promise.resolve({ ...block(id, "Takeaway", text), version: "v9" }),
+    );
+
+  it("a second block written while the first creates the finding is saved as an edit", async () => {
+    setText();
+    let created = () => {};
+    core.commands.createFinding.mockImplementation(
+      () => new Promise((done) => (created = () => done(made))),
+    );
+    await open(paper());
+    fireEvent.click(screen.getByRole("button", { name: "Process" }));
+    const key = screen.getByRole("textbox", { name: "Key result" });
+    const takeaway = screen.getByRole("textbox", { name: "Takeaway, needed to process" });
+    act(() => key.focus());
+    fireEvent.change(key, { target: { value: "Seven" } });
+    act(() => takeaway.focus());
+    fireEvent.change(takeaway, { target: { value: "Small" } });
+    await wait(450); // its save is due, and the finding isn't there yet
+    await act(async () => created());
+    await waitFor(() =>
+      expect(core.commands.setBlockText).toHaveBeenCalledWith("t", "Small", "v-t"),
+    );
+    expect(core.commands.createFinding).toHaveBeenCalledTimes(1);
+  });
+
+  it("a draft note keeps its field and focus once it's created", async () => {
+    setText();
+    core.commands.createFinding.mockImplementation(() => Promise.resolve(made));
+    core.commands.addBlock.mockImplementation(() => Promise.resolve(block("n", "Note", "Doses")));
+    await open(paper());
+    fireEvent.click(screen.getByRole("button", { name: "Process" }));
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    const note = await screen.findByRole("textbox", { name: "Note" });
+    await waitFor(() => expect(document.activeElement).toBe(note));
+    fireEvent.change(note, { target: { value: "Doses" } });
+    await wait(450);
+    // Created, and the reload that brings it hasn't come yet.
+    expect(document.activeElement).toBe(note);
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({
+        findings: [finding([...made.blocks, block("n", "Note", "Doses")] as never)],
+        categories: [],
+      }),
+    );
+    await act(async () => core.send("vaultChanged", null));
+    expect(screen.getAllByRole("textbox", { name: "Note" })).toEqual([note]);
+    expect(document.activeElement).toBe(note);
+  });
+
+  it("Backspace drops an empty draft note, back to the block above", async () => {
+    await open(paper());
+    fireEvent.click(screen.getByRole("button", { name: "Process" }));
+    fireEvent.click(screen.getByRole("button", { name: "Note" }));
+    const note = await screen.findByRole("textbox", { name: "Note" });
+    await waitFor(() => expect(document.activeElement).toBe(note));
+    fireEvent.keyDown(note, { key: "Backspace" });
+    expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("textbox", { name: "Takeaway, needed to process" }),
+      ),
+    );
+  });
+});
+
 describe("a processed paper (S5, D185)", () => {
   it("shows its findings as cards and its categories as chips, with + Category", async () => {
     await open(
@@ -421,10 +678,65 @@ describe("a processed paper (S5, D185)", () => {
     expect(await screen.findByText("Small but real")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: /Takeaway/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Process" })).toBeNull();
-    expect(screen.queryByRole("status", { name: /still needed|Processed\./ })).toBeNull();
+    expect(screen.queryByText(/still needed|Processed\./)).toBeNull();
     await screen.findByText("Melatonin");
     fireEvent.click(screen.getByRole("button", { name: "Category" }));
     expect(await screen.findByRole("textbox", { name: "Find or create a category" })).toBeTruthy();
+  });
+  it("a finding is named by its takeaway, and a block's menu keeps its editor open (FindingCard)", async () => {
+    await open(
+      paper({ status: "Processed" }),
+      [
+        finding([
+          block("k", "KeyResult", "Seven minutes"),
+          block("t", "Takeaway", "Small but real"),
+          block("n", "Note", "Doses"),
+        ]),
+      ],
+      ["m"],
+    );
+    const card = screen.getByRole("group", { name: "Finding: Small but real" });
+    fireEvent.click(within(card).getByText("Doses"));
+    const note = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Note" });
+    await waitFor(() => expect(document.activeElement).toBe(note));
+    expect(note.selectionStart).toBe("Doses".length);
+    const more = screen.getByRole("button", { name: "More: Note" });
+    act(() => more.focus());
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete noteDel" }));
+    expect(core.commands.deleteBlock).toHaveBeenCalledWith("n");
+  });
+  it("a paper's only finding can be deleted too, with Undo (FindingEditor)", async () => {
+    await open(paper(), [finding([block("k", "KeyResult", ""), block("t", "Takeaway", "Small")])]);
+    const section = screen.getByRole("region", { name: "Findings" });
+    fireEvent.click(within(section).getByRole("button", { name: "More: Finding" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete finding" }));
+    await waitFor(() => expect(core.commands.deleteFinding).toHaveBeenCalledWith("f1"));
+    const said = (shell.toast as ReturnType<typeof vi.fn>).mock.lastCall![0];
+    expect(said.text).toBe("Deleted a finding");
+    said.action.run();
+    expect(core.commands.restoreFinding).toHaveBeenCalledWith("f1");
+  });
+  it("Esc closes a card from its More too, and folds the picker from any of its rows (D140, D185)", async () => {
+    await open(
+      paper({ status: "Processed" }),
+      [finding([block("t", "Takeaway", "Small"), block("n", "Note", "Doses")])],
+      ["m"],
+    );
+    fireEvent.click(screen.getByText("Doses"));
+    const more = await screen.findByRole("button", { name: "More: Note" });
+    act(() => more.focus());
+    expect(fireEvent.keyDown(more, { key: "Escape" })).toBe(false); // taken: the paper stays
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Finding: Small" })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+    const browse = await screen.findByRole("button", { name: "Browse all categories" });
+    act(() => browse.focus());
+    expect(fireEvent.keyDown(browse, { key: "Escape" })).toBe(false);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Category" })),
+    );
   });
   it("removing a chip says so, with Undo", async () => {
     await open(paper({ status: "Processed" }), [finding([block("t", "Takeaway", "Small")])], ["m"]);
@@ -460,6 +772,66 @@ describe("the picker (C9, D175)", () => {
     expect(await screen.findByText("Couldn't add Melatonin.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(core.commands.acceptSuggestion).toHaveBeenCalledTimes(2));
+  });
+  const topic = {
+    source: "OpenalexTopic",
+    key: "T1",
+    label: "Sleep disorders",
+    category: null,
+    parent: null,
+    uses: 0,
+  };
+  it("a renamed suggestion follows D174's rules, and a refusal keeps the form", async () => {
+    core.commands.suggestCategories.mockImplementation(() =>
+      Promise.resolve({ shown: [topic], ignored: [] }),
+    );
+    await open(paper(), [finding([block("t", "Takeaway", "Small")])], []);
+    fireEvent.click(await screen.findByRole("button", { name: "Rename Sleep disorders" }));
+    const name = () => screen.getByRole("textbox", { name: "New category" }) as HTMLInputElement;
+    const add = () => fireEvent.click(screen.getByRole("button", { name: "Create and add" }));
+    fireEvent.change(name(), { target: { value: " " } });
+    add();
+    expect(screen.getByText("A category needs a name.")).toBeTruthy();
+    expect(core.commands.acceptSuggestion).not.toHaveBeenCalled();
+    // One you have there is that one, as the core has it (D188).
+    core.commands.acceptSuggestion.mockImplementationOnce(() => Promise.reject("refused"));
+    fireEvent.change(name(), { target: { value: "Sleep" } });
+    add();
+    expect(await screen.findByText("Couldn't add Sleep.")).toBeTruthy();
+    expect(name().value).toBe("Sleep");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "New category" })).toBeNull());
+  });
+  it("adding or ignoring a row keeps focus in the picker, and removing a chip goes to the next", async () => {
+    core.commands.suggestCategories.mockImplementation(() =>
+      Promise.resolve({ shown: [topic, { ...topic, key: "T2", label: "Dreams" }], ignored: [] }),
+    );
+    await open(paper(), [finding([block("t", "Takeaway", "Small")])], ["m", "e"]);
+    const field = await screen.findByRole("textbox", { name: "Find or create a category" });
+    const press = async (name: string) => {
+      const button = screen.getByRole("button", { name });
+      act(() => button.focus());
+      await act(async () => void fireEvent.click(button));
+    };
+    await press("Add Sleep disorders");
+    expect(document.activeElement).toBe(field);
+    await press("Ignore Dreams");
+    expect(document.activeElement).toBe(field);
+    await press("Remove category: Melatonin");
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Remove category: Exercise" }),
+    );
+  });
+  it("Create with another accent makes a new one, not yours (D174)", async () => {
+    core.commands.categories.mockImplementation(() =>
+      Promise.resolve([{ id: "cafe", name: "Café", parent: null, count: 1 }]),
+    );
+    await open(paper(), [finding([block("t", "Takeaway", "Small")])], []);
+    const field = await screen.findByRole("textbox", { name: "Find or create a category" });
+    fireEvent.change(field, { target: { value: "Cafe" } });
+    fireEvent.click(screen.getByRole("button", { name: 'Create "Cafe"' }));
+    expect(await screen.findByRole("group", { name: "New category" })).toBeTruthy();
+    expect(core.commands.addToCategory).not.toHaveBeenCalled();
   });
 });
 
@@ -507,6 +879,38 @@ describe("the list pane (S8, D186)", () => {
     ).toEqual(["In Sleep", "In Melatonin"]);
     expect(screen.getByRole("button", { name: /Categories/ })).toBeTruthy();
   });
+  it("the Vault shows every paper after a chip opened a category (D186)", async () => {
+    core.commands.vault.mockImplementation(() =>
+      Promise.resolve([row("a", "In Sleep", ["s"]), row("x", "Elsewhere", ["e"])]),
+    );
+    const request = { category: "s" };
+    const pane = (view: "vault" | "categories") => (
+      <ShellContext.Provider value={shell}>
+        <ListPane view={view} request={request} onClose={() => {}} />
+      </ShellContext.Provider>
+    );
+    const { rerender } = render(pane("categories"));
+    await screen.findByRole("heading", { name: "Sleep" });
+    rerender(pane("vault"));
+    expect(screen.getByRole("heading", { name: "Vault" })).toBeTruthy();
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    rerender(pane("categories"));
+    expect(await screen.findByRole("tree")).toBeTruthy();
+  });
+  it("the year filter waits for a whole year, with the year filter's messages (YearRange, D159)", async () => {
+    core.commands.vault.mockImplementation(() => Promise.resolve([row("a", "From 2020", [])]));
+    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    await screen.findByText("From 2020");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const to = await screen.findByRole("textbox", { name: "To year" });
+    fireEvent.change(to, { target: { value: "20" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/^Use a year from 1800 to/);
+    expect(screen.getByText("From 2020")).toBeTruthy();
+    fireEvent.change(to, { target: { value: "2019" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("From 2020")).toBeNull();
+    expect(screen.getByText("Up to 2019")).toBeTruthy();
+  });
   it("filtered to zero offers Clear all", async () => {
     core.commands.vault.mockImplementation(() =>
       Promise.resolve([row("a", "Processed one", ["s"])]),
@@ -516,6 +920,61 @@ describe("the list pane (S8, D186)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(await screen.findByRole("radio", { name: "Inbox" }));
     expect(await screen.findByText("No papers match these filters")).toBeTruthy();
+  });
+});
+
+describe("a paper from the list pane (S8, D150, D186)", () => {
+  const listed = () =>
+    core.commands.vault.mockImplementation(() =>
+      Promise.resolve([row("p1", "Meta", ["s"]), row("p2", "Next", ["s"])]),
+    );
+  const openFirst = async (over: Partial<Paper> = {}) => {
+    listed();
+    core.commands.paper.mockImplementation((id: string) => Promise.resolve(paper({ id, ...over })));
+    core.commands.processing.mockImplementation(() =>
+      Promise.resolve({ findings: [], categories: [] }),
+    );
+    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    fireEvent.click(await screen.findByText("Meta"));
+    await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
+    return document.querySelector<HTMLElement>(".paper-panel")!;
+  };
+  const said = () => (shell.toast as ReturnType<typeof vi.fn>).mock.lastCall![0];
+
+  it("Delete can be undone, and focus goes to the next row", async () => {
+    const panel = await openFirst();
+    fireEvent.click(within(panel).getByRole("button", { name: "More" }));
+    core.commands.vault.mockImplementation(() => Promise.resolve([row("p2", "Next", ["s"])]));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await waitFor(() => expect(said().text).toBe("Moved to Trash"));
+    await act(async () => core.send("vaultChanged", null));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-key")).toBe("p2"));
+    expect(document.querySelector(".paper-panel")).toBeNull();
+    await act(async () => said().action.run());
+    expect(core.commands.restorePaper).toHaveBeenCalledWith("p1");
+    expect(await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ })).toBeTruthy();
+  });
+
+  it("a hand-entered paper's Edit details and Add a DOI or PMID work here too (D150)", async () => {
+    const typed = paper().record;
+    const panel = await openFirst({
+      details_verified: false,
+      record: { ...typed, sources: [], doi: null, pmid: null, url: null },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Add a DOI or PMID" }));
+    const popover = await screen.findByRole("dialog", { name: "Add by DOI or PMID" });
+    fireEvent.keyDown(within(popover).getByRole("textbox"), { key: "Escape" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Edit details" }));
+    const form = await screen.findByRole("complementary", { name: "Edit details" });
+    fireEvent.change(within(form).getByLabelText(/Title/), { target: { value: "Changed" } });
+    // Another row asks first; Cancel keeps the form.
+    fireEvent.click(screen.getByText("Next"));
+    const ask = await screen.findByRole("dialog", { name: "Discard this paper?" });
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("complementary", { name: "Edit details" })).toBeTruthy();
+    core.commands.editManual.mockResolvedValue({ id: "p1", errors: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
   });
 });
 
@@ -534,6 +993,66 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     expect(within(tree).getAllByRole("treeitem")).toHaveLength(2);
     fireEvent.keyDown(within(tree).getAllByRole("treeitem")[1], { key: "F2" });
     expect(await screen.findByRole("textbox", { name: "Rename Sleep" })).toBeTruthy();
+  });
+  it("its menu's keys are the menu's own, and focus stays in the tree (Menu, C8)", async () => {
+    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    const tree = await screen.findByRole("tree");
+    const items = () => within(tree).getAllByRole("treeitem");
+    await within(tree).findByRole("treeitem", { name: /Sleep/ });
+    const focusName = () => document.activeElement?.getAttribute("aria-label");
+    act(() => items()[1].focus());
+    fireEvent.contextMenu(items()[1]); // a right-click, Shift F10 or the Menu key
+    const rename = screen.getByRole("menuitem", { name: "RenameF2" });
+    expect(fireEvent.keyDown(rename, { key: "Enter" })).toBe(true); // left to the menu's button
+    expect(screen.getByRole("heading", { name: "Categories" })).toBeTruthy();
+    fireEvent.click(rename);
+    const field = screen.getByRole("textbox", { name: "Rename Sleep" });
+    fireEvent.change(field, { target: { value: "Sleep health" } });
+    await act(async () => void fireEvent.keyDown(field, { key: "Enter" }));
+    expect(core.commands.renameCategory).toHaveBeenCalledWith("s", "Sleep health");
+    expect(focusName()).toBe("Sleep, 3 papers");
+    // Deleting goes to the next row outside it, else the one above.
+    core.commands.deleteCategory.mockResolvedValue({ categories: 3, papers_back: 0 });
+    await act(async () => void fireEvent.keyDown(items()[1], { key: "Delete" }));
+    expect(focusName()).toBe("Exercise, 1 paper");
+    // A new one gets the focus once it's in the tree.
+    fireEvent.click(screen.getByRole("button", { name: "New category" }));
+    const name = screen.getByRole("textbox", { name: "New category" });
+    fireEvent.change(name, { target: { value: "Work" } });
+    await act(async () => void fireEvent.keyDown(name, { key: "Enter" }));
+    core.commands.categories.mockImplementation(() =>
+      Promise.resolve([...nodes, { id: "new", name: "Work", parent: null, count: 0 }]),
+    );
+    await act(async () => core.send("vaultChanged", null));
+    expect(focusName()).toBe("Work, 0 papers");
+  });
+  it("coming back from a category keeps your place (D173)", async () => {
+    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    const tree = await screen.findByRole("tree");
+    fireEvent.click(await within(tree).findByRole("treeitem", { name: /Circadian/ }));
+    // Its title takes the focus, so Backspace goes back one level from there (D186).
+    const title = await screen.findByRole("heading", { name: "Circadian rhythm" });
+    expect(document.activeElement).toBe(title);
+    fireEvent.keyDown(title, { key: "Backspace" });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Sleep" }));
+    fireEvent.click(screen.getByRole("button", { name: "Categories" }));
+    const back = await screen.findByRole("treeitem", { selected: true });
+    expect(back.getAttribute("aria-label")).toBe("Sleep, 3 papers");
+    expect(document.activeElement).toBe(back);
+  });
+  it("a drag over its own sub-category says why it can't go there (F-09)", async () => {
+    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    const tree = await screen.findByRole("tree");
+    const [, sleep, circadian] = await within(tree).findAllByRole("treeitem");
+    const dataTransfer = { dropEffect: "" };
+    fireEvent.dragStart(sleep, { dataTransfer });
+    fireEvent.dragOver(circadian, { dataTransfer });
+    expect(dataTransfer.dropEffect).toBe("none");
+    expect(screen.getByRole("tooltip").textContent).toBe(
+      "Can't move Sleep into its own sub-category",
+    );
+    fireEvent.dragEnd(sleep, { dataTransfer });
+    expect(screen.queryByRole("tooltip")).toBeNull();
   });
   it("a move offers Undo, and a drop the core refuses says why (D174)", async () => {
     withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
@@ -581,5 +1100,8 @@ describe("the category tree (C8, D173, D174, D181)", () => {
         action: expect.objectContaining({ label: "Rename" }),
       }),
     );
+    // Wherever you are by then, Rename opens the tree with that row renaming (D181).
+    (shell.toast as ReturnType<typeof vi.fn>).mock.lastCall![0].action.run();
+    expect(shell.go).toHaveBeenCalledWith("categories", { rename: "s" });
   });
 });
