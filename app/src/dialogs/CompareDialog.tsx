@@ -2,6 +2,7 @@
 // side; what matches once case, punctuation, initials and date precision are set aside is ticked,
 // what differs is marked, an identifier only one record has shows "—".
 
+import type { ReactNode } from "react";
 import type { SourceRecord } from "../bindings.gen";
 import { Icon } from "../components/Icon";
 import { Dialog } from "../components/overlays";
@@ -102,21 +103,28 @@ export function CompareDialog({
 
 /** "Discard this paper?" when you leave the manual form with anything typed (D142, D147). */
 export function DiscardDialog({
+  title = "Discard this paper?",
+  keep = "Cancel",
+  children = "What you typed isn't saved anywhere else.",
   onCancel,
   onDiscard,
 }: {
+  title?: string;
+  /** The safe way out's words. */
+  keep?: string;
+  children?: ReactNode;
   onCancel: () => void;
   onDiscard: () => void;
 }) {
   return (
     <Dialog
-      title="Discard this paper?"
+      title={title}
       onCancel={onCancel}
       initial=".dialog-footer .cancel"
       footer={
         <>
           <button type="button" className="button quiet cancel" onClick={onCancel}>
-            Cancel
+            {keep}
           </button>
           <button type="button" className="button destructive" onClick={onDiscard}>
             <Icon name="delete" />
@@ -125,7 +133,7 @@ export function DiscardDialog({
         </>
       }
     >
-      <p className="dialog-text">What you typed isn't saved anywhere else.</p>
+      <p className="dialog-text">{children}</p>
     </Dialog>
   );
 }

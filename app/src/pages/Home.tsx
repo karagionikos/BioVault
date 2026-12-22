@@ -1,6 +1,6 @@
 // Home (S1, D102, D145): one centred search box under a heading, before step 1.7 on the plain
-// dotted ground with no map behind it (D111). The + menu adds by DOI or PMID, or by a paper's
-// link. The scope switch (My vault · Find papers) waits for vault search in step 1.6.
+// dotted ground with no map behind it (D111). The + menu adds by DOI or PMID, or by a link, which
+// can also start a lead (D209). The scope switch (My vault · Find papers) waits for vault search in step 1.6.
 
 import { useEffect, useRef, useState } from "react";
 import { manualFrom } from "../adder";

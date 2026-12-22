@@ -439,6 +439,13 @@ fn sql_value(value: &Value) -> Sql {
     }
 }
 
+/// The `base` of the op with this id: for a text edit, the version it started from.
+#[cfg(test)]
+pub(crate) fn base_of(conn: &rusqlite::Connection, version: &str) -> Option<String> {
+    let sql = "SELECT base FROM op_log WHERE id = ?1";
+    conn.query_row(sql, [version], |row| row.get(0)).unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

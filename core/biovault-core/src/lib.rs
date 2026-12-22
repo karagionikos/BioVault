@@ -1,11 +1,14 @@
 //! BioVault's data, rules and logic, shared by the Windows and Android builds
 //! (docs/04-architecture.md § Core modules). No Tauri in here (D68).
 
+pub mod attachments;
 pub mod categories;
 pub mod db;
 pub mod findings;
 pub mod identity;
 pub mod labels;
+pub mod leads;
+pub mod links;
 pub mod local;
 pub mod oplog;
 mod order;

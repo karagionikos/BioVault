@@ -21,6 +21,8 @@ export type Then = {
   manual?: Partial<ManualPaper_Deserialize>;
   /** Inbox: edit this hand-entered paper's details, with `paper` its id (D150). */
   edit?: Paper;
+  /** Inbox: start a new lead, with the link it came from (Add link, D209). */
+  lead?: { link: string | null };
   /** Categories: open this category's list (a chip's click, CategoryChip). */
   category?: string;
   /** Categories: rename this row (a restored category's Rename, D181). */
@@ -90,6 +92,21 @@ export function useFocusAfterDelete(list: string, papers: { id: string }[]) {
     after.current = next && { gone, next: next.id };
     focus();
   };
+}
+
+// The papers you opened last, for Link to…'s empty field (LinkTarget, D199): on this device only.
+const OPENED = "opened-papers";
+export function openedLately(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(OPENED) ?? "[]");
+    return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export function rememberOpened(id: string) {
+  const others = openedLately().filter((other) => other !== id);
+  localStorage.setItem(OPENED, JSON.stringify([id, ...others].slice(0, 8)));
 }
 
 export type Lookup = {

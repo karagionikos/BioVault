@@ -45,6 +45,7 @@ import {
   type Sort,
   type TreeNode,
 } from "../lib/processing";
+import { linksWord } from "../lib/links";
 import { yearError } from "../lib/results";
 import {
   afterLeaving,
@@ -209,12 +210,18 @@ export function ListPane({
       ),
       before: p.details_verified ? undefined : <Unverified />,
       lines:
-        p.categories.length || p.findings ? (
+        p.categories.length || p.findings || p.links ? (
           <span className="vault-line">
             {p.categories.map((c) => (
               <CategoryChip key={c} id={c} nodes={nodes} />
             ))}
-            {p.findings > 0 && <span className="caption">{findingsWord(p.findings)}</span>}
+            {(p.findings > 0 || p.links > 0) && (
+              <span className="caption">
+                {[p.findings && findingsWord(p.findings), p.links && linksWord(p.links)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
           </span>
         ) : undefined,
       actions: <RowMore id={p.id} onEdit={edit} onDeleted={deleted} />,
@@ -768,7 +775,7 @@ function CategoryTree({
               setFocus(n.id);
               if (r.renamed)
                 shell.toast({
-                  text: `Restored ${r.name} as "${r.renamed}": there's already a ${r.name} here.`,
+                  text: `Restored ${r.name} as “${r.renamed}”: there's already a ${r.name} here.`,
                   action: {
                     label: "Rename",
                     run: () => shell.go("categories", { rename: n.id }),

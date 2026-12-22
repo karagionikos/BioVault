@@ -40,7 +40,7 @@ describe("names and authors", () => {
 
   it("rows keep the first three, then et al. (D139)", () => {
     expect(rowAuthors(["A One", "B Two", "C Three", "D Four"])).toBe(
-      "One A, Two B, Three C et al.",
+      "One A, Two B, Three C, et al.",
     );
     expect(rowAuthors(["A One"])).toBe("One A");
   });

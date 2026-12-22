@@ -23,5 +23,7 @@ mdns-sd = { version = "0.22", default-features = false }
 snow = { version = "0.10", default-features = false, features = ["default-resolver-crypto"] }
 # Blocking HTTPS for the source clients (docs/06): rustls with ring, so no OpenSSL on Android.
 ureq = "3.5"
+# Attached images are named by their content's SHA-256 (docs/03). snow brings this version already.
+sha2 = "0.10"
 # PubMed's efetch answers only in XML.
 roxmltree = "0.21"

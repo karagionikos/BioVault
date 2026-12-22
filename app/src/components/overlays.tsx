@@ -9,13 +9,12 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { byKeyboard, duration, focusables, gap } from "../lib/dom";
+import { byKeyboard, duration, focusables, gap, trapTab } from "../lib/dom";
 import { Icon } from "./Icon";
 
 type Side = "below" | "beside";
@@ -91,21 +90,6 @@ function useAnchored(
 /** The top layer: overlays render at the end of the page, not inside their control. */
 function Layer({ children }: { children: ReactNode }) {
   return createPortal(children, document.body);
-}
-
-/** Keeps Tab inside `root` (dialogs, popovers with controls). */
-function trapTab(e: KeyboardEvent, root: HTMLElement | null) {
-  if (e.key !== "Tab") return;
-  const items = focusables(root);
-  if (!items.length) return;
-  const [first, last] = [items[0], items[items.length - 1]];
-  if (e.shiftKey && document.activeElement === first) {
-    e.preventDefault();
-    last.focus();
-  } else if (!e.shiftKey && document.activeElement === last) {
-    e.preventDefault();
-    first.focus();
-  }
 }
 
 // Once a tooltip has shown, the next opens at once (D162).
@@ -460,26 +444,22 @@ function Menu({
 /**
  * A popover with controls (C16): a non-modal dialog that keeps focus inside, 280 wide (or `wide`,
  * 360, for an identifier field, D147). Esc or a click away closes it, and focus returns to
- * `anchor`.
+ * `anchor`. `flush`: its content draws its own padding and hairlines (LinkTarget, LinkTypePicker) and
+ * says itself what has the focus first.
  */
-export function Popover({
-  label,
-  anchor,
-  onClose,
-  wide,
-  children,
-}: {
+type PopoverProps = {
   label: string;
   anchor: RefObject<HTMLElement | null>;
   onClose: () => void;
   wide?: boolean;
+  align?: Align;
+  flush?: boolean;
   children: ReactNode;
-}) {
+};
+export function Popover({ children, ...body }: PopoverProps) {
   return (
     <Layer>
-      <PopoverBody label={label} anchor={anchor} onClose={onClose} wide={wide}>
-        {children}
-      </PopoverBody>
+      <PopoverBody {...body}>{children}</PopoverBody>
     </Layer>
   );
 }
@@ -489,17 +469,15 @@ function PopoverBody({
   anchor,
   onClose,
   wide,
+  align = "start",
+  flush,
   children,
-}: {
-  label: string;
-  anchor: RefObject<HTMLElement | null>;
-  onClose: () => void;
-  wide?: boolean;
-  children: ReactNode;
-}) {
+}: PopoverProps) {
   const root = useRef<HTMLDivElement>(null);
-  useAnchored(anchor, root, "below", "start");
-  useLayoutEffect(() => focusables(root.current)[0]?.focus(), []);
+  useAnchored(anchor, root, "below", align);
+  useLayoutEffect(() => {
+    if (!flush) focusables(root.current)[0]?.focus();
+  }, [flush]);
   useEffect(() => {
     const away = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -513,7 +491,7 @@ function PopoverBody({
       ref={root}
       role="dialog"
       aria-label={label}
-      className={`popover${wide ? " wide" : ""}`}
+      className={`popover${wide ? " wide" : ""}${flush ? " flush" : ""} popover-${align}`}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         trapTab(e, root.current);

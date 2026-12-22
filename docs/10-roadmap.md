@@ -38,7 +38,7 @@ The spike took shortcuts to prove things fast. Each one is removed in the step l
 | 1.7 | PixiJS redraws every frame, even when nothing moves | the spike's `app/src/MapView.tsx` | Render on demand, to spare the phone's battery. PixiJS itself was removed with the map test; add it back here |
 | 1.7 | Only the camera moved: moving dots (layout settling, dragging), labels and desktop frame times weren't measured (D86) | — | Measure them on the phone and the desktop. The spike's test scene, frame statistics and pan/zoom math are in git history: `git show eb72b21:app/src/map.ts` |
 | 1.8 | License notices not inside the app: ONNX Runtime's `ThirdPartyNotices.txt`, the BSD-3 texts of curve25519-dalek and tiny-lru, SPECTER2's Apache-2.0 text, the ISC notices of ring, rustls-webpki and untrusted, and webpki-roots' CDLA-Permissive-2.0 text (step 1.2) | [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) | Bundle them and show them under Settings → About, before any build leaves your devices |
-| 1.8 | Placeholder app icons (Tauri's logo) | `app/src-tauri/icons/` | Generate them from the Design System's app-icon master, exported to `app/app-icon.png`: Tauri's default input, so `npm run tauri icon` needs no arguments (D109) |
+| ✅ 1.8 | Placeholder app icons (Tauri's logo) | `app/src-tauri/icons/` | Generate them from the Design System's app-icon master, exported to `app/app-icon.png`: Tauri's default input, so `npm run tauri icon` needs no arguments (D109) **Done 2026-12-22 (D191, D213):** on Windows, with step 1.5's patch. Android's launcher icon needs layers of its own and is [a row below](#carried-over-from-the-step-15-handover) |
 | 2.2 | Android draws under the status bar, so the main screen's heading sits under the clock (the removed map test was the only screen that padded for it) | `app/index.html`, `app/src/App.tsx` | Pad every phone screen by the safe-area insets |
 | 2.3 | A new Noise key per launch; every peer accepted | `lan.rs` | Pairing with QR and pinned keys (F-21) |
 | 2.3 | A denied "Nearby devices" permission is only hinted at in an error message | `lan.rs` (`NOT_FOUND`) | Check the permission and link to the setting (F-21, D85) |
@@ -127,14 +127,30 @@ Sitting 13's interface patch is applied and the core's commands are built to its
 | ✅ 1.4 | While the moment waits for you to leave the takeaway, the checklist already tells screen readers "Processed." | `checklistWords` in `app/src/lib/processing.ts`, `Checklist` | Say it when the moment plays (D184) **Done 2026-12-17 (D189):** as the status's text, not its label, so a change is announced |
 | ✅ 1.4 | A paper row's dot and title sit 3 to the right of the board (in the build since 1.3) | `.paper-row` in `app/src/app.css` | Bring them to the PaperRow card **Done 2026-12-17 (D189):** the dot's column is the dot's own width: 16 and 38 from the row's edge |
 | 1.8 | The list pane's right edge can't be dragged, as the ResizeHandle and ListPane cards have it (320 to 400) | `ResizeHandle` in `app/src/components/PaperView.tsx`, `app/src/layout.css` | Add it with Settings' width preference (D161, D189) |
-| Design side | Step 1.4's command contract still lists `unignoreSuggestion`, which nothing called | `command-contract.md` | Take it out (D190) |
-| Design side | The PaperRow card lists Process among an Inbox row's actions; sitting 13's boards and the build show More only | PaperRow card | Say which (D189) |
+| ✅ Design side | Step 1.4's command contract still lists `unignoreSuggestion`, which nothing called | `command-contract.md` | Take it out (D190) **Done 2026-12-21 (D205)** |
+| ✅ Design side | The PaperRow card lists Process among an Inbox row's actions; sitting 13's boards and the build show More only | PaperRow card | Say which (D189) **Done 2026-12-21 (D205):** More only |
 | 1.8 | Restore exists as Undo only | `restore_category`, `restore_block`, `restore_finding` | Trash calls the same functions, so a category restored there follows D181's rules too |
 | Any | A list row is read with the whole paper, its abstract included: 0.07 s for 1,000 papers, 0.37 s for 5,000 | `Vault::rows` in `src/papers.rs` | Read only what a row shows, if a large vault feels slow |
 
+### Carried over from the step 1.5 handover
+
+Step 1.5's interface patch is applied, the core's commands are built to its contract, and both were tried on Windows (D213, D214). What is left:
+
+| Step | Pending | Where | What to do |
+|---|---|---|---|
+| ✅ 1.5 · human-owned | 05 named a link's note in two rows, "last writer wins" and "keep both", and the interface sent no `base` with it | [05](05-sync-spec.md#merge-rules-per-data-type); `src/links.rs`; `setLinkNote`, `changeLink` | Nikos picks one. **Done 2026-12-22 (D214): keep both.** Each edit of a note carries the version it started from |
+| ✅ 1.5 · human-owned | 05 didn't name a lead's claim or an attachment's caption, and neither carried the version an edit started from | [05](05-sync-spec.md#merge-rules-per-data-type); `src/leads.rs`, `src/attachments.rs`; `setLeadText`, `setCaption` | Nikos picks their rule. **Done 2026-12-22 (D214): keep both,** as a link's note |
+| Design side | Step 1.5's command contract has `setLinkNote`, `changeLink`, `setLeadText` and `setCaption` without `base`, and a `Link`, `Lead` and `Attachment` without their text's version | `command-contract.md` | Add them (D214), so a later patch doesn't take them out |
+| 1.5 | The build hasn't been compared card by card with sittings 11, 14 and 15; step 1.4's comparison found several things its patch had missed (D189) | The cards D191–D213 name | Compare them, and fix or record each difference |
+| Design side | While a dialog is open, its scrim covers the title bar: the window can't be moved, minimised or closed with the mouse, "Before you search" at first launch included. Alt F4 and Alt Space weren't tried | `.scrim` in `app/src/app.css`, `TitleBar` | Say how the band looks above a scrim; then it's a small change |
+| Any | Hovering Maximise doesn't open Windows 11's Snap Layouts, as D192 allows | `app/src-tauri/` | The window answers Windows' hit test for that button as `HTMAXBUTTON`; only Windows code can (D213) |
+| 1.6 | Link to… doesn't fold accents: "cafe" doesn't find "Café" | `has` in `src/links.rs` (`shortcut:`) | Use vault search's matching once it exists |
+| 1.8 | A removed attachment keeps its row and its file | `src/attachments.rs` | The 30-day purge removes the row, and the file once no attachment names it (D214) |
+| P2 | Android's launcher icon is still Tauri's | `app/src-tauri/gen/android/` | The mark in adaptive layers (D191) |
+
 ## Phase 1 — Desktop vault (~150–250 h) → **M1 "it remembers for me"**
 
-**How design reaches development (D180):** once all of a step's design is done, and before development continues on it, the design side hands over one tested patch of the interface, built from the boards and cards, with its export inside. New core commands are written by hand into the patch's `bindings.gen.ts` and listed with their rules in a `command-contract.md`. The coding side applies the patch, builds the core to the contract, and runs `cargo test`: the regenerated bindings should match the patch's, and any difference is a question about the contract.
+**How design reaches development (D180, D198):** once all of a step's design is done, at the last sitting before development continues on it, the design side hands over one tested patch of the interface, built from the boards and cards, with its export inside. New core commands are written by hand into the patch's `bindings.gen.ts` and listed with their rules in a `command-contract.md`. The coding side applies the patch, builds the core to the contract, and runs `cargo test`: the regenerated bindings should match the patch's, and any difference is a question about the contract.
 
 Suggested build order (each step usable on its own):
 
@@ -142,12 +158,12 @@ Suggested build order (each step usable on its own):
 |---|---|---|
 | 1.1 | Repo, core skeleton, SQLite schema + migrations, **op log recording from day one** (so P2 sync works on existing data); the [Spike 0 carry-overs](#carried-over-from-spike-0) marked 1.1. **Built 2026-11-28 (D89)** | — |
 | 1.2 | Source clients (PubMed, Europe PMC, OpenAlex, Crossref, Unpaywall) with fixtures; identity merge; evidence labels. **Built 2026-11-29 (D90)**: the core side; the search screen, paging and "in vault" marks come with 1.3 | F-01 (core) |
-| Before 1.3 | **Theme generator** (`npm run theme`, D101, D110): writes `app/src/theme/theme.gen.ts` from the Design System's `tokens.json`; CI regenerates it and fails on a diff. Fonts and icons ship whole beside it (D116, D128). **Built 2026-12-05**, now on Export 3.3 (D187) | — |
+| Before 1.3 | **Theme generator** (`npm run theme`, D101, D110): writes `app/src/theme/theme.gen.ts` from the Design System's `tokens.json`; CI regenerates it and fails on a diff. Fonts and icons ship whole beside it (D116, D128). **Built 2026-12-05**, now on Export 4 (D204) | — |
 | 1.3 | Search UI, save to Inbox, add by identifier and by hand, paper view, Read button, Scholar button; the shell with its keyboard and focus model; step 1.3's form for the email and keys. The design is complete and confirmed (G1, CP-1, D166). What to build: the [carry-overs from 1.2](#carried-over-from-step-12) and [the design's items](#from-the-design-for-13). **Built 2026-12-10 (D167).** The usability test ran on it, and its fixes are in since 2026-12-15 (D165, D178, D179, [09](09-testing-and-release.md#usability-test-d154d163)) | F-01, F-02, F-03, F-05 |
 | 1.4 | Findings as block stacks, processing, categories + suggestions + learned mappings, derived status; the Inbox page's leaving and coming back (`inbox_since`, D148, D149). Its design is sittings 10, 12 and 13 (D168–D187; G2 confirmed 2026-12-17), handed over as `step-1.4-interface.patch` with `command-contract.md` and Export 3.3 (D180, D187). **Built 2026-12-17 (D188, D189; reviewed, D190):** the patch and the core's commands, then the [handover's rows](#carried-over-from-the-step-14-handover) and what was missing against the cards. Sitting 11 follows, for step 1.7 (D168) | F-04, F-06, F-09 |
-| 1.5 | Typed links, leads, attachments | F-07, F-08 |
-| 1.6 | SPECTER2 on desktop, keyword + meaning vault search, "related" prompt, **decision logging** | F-10, F-11 |
-| 1.7 | Map renderer: layout worker, stable positions, layers, focus mode, Tidy up | F-12 |
+| 1.5 | Typed links, leads, attachments; the app's own title bar and its icon. Its design is sittings 11 (the shell's part), 14 and 15 (D191–D193, D199–D209, D212; G3 confirmed 2026-12-22), handed over as `step-1.5-interface.patch` with `command-contract.md` and Export 4 (D204, D213). **Handover done 2026-12-22 (D214):** the patch, the core's commands and the check on Windows; what's left is in the [handover's rows](#carried-over-from-the-step-15-handover) | F-07, F-08 |
+| 1.6 | SPECTER2 on desktop, keyword + meaning vault search, "related" prompt, **decision logging**. The Related prompt (D201) and vault search (D211) are designed; the step's patch comes before its development (D198) | F-10, F-11 |
+| 1.7 | Map renderer: layout worker, stable positions, layers, focus mode, Tidy up. Its design is complete (D169–D172, D194–D196, D210); its patch comes before the step starts (D198) | F-12 |
 | 1.8 | Trash, export (JSON/Markdown/BibTeX-RIS) + JSON import, Stats, settings & first run | F-13…F-16 |
 
 **M1 test:** for two weeks, every paper you read goes through BioVault instead of phone notes or paper. Stats show what share got processed.
@@ -194,7 +210,7 @@ Path view · timeline layout · ClinicalTrials.gov as a searchable source · cus
 
 | Item | Status |
 |---|---|
-| Visual design / identity | Designed in the BioVault Design System (D91), each step's part before that step (D92); 1.3's and 1.4's are done (D166, D187), and 1.5's is next. What any design must cover: [07](07-map-and-interface.md#design-brief) |
+| Visual design / identity | Designed in the BioVault Design System (D91), each step's part before that step (D92); 1.3's to 1.5's are done (D166, D187, D213), 1.7's too, and 1.6's is drawn (D201, D211); each comes with its step's patch (D198). What any design must cover: [07](07-map-and-interface.md#design-brief) |
 | Importing existing phone/paper notes | Not planned; add manually (my call) |
 | Importing a Zotero/BibTeX library | Not in v1; candidate for P4 (my call) |
 | Preprint → published version | Offer to merge when the published version appears; build alongside retraction alerts in P3 (my call) |

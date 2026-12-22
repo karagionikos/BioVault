@@ -10,11 +10,15 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use biovault_core::{
+    attachments::Attachment,
     categories::{CategoryDeleted, CategoryNode, CategoryRestored},
     db::SCHEMA_VERSION,
     findings::{Block, BlockKind, Finding, Processing},
     identity::{self, Identifier, Input, Recognized, Same},
+    leads::Lead,
+    links::{Link, LinkMade, LinkTarget, LinkType, NodeRef},
     local::{RecentSearch, Settings},
     oplog::Kind,
     papers::{Counts, FieldError, LabelKind, ManualPaper, Match, Paper, PaperRow},
@@ -139,6 +143,29 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             suggest_categories,
             accept_suggestion,
             ignore_suggestion,
+            leads,
+            lead,
+            create_lead,
+            set_lead_text,
+            reopen_lead,
+            undo_reopen,
+            delete_lead,
+            restore_lead,
+            links,
+            link_targets,
+            create_link,
+            change_link,
+            set_link_note,
+            delete_link,
+            restore_link,
+            attachments,
+            attach_link,
+            attach_image,
+            attachment_image,
+            open_attachment,
+            set_caption,
+            remove_attachment,
+            restore_attachment,
         ])
         .events(tauri_specta::collect_events![
             VaultChanged,
@@ -783,6 +810,222 @@ fn ignore_suggestion(
     write(&app, &core, |vault| {
         vault.ignore_suggestion(paper, source, &key)
     })
+}
+
+/// Every open lead (F-08), for the Inbox page's Leads group (D206). The interface sorts them, newest
+/// noted first.
+#[tauri::command]
+fn leads(core: State<'_, Core>) -> Answer<Vec<Lead>> {
+    core.with(|vault| vault.leads())
+}
+
+/// One lead, open or resolved, as the paper view shows it (D207).
+#[tauri::command]
+fn lead(core: State<'_, Core>, id: Uuid) -> Answer<Lead> {
+    core.with(|vault| vault.lead(id))
+}
+
+/// A new lead with its claim's first words (1 to 1,000 characters, trimmed). `url`: the link it
+/// started from (Add link, D209), kept as its first attachment.
+#[tauri::command]
+fn create_lead(
+    app: AppHandle,
+    core: State<'_, Core>,
+    text: String,
+    url: Option<String>,
+) -> Answer<Lead> {
+    write(&app, &core, |vault| {
+        vault.create_lead(&text, url.as_deref())
+    })
+}
+
+/// The claim, saved when you leave it (D207). An empty one is refused.
+#[tauri::command]
+fn set_lead_text(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: Uuid,
+    text: String,
+    base: String,
+) -> Answer<Lead> {
+    write(&app, &core, |vault| vault.set_lead_text(id, &text, &base))
+}
+
+/// Open again (D208): its links stay, and none of them is the one that resolved it.
+#[tauri::command]
+fn reopen_lead(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.reopen_lead(id))
+}
+
+/// Re-open's Undo: resolved again, by the link and at the time it had.
+#[tauri::command]
+fn undo_reopen(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.undo_reopen(id))
+}
+
+/// To Trash with its links (D53).
+#[tauri::command]
+fn delete_lead(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.delete(Kind::Lead, id))
+}
+
+#[tauri::command]
+fn restore_lead(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.restore(Kind::Lead, id))
+}
+
+/// The links of a paper (its own and its findings') or of a lead, newest first (D200). A link whose
+/// other end is in Trash stays out.
+#[tauri::command]
+fn links(core: State<'_, Core>, node: NodeRef) -> Answer<Vec<Link>> {
+    core.with(|vault| vault.links(node))
+}
+
+/// What Link to… offers (LinkTarget, D199): your papers by title, author and year, each followed by
+/// its findings that match, then leads by their claim. With an empty query, the papers of `recent`
+/// in that order, topped up to 5 with the newest saved. Left out: `from`, its paper and that paper's
+/// findings.
+#[tauri::command]
+fn link_targets(
+    core: State<'_, Core>,
+    from: NodeRef,
+    query: String,
+    recent: Vec<Uuid>,
+) -> Answer<Vec<LinkTarget>> {
+    core.with(|vault| vault.link_targets(from, &query, &recent))
+}
+
+/// Links two ends (F-07). A paper or a finding linked to an open lead resolves it, from either end
+/// and with any type (D208). Refused: a type the two already share, or an end linked to itself.
+#[tauri::command]
+fn create_link(
+    app: AppHandle,
+    core: State<'_, Core>,
+    from: NodeRef,
+    to: NodeRef,
+    kind: LinkType,
+    note: String,
+) -> Answer<LinkMade> {
+    write(&app, &core, |vault| {
+        vault.create_link(from, to, kind, &note)
+    })
+}
+
+/// Change type… and Swap direction (D200): the link keeps its place and its date.
+#[tauri::command]
+fn change_link(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: Uuid,
+    kind: LinkType,
+    swap: bool,
+    note: Option<String>,
+    base: String,
+) -> Answer<()> {
+    write(&app, &core, |vault| {
+        vault.change_link(id, kind, swap, note.as_deref(), &base)
+    })
+}
+
+#[tauri::command]
+fn set_link_note(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: Uuid,
+    note: String,
+    base: String,
+) -> Answer<()> {
+    write(&app, &core, |vault| vault.set_link_note(id, &note, &base))
+}
+
+/// To Trash. A lead it resolved is open again (D208); restoring it resolves that lead again.
+#[tauri::command]
+fn delete_link(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.delete(Kind::Link, id))
+}
+
+#[tauri::command]
+fn restore_link(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.restore_link(id))
+}
+
+/// A paper's attachments (its own and its findings') or a lead's: found via first, then newest first.
+#[tauri::command]
+fn attachments(core: State<'_, Core>, node: NodeRef) -> Answer<Vec<Attachment>> {
+    core.with(|vault| vault.attachments(node))
+}
+
+/// Keeps a link (D202): nothing is fetched from the page. Refused with the words to show: "That
+/// isn't a link. A link starts with http:// or https://." or "This link is already attached."
+#[tauri::command]
+fn attach_link(
+    app: AppHandle,
+    core: State<'_, Core>,
+    owner: NodeRef,
+    url: String,
+    found_via: bool,
+) -> Answer<Attachment> {
+    write(&app, &core, |vault| {
+        vault.attach_link(owner, &url, found_via)
+    })
+}
+
+// These two carry whole images, so they run off the main thread, which draws the window.
+
+/// Keeps an image (PNG, JPEG, WebP or GIF, checked by its content) by its SHA-256 (docs/03).
+/// `data`: the file, base64. Refused when it isn't one of those.
+#[tauri::command(async)]
+fn attach_image(
+    app: AppHandle,
+    core: State<'_, Core>,
+    owner: NodeRef,
+    name: String,
+    data: String,
+) -> Answer<Attachment> {
+    let data = BASE64.decode(data).map_err(|e| e.to_string())?;
+    write(&app, &core, |vault| vault.attach_image(owner, &name, &data))
+}
+
+/// What an `<img>` shows an attached image from; refused when the file is missing or damaged.
+#[tauri::command(async)]
+fn attachment_image(core: State<'_, Core>, id: Uuid) -> Answer<String> {
+    let (mime, (_, data)) =
+        core.with(|vault| Ok((vault.attachment(id)?.mime, vault.image(id)?)))?;
+    Ok(format!("data:{mime};base64,{}", BASE64.encode(data)))
+}
+
+/// A link in your browser, an image in your image viewer.
+#[tauri::command]
+fn open_attachment(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    if let Some(url) = core.with(|vault| vault.attachment(id))?.url {
+        return open_link(app, url);
+    }
+    let (file, _) = core.with(|vault| vault.image(id))?;
+    app.opener()
+        .open_path(file.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_caption(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: Uuid,
+    caption: String,
+    base: String,
+) -> Answer<()> {
+    write(&app, &core, |vault| vault.set_caption(id, &caption, &base))
+}
+
+/// Not Trash (F-13): Undo is the toast's.
+#[tauri::command]
+fn remove_attachment(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.delete(Kind::Attachment, id))
+}
+
+#[tauri::command]
+fn restore_attachment(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
+    write(&app, &core, |vault| vault.restore_attachment(id))
 }
 
 fn now_ms() -> f64 {
