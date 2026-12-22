@@ -1,29 +1,55 @@
-// The paper view with what a hand-entered paper's notice offers (D149, D150): Edit details turns it
-// into the manual form, and Add a DOI or PMID opens the popover. The Inbox and the list pane use it.
+// The paper view as the pages use it. A hand-entered paper's notice: Edit details turns it into the
+// manual form, and Add a DOI or PMID opens the popover (D149, D150). Following a link (D200) opens its
+// other end here, a paper, a finding on its paper or a lead, and keeps the way back: Back, or Alt ←.
 
 import { useRef, useState, type ComponentProps } from "react";
 import { manualFrom } from "../adder";
 import { AddPopover } from "../adding";
 import {
   commands,
+  type End,
   type Identifier,
   type ManualPaper_Deserialize,
   type Paper,
 } from "../bindings.gen";
 import { typedName } from "../lib/format";
 import { ManualForm } from "../pages/ManualForm";
-import { startLookup } from "../state";
-import { PaperView } from "./PaperView";
+import { startLookup, useShell } from "../state";
+import { deleteLead, type LeadAsk } from "./leads";
+import { LeadView } from "./LeadView";
+import { PaperView, type ViewTarget } from "./PaperView";
+import { useTrail, type Stop } from "./trail";
+
+/** What a page has open: a paper, a preview of one, or a lead (`id` `null`: a new one, D206). */
+export type PanelTarget =
+  ViewTarget | { kind: "lead"; id: string | null; link?: string | null; ask?: LeadAsk };
 
 export function PaperPanel({
+  target,
   editing,
   onEditing,
+  onLeadCreated,
+  onLeadDeleted,
   ...view
 }: {
+  target: PanelTarget;
   /** The hand-entered paper being edited: the form in the paper view's place. */
   editing: Paper | null;
   onEditing: (paper: Paper | null) => void;
-} & Omit<ComponentProps<typeof PaperView>, "onEdit" | "onAddIdentifier">) {
+  /** A new lead was kept: its claim has text. */
+  onLeadCreated?: (id: string) => void;
+  /** The open lead is deleted: the page closes it, and says so. */
+  onLeadDeleted?: (id: string) => void;
+} & Omit<
+  ComponentProps<typeof PaperView>,
+  "target" | "onEdit" | "onAddIdentifier" | "finding" | "back" | "scrollTo" | "onScroll" | "onOpen"
+>) {
+  const shell = useShell();
+  const root: Pick<Stop, "kind" | "id"> =
+    target.kind === "lead"
+      ? { kind: "Lead", id: target.id ?? "" }
+      : { kind: "Paper", id: target.kind === "paper" ? target.id : "" };
+  const trail = useTrail(`${root.kind}${root.id}`);
   const [identifierFor, setIdentifierFor] = useState<Paper | null>(null);
   // The button that opened the popover gets focus back (C16).
   const anchor = useRef<HTMLElement | null>(null);
@@ -37,10 +63,46 @@ export function PaperPanel({
         onSaved={() => onEditing(null)}
       />
     );
+  const { at } = trail;
+  const here = at ?? root;
+  /** Followed to: its row isn't what the list has open, so a delete goes back too. */
+  const followed = !!at && (at.id !== root.id || at.kind !== root.kind);
+  const shared = {
+    focusKey: view.focusKey + trail.n,
+    back: trail.back,
+    scrollTo: at?.scroll ?? 0,
+    onScroll: trail.onScroll,
+    onOpen: (end: End, from: string) => trail.follow(here, from, end),
+    onClose: view.onClose,
+  };
+  if (here.kind === "Lead")
+    return (
+      <LeadView
+        // One view for the list's leads, so a new lead keeps its field when it's kept.
+        key={followed ? here.id : "list"}
+        {...shared}
+        id={here.id || null}
+        link={target.kind === "lead" && !followed ? target.link : null}
+        ask={target.kind === "lead" && !followed ? target.ask : null}
+        onCreated={(lead) => onLeadCreated?.(lead.id)}
+        onDelete={(lead) => {
+          if (!followed && onLeadDeleted) return onLeadDeleted(lead.id);
+          (trail.back?.go ?? view.onClose)();
+          deleteLead(shell, lead.id);
+        }}
+      />
+    );
   return (
     <>
       <PaperView
         {...view}
+        {...shared}
+        target={target.kind === "preview" ? target : { kind: "paper", id: here.id }}
+        finding={at?.finding}
+        onDeleted={(id) => {
+          if (followed) trail.back?.go();
+          view.onDeleted?.(id);
+        }}
         onEdit={onEditing}
         onAddIdentifier={(paper) => {
           anchor.current = document.activeElement as HTMLElement | null;

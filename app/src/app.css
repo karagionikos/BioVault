@@ -201,6 +201,7 @@ button {
 }
 .button.primary:disabled {
   background: var(--surface-pressed);
+  color: var(--text-disabled);
 }
 .button.secondary {
   background: var(--surface-raised);
@@ -229,6 +230,7 @@ button {
   background: var(--danger-pressed);
 }
 .text-button {
+  position: relative;
   display: inline;
   padding: 0;
   border: 0;
@@ -236,6 +238,12 @@ button {
   color: var(--accent-text);
   font-weight: var(--type-button-weight);
   cursor: pointer;
+}
+/* Its line is 20 or less; the pointer has 24 (WCAG 2.5.8), with nothing moved. */
+.text-button::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--type-metadata-line-height) - var(--size-hit-min)) / 2) 0;
 }
 .text-button:hover {
   text-decoration: underline;
@@ -262,7 +270,7 @@ textarea.text-field {
   resize: vertical;
   font-family: var(--type-abstract-family);
 }
-:root[data-input="keyboard"] .text-field:focus {
+:root[data-input="keyboard"] :is(.text-field, .words-field):focus {
   outline: var(--border-width-focus) solid var(--focus-ring);
   outline-offset: var(--size-focus-offset);
 }
@@ -376,6 +384,7 @@ input::-ms-clear {
   position: relative;
   display: grid;
   grid-template-columns: var(--size-sidebar) minmax(0, 1fr);
+  grid-template-rows: var(--size-titlebar) minmax(0, 1fr);
   height: 100%;
 }
 .shell.folded {
@@ -385,7 +394,54 @@ input::-ms-clear {
    sidebar's column for the length of the fold). */
 .shell > .canvas {
   grid-column: 2;
+  grid-row: 2;
+}
+.shell > .sidebar {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+/* The window's own title bar (C7, D192): a band over the main area, Windows 11's buttons at its end.
+   The sidebar runs to the top beside it, its head centred in the band's height. */
+.titlebar {
+  grid-column: 2;
   grid-row: 1;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  background: var(--surface-app);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+  user-select: none;
+}
+.window-button {
+  display: grid;
+  place-items: center;
+  width: var(--size-caption-button);
+  height: var(--size-titlebar);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+}
+.window-button:hover {
+  background: var(--surface-hover);
+}
+.window-button:active {
+  background: var(--surface-pressed);
+}
+.window-button.close:hover {
+  background: var(--danger);
+  color: var(--text-inverse);
+}
+.window-button.close:active {
+  background: var(--danger-pressed);
+}
+.titlebar.behind .window-button:not(:hover) {
+  color: var(--text-disabled);
+}
+/* 10 × 10, as Windows draws them. */
+.window-glyph {
+  width: calc(var(--space-2) + var(--border-width-focus));
+  height: calc(var(--space-2) + var(--border-width-focus));
 }
 .sidebar {
   position: relative;
@@ -394,7 +450,7 @@ input::-ms-clear {
   flex-direction: column;
   gap: var(--space-1);
   width: var(--size-sidebar);
-  padding: var(--space-5) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-5);
   background: var(--surface-sidebar);
   border-right: var(--border-width-hairline) solid var(--border-subtle);
   overflow: hidden;
@@ -408,7 +464,6 @@ input::-ms-clear {
   position: absolute;
   inset-block: 0;
   left: 0;
-  grid-row: 1;
 }
 /* The rail: icons in the middle of its 56, once the fold has ended (D178). */
 .sidebar.rail {
@@ -422,8 +477,9 @@ input::-ms-clear {
   justify-content: space-between;
   height: var(--size-control-m);
   padding-left: var(--space-2);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-5);
   white-space: nowrap;
+  user-select: none;
 }
 .sidebar.rail .sidebar-top {
   padding-left: 0;
@@ -707,7 +763,9 @@ input::-ms-clear {
 }
 /* A page's list is a raised card (S2, S4, D178); empty states and recent searches sit on the page. */
 .page-list:has(> [role="grid"]) {
-  margin-bottom: var(--space-6);
+  /* As tall as its rows, up to the page's foot; then it scrolls. */
+  align-self: flex-start;
+  max-height: calc(100% - var(--space-6));
   padding-bottom: 0;
   border: var(--border-width-hairline) solid var(--border-subtle);
   border-radius: var(--radius-l);
@@ -834,12 +892,12 @@ input::-ms-clear {
 .recent .tip .icon {
   color: var(--text-tertiary);
 }
-.partial-line,
-.list-end {
-  padding: var(--space-3) 0;
+.partial-line {
   color: var(--text-secondary);
 }
 .list-end {
+  padding: var(--space-3) 0;
+  color: var(--text-secondary);
   display: flex;
   justify-content: center;
 }
@@ -959,10 +1017,6 @@ input::-ms-clear {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-}
-.labels.large {
-  gap: var(--space-2);
-  margin-top: var(--space-3);
 }
 .badge {
   display: inline-flex;
@@ -1125,6 +1179,10 @@ input::-ms-clear {
   display: flex;
   padding-top: calc((var(--type-paper-title-row-line-height) - var(--size-status-dot)) / 2);
 }
+/* The dot itself, level with the title: no line of text around it. */
+.row-mark > * {
+  display: flex;
+}
 .row-title {
   grid-column: 2;
   grid-row: 1;
@@ -1166,6 +1224,13 @@ input::-ms-clear {
   font-size: var(--type-metadata-size);
   line-height: var(--type-metadata-line-height);
   color: var(--text-secondary);
+}
+.meta-dot {
+  color: var(--text-tertiary);
+}
+.paper-row.selected .meta-dot,
+.paper-row.back .meta-dot {
+  color: inherit;
 }
 .meta-tail {
   display: inline-flex;
@@ -1261,8 +1326,12 @@ input::-ms-clear {
 .paper-content {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-6) var(--space-12);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-6) var(--space-12);
+}
+/* Journal and year sit close under the authors (PaperViewContent). */
+.paper-authors + .paper-meta {
+  margin-top: calc(var(--space-1) - var(--space-3));
 }
 .paper-notices {
   display: flex;
@@ -1294,6 +1363,10 @@ input::-ms-clear {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+/* Always there for screen readers, no room taken while it says nothing. */
+.details-line:empty {
+  position: absolute;
 }
 .details-line {
   display: flex;
@@ -1332,8 +1405,11 @@ input::-ms-clear {
   display: inline-block;
   max-width: 100%;
 }
+/* Its no-break space keeps it with its identifier, and takes no room: the dot sits 1 px clear of the
+   button before it and of the one after. */
 .identifier-sep {
-  margin-right: var(--space-2);
+  margin: 0 1px 0 calc(1px - 1ch);
+  pointer-events: none;
 }
 .identifier:not(.doi) {
   white-space: nowrap;
@@ -1345,6 +1421,8 @@ input::-ms-clear {
   border-radius: var(--radius-s);
   background: none;
   font: inherit;
+  /* A line of identifiers is 24, with the padding. */
+  line-height: var(--type-identifier-line-height);
   color: inherit;
   cursor: pointer;
 }
@@ -1361,7 +1439,7 @@ input::-ms-clear {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .trial-chip {
   display: inline-flex;
@@ -1380,21 +1458,30 @@ input::-ms-clear {
   border-color: var(--border-control);
 }
 .paper-section {
-  margin-top: var(--space-4);
+  margin-top: var(--space-2);
 }
 .section-heading {
   margin: 0;
 }
+/* The whole row folds its section; its hover bleeds space-2 past the text (SectionHeader). */
 .section-toggle {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  width: 100%;
+  gap: var(--space-2);
+  width: calc(100% + 2 * var(--space-2));
   height: var(--size-control-m);
-  padding: 0;
+  margin: 0 calc(var(--space-2) * -1);
+  padding: 0 var(--space-2);
   border: 0;
+  border-radius: var(--radius-s);
   background: none;
   cursor: pointer;
+}
+.section-toggle:hover {
+  background: var(--surface-hover);
+}
+.section-toggle .icon {
+  color: var(--text-tertiary);
 }
 .abstract {
   max-width: 64ch;
@@ -1486,9 +1573,6 @@ input::-ms-clear {
 .notice.correction .notice-icon {
   color: var(--notice);
 }
-.notice.warning .notice-text {
-  color: var(--caution-text);
-}
 /* A link inside a notice's words: underlined, 600, in the notice's own colour (InlineNotice). */
 .notice .inline-link {
   color: inherit;
@@ -1579,6 +1663,7 @@ input::-ms-clear {
 }
 .empty.compact {
   flex-direction: row;
+  align-items: flex-start;
   margin: var(--space-2) 0;
   text-align: left;
   font-family: var(--type-body-family);
@@ -1587,6 +1672,15 @@ input::-ms-clear {
 .empty-title {
   font-weight: var(--type-button-weight);
   color: var(--text-primary);
+}
+/* Compact (a pane, a section): the line under the title in metadata's size (EmptyState). */
+.empty.compact .empty-title + p {
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+}
+.section-body .empty.compact {
+  margin: 0;
+  padding: var(--space-3) 0;
 }
 .empty-actions {
   display: flex;
@@ -1954,7 +2048,6 @@ input::-ms-clear {
   margin-top: var(--space-3);
 }
 .section-toggle .count {
-  margin-left: var(--space-1);
   letter-spacing: 0;
   text-transform: none;
   font-weight: var(--type-body-weight);
@@ -1981,6 +2074,8 @@ input::-ms-clear {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* Its button's 28 is taller than its words: the blocks close up to it (FindingCard). */
+  margin-bottom: calc(var(--space-2) * -1);
   font-family: var(--type-caption-family);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line-height);
@@ -2086,14 +2181,15 @@ input::-ms-clear {
   margin-left: auto;
   font-family: var(--type-caption-family);
   font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
   color: var(--text-tertiary);
 }
 .finding.card {
   border-radius: var(--radius-s);
 }
+/* Tints on content are square (Design System, Space, size and shape). */
 .block.read {
   cursor: text;
-  border-radius: var(--radius-s);
 }
 .block.read:hover {
   background: var(--surface-hover);
@@ -2132,6 +2228,11 @@ input::-ms-clear {
   background: none;
   font: inherit;
   color: inherit;
+}
+/* The name is a button of its own: 24 to hit in a chip of 20. */
+.category-chip button.chip-name {
+  height: var(--size-hit-min);
+  margin: calc((var(--size-badge) - var(--size-hit-min)) / 2) 0;
 }
 .category-chip:has(.chip-remove) {
   padding-right: 0;
@@ -2236,8 +2337,7 @@ input::-ms-clear {
   flex: none;
   width: var(--size-hit-min);
   height: var(--size-hit-min);
-  border: var(--border-width-hairline) solid var(--border-control);
-  border-radius: var(--radius-round);
+  /* No shape around it (Nikos): the row is the button. */
   color: var(--text-secondary);
 }
 .suggestion-text {
@@ -2462,6 +2562,7 @@ input::-ms-clear {
   border-radius: var(--radius-m);
   background: var(--selection);
   font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
 }
 .filter-chip button {
   display: inline-flex;
@@ -2608,6 +2709,7 @@ input::-ms-clear {
   background: var(--border-subtle);
 }
 .tree-twisty {
+  position: relative;
   display: inline-flex;
   flex: none;
   width: var(--space-4);
@@ -2615,6 +2717,12 @@ input::-ms-clear {
   border: 0;
   background: none;
   color: var(--text-tertiary);
+}
+/* 16 to see, 24 to hit. */
+.tree-twisty::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--size-icon-s) - var(--size-hit-min)) / 2);
 }
 .tree-name {
   flex: 1;
@@ -2688,5 +2796,749 @@ input::-ms-clear {
 @container home (width < 480px) {
   .home-column {
     visibility: hidden;
+  }
+}
+
+/* ---- Links, leads and attachments (step 1.5: C11, C13, C14; D199–D209) -------------------- */
+/* Your words where a row has a title: the same 16/22, in the reading face's italic. */
+.row-words,
+.claim-row {
+  font-family: var(--type-paper-title-row-family);
+  font-size: var(--type-paper-title-row-size);
+  line-height: var(--type-paper-title-row-line-height);
+  font-weight: var(--type-abstract-weight);
+  font-style: italic;
+  color: var(--your-words-text);
+}
+.link-meta {
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  font-weight: var(--type-metadata-weight);
+  color: var(--text-tertiary);
+}
+.link-meta .stronger,
+.link-meta.stronger {
+  color: var(--text-secondary);
+}
+.one-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-heading,
+.link-group,
+.row-group {
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  font-weight: var(--type-button-weight);
+  color: var(--text-tertiary);
+}
+.link-group .count,
+.row-group .count {
+  font-weight: var(--type-caption-weight);
+}
+/* A paper's or a lead's Back, before the verbs (PaperViewFrame). */
+.paper-header .back {
+  margin-left: calc(var(--space-2) * -1);
+}
+
+/* Link to… (LinkTarget) and the type picker (LinkTypePicker): one popover, each part with its own
+   padding, hairlines between them. */
+.popover.flush {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 2 * var(--space-2));
+  padding: 0;
+  overflow-y: auto;
+}
+.popover-end {
+  transform-origin: top right;
+}
+.link-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+.link-header.with-back {
+  padding-left: var(--space-2);
+}
+.link-header h2,
+h2.link-header {
+  font-family: var(--type-button-family);
+  font-size: var(--type-button-size);
+  line-height: var(--type-button-line-height);
+  font-weight: var(--type-button-weight);
+}
+.link-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--size-control-m);
+  margin: 0 var(--space-4) var(--space-2);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: var(--border-width-hairline) solid var(--border-control);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+}
+.link-field > .icon {
+  color: var(--text-tertiary);
+}
+.mini-heading {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+}
+.link-none {
+  padding: 0 var(--space-4) var(--space-2);
+}
+.link-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-1) var(--space-1);
+}
+.link-target {
+  display: grid;
+  grid-template-columns: var(--size-status-dot) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: calc(var(--space-1) / 2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.link-target:hover {
+  background: var(--surface-hover);
+}
+/* The row Enter picks: the ring, whatever moved it there. */
+.link-target[aria-selected="true"] {
+  outline: var(--border-width-focus) solid var(--focus-ring);
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+.link-target .status-dot {
+  margin-top: calc((var(--type-paper-title-row-line-height) - var(--size-status-dot)) / 2);
+}
+.link-target.finding,
+.link-target.lead {
+  grid-template-columns: var(--size-icon-s) minmax(0, 1fr);
+}
+/* Under its paper, past the dot. */
+.link-target.finding {
+  padding-left: calc(2 * var(--space-3) + var(--size-status-dot));
+}
+.link-target > .icon,
+.row-words > .icon {
+  height: var(--type-paper-title-row-line-height);
+  align-items: center;
+  color: var(--text-tertiary);
+}
+.link-target > .icon svg,
+.row-words > .icon svg {
+  height: var(--size-icon-s);
+}
+.link-target .row-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-target .row-title,
+.link-target .row-words,
+.link-target .link-meta {
+  grid-column: 2;
+  grid-row: auto;
+}
+.link-target mark {
+  background: none;
+  color: inherit;
+  font-weight: var(--type-button-weight);
+}
+.link-end {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  padding: 0 var(--space-4) var(--space-3);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+}
+.link-end .row-words {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.link-types {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+}
+.link-type {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--size-control-m);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.link-type > .icon {
+  color: var(--text-secondary);
+}
+.link-type-name {
+  min-width: calc(var(--space-16) + var(--space-12));
+}
+.link-type .link-meta {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-type:hover {
+  background: var(--surface-hover);
+}
+:root[data-input="keyboard"] .link-type:focus-visible {
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+.link-type[aria-checked="true"] {
+  background: var(--selection);
+}
+.link-type[aria-checked="true"] .link-type-name {
+  font-weight: var(--type-button-weight);
+}
+.link-type[aria-checked="true"] .link-meta {
+  color: var(--text-secondary);
+}
+.link-type[aria-checked="true"] > .icon:last-child {
+  color: var(--text-primary);
+}
+.link-type[aria-disabled="true"] {
+  background: none;
+  cursor: default;
+}
+.link-type[aria-disabled="true"],
+.link-type[aria-disabled="true"] .icon,
+.link-type[aria-disabled="true"] .link-meta,
+.link-type[aria-disabled="true"] .keycap {
+  color: var(--text-disabled);
+}
+.link-sentence {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--size-control-s) + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--text-secondary);
+}
+.link-sentence p {
+  flex: 1;
+}
+.link-sentence .button {
+  color: var(--text-primary);
+}
+.link-sentence strong {
+  font-weight: var(--type-button-weight);
+  color: var(--text-primary);
+}
+.link-note-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-4) var(--space-3);
+}
+.link-note-field label {
+  font-weight: var(--type-button-weight);
+}
+.link-note-field .optional {
+  font-weight: var(--type-body-weight);
+  color: var(--text-tertiary);
+}
+/* Your words in a field: two lines, up to four. */
+textarea.note-field {
+  display: block;
+  max-height: calc(4 * var(--type-abstract-line-height) + 2 * var(--space-1) + 2px);
+  padding: var(--space-1) var(--space-3);
+  overflow-y: auto;
+  resize: none;
+  font-family: var(--type-abstract-family);
+  font-size: var(--type-abstract-size);
+  line-height: var(--type-abstract-line-height);
+  font-style: italic;
+  color: var(--your-words-text);
+}
+.note-field::placeholder {
+  font-family: var(--type-body-family);
+  font-size: var(--type-body-size);
+  font-style: normal;
+}
+.link-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+}
+
+/* A section's rows (LinkList, AttachmentRow): no hairlines, a square tint space-2 past the text. */
+.link-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--size-hit-min);
+  margin-top: var(--space-2);
+}
+/* Each group's margin is its own: it adds to the section's gap. */
+.link-rows {
+  display: flex;
+  flex-direction: column;
+}
+/* The one-way types seen from their far end: the arrow points back here. */
+.link-group.back > .icon,
+.finding-link.back > .icon {
+  transform: rotate(180deg);
+}
+.link-row,
+.attachment-row {
+  display: grid;
+  align-items: start;
+  margin: 0 calc(var(--space-2) * -1);
+  padding: var(--space-2);
+}
+.link-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  cursor: pointer;
+}
+.link-row:hover,
+.link-row:has(.row-actions [aria-expanded="true"]),
+.attachment-row:hover,
+.attachment-row:has(.row-actions [aria-expanded="true"]) {
+  background: var(--surface-hover);
+}
+:root[data-input="keyboard"] .link-row:focus-visible,
+:root[data-input="keyboard"] .attachment-row:focus-visible {
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+.link-row .row-actions,
+.attachment-row .row-actions {
+  visibility: hidden;
+}
+.link-row .row-actions {
+  grid-column: 2;
+}
+.link-row:hover .row-actions,
+.link-row:focus-within .row-actions,
+.link-row .row-actions:has([aria-expanded="true"]),
+.attachment-row:hover .row-actions,
+.attachment-row:focus-within .row-actions,
+.attachment-row .row-actions:has([aria-expanded="true"]) {
+  visibility: visible;
+}
+/* The link you just made (D199). */
+.link-row.fresh {
+  background: var(--selection);
+  animation: row-in var(--duration-base) var(--easing-enter);
+}
+.link-row.fresh .link-meta {
+  color: var(--text-secondary);
+}
+@keyframes row-in {
+  from {
+    opacity: 0;
+  }
+}
+.link-body,
+.attachment-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  min-width: 0;
+}
+.link-row .row-words {
+  display: flex;
+  gap: var(--space-2);
+}
+.clamp,
+.link-note,
+.attachment-caption {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* Your words read in full: 16/26, a note with your rule at its start (LinkPopover). */
+.link-note,
+.attachment-caption {
+  font-family: var(--type-abstract-family);
+  font-size: var(--type-abstract-size);
+  line-height: var(--type-abstract-line-height);
+  font-style: italic;
+  color: var(--your-words-text);
+}
+.link-note {
+  margin-top: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: var(--border-width-focus) solid var(--your-words-rule);
+  white-space: pre-line;
+}
+.attachment-caption.whole {
+  display: block;
+}
+/* A field, ruled as your words are. */
+.words-field {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border: var(--border-width-hairline) solid var(--border-control);
+  border-radius: var(--radius-m);
+  background-color: var(--surface-raised);
+  resize: none;
+}
+.words-field + .caption {
+  margin-top: var(--space-1);
+}
+.words-field::placeholder {
+  color: var(--text-tertiary);
+}
+/* A finding's own links under its blocks (FindingCard): one line each. */
+.finding-links {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) 0 0;
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+  list-style: none;
+}
+.finding-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: calc(100% + 2 * var(--space-2));
+  height: var(--size-control-s);
+  margin: 0 calc(var(--space-2) * -1);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.finding-link:hover {
+  background: var(--surface-hover);
+}
+:root[data-input="keyboard"] .finding-link:focus-visible {
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+.finding-link > .icon {
+  color: var(--text-tertiary);
+}
+.finding-link .link-meta {
+  white-space: nowrap;
+}
+.finding-link .row-title,
+.finding-link .row-words {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A finding a link led to (D200): the selection's tint for a moment. */
+.finding.found {
+  border-radius: 0;
+  background: var(--selection);
+  box-shadow: 0 0 0 var(--space-2) var(--selection);
+}
+.finding.several + .finding.several.found {
+  margin-top: calc(var(--space-5) + var(--space-4) + var(--border-width-hairline));
+  padding-top: 0;
+  border-top: 0;
+}
+.finding.found .block-label,
+.finding.found .finding-header,
+.finding.found .link-meta,
+.finding.found .finding-link > .icon {
+  color: var(--text-secondary);
+}
+
+/* Attachments (AttachmentRow, D202). */
+.attachments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.attachments:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.finding .attachments {
+  margin-top: var(--space-2);
+}
+.attachment-row {
+  grid-template-columns: var(--size-thumbnail) minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+  cursor: pointer;
+}
+.attachment-row.coming,
+.paper-section > .section-body > .attachment-row {
+  cursor: default;
+}
+.attachment-row.coming:hover {
+  background: none;
+}
+.attachment-mark,
+.thumbnail {
+  display: grid;
+  place-items: center;
+  width: var(--size-thumbnail);
+  color: var(--text-secondary);
+}
+.thumbnail {
+  height: var(--size-thumbnail);
+  overflow: hidden;
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-s);
+  background: var(--surface-pressed);
+  color: var(--text-tertiary);
+}
+.thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--type-button-family);
+  font-size: var(--type-button-size);
+  line-height: var(--type-button-line-height);
+  font-weight: var(--type-button-weight);
+}
+.found-via {
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  font-weight: var(--type-metadata-weight);
+  color: var(--text-tertiary);
+}
+.attachment-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.attachment-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.attachment-link-row .text-field {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.attachment-link .form-note:not(.error) {
+  color: var(--text-tertiary);
+}
+.attachment-link.invalid .text-field {
+  border-color: var(--danger);
+}
+.drop-target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: calc(var(--space-16) + var(--space-12));
+  border-radius: var(--radius-l);
+  background: var(--selection);
+  outline: var(--border-width-focus) solid var(--focus-ring);
+  outline-offset: calc(var(--border-width-focus) * -1);
+  color: var(--text-secondary);
+}
+.drop-target strong {
+  font-weight: var(--type-button-weight);
+  color: var(--text-primary);
+}
+.drop-target span:last-child {
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+}
+/* The viewer (D202): the image at its largest that fits, space-16 from the window's edges. */
+.viewer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: var(--size-dialog);
+  max-width: calc(100vw - 2 * var(--space-16));
+  max-height: calc(100vh - 2 * var(--space-16));
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-dialog);
+}
+.viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.viewer-bar .attachment-name {
+  flex: 1;
+}
+.viewer-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.viewer-image {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-s);
+  background: var(--surface-app);
+}
+.viewer-image img {
+  max-width: 100%;
+  max-height: calc(100vh - 2 * var(--space-16) - 3 * var(--space-16));
+  object-fit: contain;
+}
+
+/* A lead (LeadCard, C13). The map's lead at the status dot's size. */
+.lead-mark {
+  display: inline-block;
+  position: relative;
+  width: var(--size-status-dot);
+  height: var(--size-status-dot);
+}
+.lead-mark::before {
+  content: "";
+  position: absolute;
+  inset: 15%;
+  border: var(--map-lead-stroke-width) solid var(--map-lead-stroke);
+  background: var(--map-lead-fill);
+  transform: rotate(45deg);
+}
+.lead-mark.resolved {
+  opacity: var(--map-lead-resolved-alpha);
+}
+.paper-row.lead .row-title {
+  font-weight: var(--type-abstract-weight);
+  font-style: italic;
+  color: var(--your-words-text);
+  overflow-wrap: anywhere;
+}
+.paper-row.lead.draft .row-title,
+.paper-row.lead.resolved .row-title {
+  color: var(--text-secondary);
+}
+/* The Inbox page's two groups (D206): their labels, and the button for the rest of the leads. */
+.row-group {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+}
+.row-group-more {
+  padding: var(--space-2);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+}
+.row-group-none {
+  padding: var(--space-1) var(--space-4);
+}
+.lead-state .icon {
+  color: var(--map-lead-stroke);
+}
+.lead-state.resolved .icon {
+  opacity: var(--map-lead-resolved-alpha);
+}
+/* The claim, or its field, sits a step further under its state line than two blocks do (LeadCard). */
+h2.claim,
+.claim-editor {
+  margin-top: var(--space-2);
+}
+.claim {
+  font-weight: var(--type-abstract-weight);
+  overflow-wrap: anywhere;
+}
+h2.claim {
+  cursor: text;
+}
+h2.claim.resolved {
+  color: var(--text-secondary);
+}
+h2.claim:hover {
+  background-color: var(--surface-hover);
+  box-shadow: 0 0 0 var(--space-2) var(--surface-hover);
+}
+:root[data-input="keyboard"] h2.claim:focus-visible {
+  outline: var(--border-width-focus) solid var(--focus-ring);
+  outline-offset: var(--border-width-focus);
+  border-radius: var(--radius-s);
+}
+.claim-editor textarea {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-s);
+  background-color: transparent;
+  resize: none;
+}
+.claim-editor textarea::placeholder {
+  color: var(--text-tertiary);
+}
+:root[data-input="keyboard"] .claim-editor textarea:focus {
+  outline: var(--border-width-focus) solid var(--focus-ring);
+  outline-offset: var(--border-width-focus);
+}
+.claim-hint {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+.claim-hint .count {
+  margin-left: auto;
+}
+
+/* "Add where you found it" under a result you just saved (D202). */
+.quiet-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--size-hit-min);
+  margin-left: calc(var(--space-1) * -1);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.quiet-link:hover {
+  background: var(--surface-hover);
+  text-decoration: underline;
+}
+.paper-row.selected .quiet-link {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+.paper-row.selected .found-at .form-note:not(.error) {
+  color: var(--text-secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .link-row.fresh {
+    animation: none;
   }
 }

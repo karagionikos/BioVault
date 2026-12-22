@@ -104,10 +104,13 @@ export const css = `:root {
   --size-icon-m: 20px;
   --size-icon-l: 24px;
   --size-icon-empty: 48px;
+  --size-thumbnail: 48px;
   --size-badge: 20px;
   --size-badge-l: 24px;
   --size-status-dot: 10px;
   --size-focus-offset: 2px;
+  --size-titlebar: 48px;
+  --size-caption-button: 46px;
   --size-sidebar: 240px;
   --size-sidebar-collapsed: 56px;
   --size-panel: 560px;
@@ -161,6 +164,9 @@ export const css = `:root {
   --map-pin-size: 12px;
   --map-grid-dot-radius: 1.2px;
   --map-grid-pitch: 14px;
+  --map-link-thin-width: 0.75px;
+  --map-label-gap: 4px;
+  --map-label-halo-width: 3px;
   --border-width-hairline: 1px;
   --border-width-focus: 2px;
   --map-dimmed-alpha: 0.25;
@@ -170,6 +176,13 @@ export const css = `:root {
   --map-node-max-zoom: 2;
   --map-swell-scale: 1.2;
   --map-appear-scale: 0.6;
+  --map-zoom-min: 0.25;
+  --map-zoom-max: 4;
+  --map-zoom-labels: 0.6;
+  --map-zoom-labels-all: 1.2;
+  --map-zoom-label-detail: 2;
+  --map-zoom-links-thin: 0.6;
+  --map-label-mid-min-links: 4;
   --z-map: 0;
   --z-chrome: 10;
   --z-panel: 20;
@@ -311,7 +324,7 @@ export const map = {
     "map-label-text": "#55504a",
     /** Map labels: the category line above the title, 5.3:1 on map-ground. Type style map-label-category. */
     "map-label-category-text": "#6b655b",
-    /** Map labels: the halo behind label text, so it reads across links and dots. Its width comes with the label sizes at sitting 11. */
+    /** Map labels: the halo behind label text, so it reads across links and dots. Its width is map-label-halo-width (3). */
     "map-label-halo": "#f7f4ec",
     /** Map label: the short title (about 40 characters, D97). Zoom bands come at sitting 11. Goes to the map object (D110). */
     "map-label-title": { family: "'Source Sans 3', sans-serif", size: 12, weight: 400, lineHeight: 16 },
@@ -381,6 +394,12 @@ export const map = {
     "map-grid-dot-radius": 1.2,
     /** The dot grid's spacing (map-grid), on screen at every zoom. */
     "map-grid-pitch": 14,
+    /** Every link's width under map-zoom-links-thin (far zoom), in map-link-related-stroke: one hairline for all five types (D194). */
+    "map-link-thin-width": 0.75,
+    /** From a dot's edge to its label, which sits to the right, its block centred on the dot (D194). On screen, at every zoom. */
+    "map-label-gap": 4,
+    /** The halo of map-label-halo under label text, drawn as a stroke under the letters (twice this wide), so labels read across links and dots. */
+    "map-label-halo-width": 3,
     /** Dimmed papers and additions (focus mode, filtered out): the whole object, fill and outline, fades to 25%. */
     "map-dimmed-alpha": 0.25,
     /** A resolved lead: the whole ◇ fades to 40%. */
@@ -393,6 +412,20 @@ export const map = {
     "map-swell-scale": 1.2,
     /** A new dot or node appears at this times its size and grows in while it fades in (map-duration-appear, D124). */
     "map-appear-scale": 0.6,
+    /** The camera's farthest zoom. Frame all stops here too, so on a narrow map a large vault is centred rather than fitted (D194). */
+    "map-zoom-min": 0.25,
+    /** The camera's closest zoom. Frame all never goes past map-node-max-zoom (2), where dots stop growing (D169). */
+    "map-zoom-max": 4,
+    /** Under this zoom (far) the map shows dots and hairline links and no labels, except a hovered, focused or selected paper's (C19, D194). */
+    "map-zoom-labels": 0.6,
+    /** From this zoom (near) every label that fits shows, leads' claims included. Between map-zoom-labels and this (mid), only papers with map-label-mid-min-links typed links or more are labelled. */
+    "map-zoom-labels-all": 1.2,
+    /** From this zoom (detail) labels add the first author and the year ("Ferracioli-Oda 2013"). The same as map-node-max-zoom: dots stop growing here. */
+    "map-zoom-label-detail": 2,
+    /** Under this zoom every link draws as one hairline, map-link-thin-width in map-link-related-stroke, whatever its type. A hovered, focused or selected paper keeps its own links at full form (D194). */
+    "map-zoom-links-thin": 0.6,
+    /** At mid zoom, only papers with at least this many typed links are labelled, biggest first, while they have room (D194). */
+    "map-label-mid-min-links": 4,
     /** The camera easing to a focused dot (D33). */
     "map-duration-camera": 360,
     /** Dimming and brightening: focus mode and filters (to map-dimmed-alpha and back). */

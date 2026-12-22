@@ -93,7 +93,7 @@ fn block(conn: &Connection, id: Uuid) -> Result<Block> {
     Ok(found.flatten().ok_or("That block isn't there any more.")?)
 }
 
-fn finding(conn: &Connection, id: Uuid) -> Result<Finding> {
+pub(crate) fn finding(conn: &Connection, id: Uuid) -> Result<Finding> {
     let mut stmt = conn.prepare_cached(&format!(
         "{BLOCK} WHERE b.finding_id = ?1 AND b.deleted_at IS NULL ORDER BY b.\"order\", b.id"
     ))?;
@@ -126,7 +126,11 @@ fn siblings(
 }
 
 /// A paper's live findings in order, without `but`.
-fn findings_of(conn: &Connection, paper: Uuid, but: Option<Uuid>) -> Result<Vec<(Uuid, String)>> {
+pub(crate) fn findings_of(
+    conn: &Connection,
+    paper: Uuid,
+    but: Option<Uuid>,
+) -> Result<Vec<(Uuid, String)>> {
     siblings(
         conn,
         "SELECT id, \"order\" FROM finding
@@ -153,6 +157,14 @@ fn blocks_of(
             &but.map(|id| id.to_string()),
         ],
     )
+}
+
+/// The paper a finding out of Trash belongs to.
+pub(crate) fn paper_of(conn: &Connection, finding: Uuid) -> Result<Option<Uuid>> {
+    let mut stmt =
+        conn.prepare_cached("SELECT paper_id FROM finding WHERE id = ?1 AND deleted_at IS NULL")?;
+    let paper = stmt.query_row([finding.to_string()], |row| id_at(row, 0));
+    Ok(paper.optional()?.flatten())
 }
 
 /// The finding a block belongs to, or the paper a finding does.

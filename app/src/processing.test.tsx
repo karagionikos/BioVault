@@ -53,6 +53,9 @@ const core = vi.hoisted(() => {
       restorePaper: ok(),
       editManual: vi.fn(),
       recognize: vi.fn((): Promise<unknown> => Promise.resolve({ id: null, maybe_pmid: null })),
+      leads: vi.fn((): Promise<unknown> => Promise.resolve([])),
+      links: vi.fn((): Promise<unknown> => Promise.resolve([])),
+      attachments: vi.fn((): Promise<unknown> => Promise.resolve([])),
     },
     events: {
       vaultChanged: on("vaultChanged"),
@@ -491,6 +494,21 @@ describe("the finding editor's keys (D177, D183)", () => {
     });
     expect(core.commands.moveBlock).toHaveBeenCalledWith("s1", "n1", null);
   });
+  it("a dragged block takes the place it's dropped on, upwards and downwards", async () => {
+    await open(paper(), [finding(blocks)]);
+    const at = (n: number) => document.querySelectorAll(".block")[n];
+    const drag = (from: number, to: number) => {
+      const dataTransfer = { types: [] };
+      fireEvent.dragStart(at(from).querySelector(".block-handle")!, { dataTransfer });
+      fireEvent.drop(at(to), { dataTransfer });
+    };
+    drag(3, 2);
+    expect(core.commands.moveBlock).toHaveBeenLastCalledWith("n2", "t", null);
+    drag(3, 0);
+    expect(core.commands.moveBlock).toHaveBeenLastCalledWith("n2", null, null);
+    drag(0, 2);
+    expect(core.commands.moveBlock).toHaveBeenLastCalledWith("k", "n1", null);
+  });
   it("the takeaway can move but not be deleted; Backspace in an empty note deletes it, with Undo", async () => {
     await open(paper(), [finding([...blocks.slice(0, 2), block("n1", "Note", "")])]);
     fireEvent.click(screen.getByRole("button", { name: "More: Takeaway" }));
@@ -905,6 +923,8 @@ const row = (
     findings: 1,
     takeaway: true,
     back: false,
+    links: 0,
+    found_via: null,
   }) as unknown as PaperRow;
 
 describe("the list pane (S8, D186)", () => {
@@ -1170,7 +1190,7 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     await act(async () => undo.run());
     expect(shell.toast).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        text: 'Restored Sleep as "Sleep (2)": there\'s already a Sleep here.',
+        text: "Restored Sleep as “Sleep (2)”: there's already a Sleep here.",
         action: expect.objectContaining({ label: "Rename" }),
       }),
     );

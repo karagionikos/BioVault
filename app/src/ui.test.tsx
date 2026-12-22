@@ -48,6 +48,10 @@ const core = vi.hoisted(() => {
       processing: vi.fn(() => Promise.resolve({ findings: [], categories: [] })),
       categories: vi.fn(() => Promise.resolve([])),
       suggestCategories: vi.fn(() => Promise.resolve({ shown: [], ignored: [] })),
+      leads: vi.fn((): Promise<unknown> => Promise.resolve([])),
+      links: vi.fn((): Promise<unknown> => Promise.resolve([])),
+      attachments: vi.fn((): Promise<unknown> => Promise.resolve([])),
+      attachLink: vi.fn(() => Promise.resolve(null)),
     },
     events: {
       vaultChanged: on("vaultChanged"),
@@ -827,6 +831,8 @@ describe("the Inbox page (D148, D150)", () => {
     findings: 0,
     takeaway: false,
     back: false,
+    links: 0,
+    found_via: null,
   });
 
   it("after Delete, focus goes to the next row once the list has reloaded", async () => {

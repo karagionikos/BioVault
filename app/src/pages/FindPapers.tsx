@@ -21,7 +21,9 @@ import { InVault, StatusDot } from "../components/badges";
 import { Empty, Notice } from "../components/feedback";
 import { Icon, Spinner } from "../components/Icon";
 import { PaperGrid, type Row } from "../components/PaperList";
-import { PaperView, type ViewTarget } from "../components/PaperView";
+import { LinkField } from "../components/Attachments";
+import { PaperPanel } from "../components/PaperPanel";
+import type { ViewTarget } from "../components/PaperView";
 import { MenuButton, Tip } from "../components/overlays";
 import { duration } from "../lib/dom";
 import { Switch, YearRange } from "../components/forms";
@@ -40,6 +42,7 @@ import {
   speciesWords,
   studyTypeWords,
 } from "../lib/format";
+import { address } from "../lib/links";
 import {
   applyFilters,
   narrowed,
@@ -85,6 +88,8 @@ export function FindPapers({
   const [focusTitle, setFocusTitle] = useState(0);
   const [saving, setSaving] = useState<Record<number, Saving>>({});
   const [ownMarks, setOwnMarks] = useState<Record<number, Match>>({});
+  /** "Add where you found it" under a result you just saved (D202): offered, asking, then its site. */
+  const [foundAt, setFoundAt] = useState<Record<number, string>>({});
   const [compare, setCompare] = useState<{
     index: number;
     mine: SourceRecord;
@@ -160,6 +165,7 @@ export function FindPapers({
     setSelected(null);
     setView(null);
     setSaving({});
+    setFoundAt({});
     setOwnMarks({});
     setWaiting(false);
     loadRecent();
@@ -175,6 +181,7 @@ export function FindPapers({
     setSelected(null);
     setView(null);
     setSaving({});
+    setFoundAt({});
     setOwnMarks({});
     setShown([]);
     // From now on an older search's events are ignored.
@@ -254,6 +261,7 @@ export function FindPapers({
               setView({ kind: "preview", record: results[index], match: null });
           });
         setSaving((s) => ({ ...s, [index]: "saved" }));
+        if (!joined) setFoundAt((f) => ({ ...f, [index]: "offer" }));
         setOwnMarks((m) => ({
           ...m,
           [index]: { id, same: "Yes", status: "Inbox", deleted: false },
@@ -354,6 +362,41 @@ export function FindPapers({
           <span className="sources-line">
             {[...new Set(record.sources)].map((s) => sourceNames[s]).join(" · ")}
           </span>
+          {have && foundAt[index] === "asking" && (
+            // Its keys and clicks are the field's, not the row's.
+            <div
+              className="found-at"
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <LinkField
+                help="The page where you heard of it: a thread, a podcast's page. It's kept with the paper, as an attachment."
+                onAdd={async (url) => {
+                  await commands.attachLink({ kind: "Paper", id: mark.id }, url, true);
+                  setFoundAt((f) => ({ ...f, [index]: address(url).site }));
+                }}
+                onCancel={() => setFoundAt((f) => ({ ...f, [index]: "offer" }))}
+              />
+            </div>
+          )}
+          {have && foundAt[index] === "offer" && (
+            <span className="row-offers">
+              <button
+                type="button"
+                className="quiet-link"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFoundAt((f) => ({ ...f, [index]: "asking" }));
+                }}
+              >
+                <Icon name="attachment" />
+                Add where you found it
+              </button>
+            </span>
+          )}
+          {have && foundAt[index] && !["asking", "offer"].includes(foundAt[index]) && (
+            <span className="caption">Found via {foundAt[index]}</span>
+          )}
         </>
       ),
       enter,
@@ -449,6 +492,55 @@ export function FindPapers({
               ? `${count(results.length)} papers from ${3 - failed.length} sources`
               : `${answered} of 3 sources answered`)}
         </p>
+        {/* Above the list, which is a card of its own rows (S2, S3). */}
+        {current && !waiting && (
+          <>
+            {!done && results.length > 0 && (
+              <p className="partial-line">
+                {count(results.length)} so far · still searching{" "}
+                {list(pending.map((s) => sourceNames[s]))}
+              </p>
+            )}
+            {done && overlap > 0 && (
+              // Was the All chip's tooltip (D178).
+              <p className="partial-line">
+                {count(results.length)} papers · {count(overlap)} found by more than one source
+              </p>
+            )}
+            {needs.map(({ f, fix }) => (
+              <Notice
+                key={`fix-${f.source}`}
+                tone="warning"
+                actions={
+                  <button type="button" className="text-button" onClick={shell.openSettings}>
+                    Sources and keys
+                  </button>
+                }
+              >
+                {fix}.
+              </Notice>
+            ))}
+            {!everyoneFailed &&
+              unreachable.map((f) => (
+                <Notice
+                  key={`reach-${f.source}`}
+                  tone="warning"
+                  actions={
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      onClick={() => retry(f.source)}
+                    >
+                      Retry
+                    </button>
+                  }
+                >
+                  {couldntReach(f.source)}.
+                  {results.length > 0 && ` Results from ${others(f.source)} are below.`}
+                </Notice>
+              ))}
+          </>
+        )}
       </div>
       <div className="page-split">
         <div className="page-list">
@@ -472,50 +564,6 @@ export function FindPapers({
           )}
           {current && !waiting && (
             <>
-              {!done && results.length > 0 && (
-                <p className="partial-line">
-                  {count(results.length)} so far · still searching{" "}
-                  {list(pending.map((s) => sourceNames[s]))}
-                </p>
-              )}
-              {done && overlap > 0 && (
-                // Was the All chip's tooltip (D178).
-                <p className="partial-line">
-                  {count(results.length)} papers · {count(overlap)} found by more than one source
-                </p>
-              )}
-              {needs.map(({ f, fix }) => (
-                <Notice
-                  key={`fix-${f.source}`}
-                  tone="warning"
-                  actions={
-                    <button type="button" className="text-button" onClick={shell.openSettings}>
-                      Sources and keys
-                    </button>
-                  }
-                >
-                  {fix}.
-                </Notice>
-              ))}
-              {!everyoneFailed &&
-                unreachable.map((f) => (
-                  <Notice
-                    key={`reach-${f.source}`}
-                    tone="warning"
-                    actions={
-                      <button
-                        type="button"
-                        className="button secondary small"
-                        onClick={() => retry(f.source)}
-                      >
-                        Retry
-                      </button>
-                    }
-                  >
-                    {couldntReach(f.source)}.
-                    {results.length > 0 && ` Results from ${others(f.source)} are below.`}
-                  </Notice>
-                ))}
               {!update && <Skeleton />}
               {everyoneFailed &&
                 (allOffline(failed) ? (
@@ -631,7 +679,10 @@ export function FindPapers({
           )}
         </div>
         {view && (
-          <PaperView
+          <PaperPanel
+            // A hand-entered paper's details are edited on the Inbox page.
+            editing={null}
+            onEditing={(paper) => paper && shell.go("inbox", { paper: paper.id, edit: paper })}
             target={view}
             focusKey={focusTitle}
             onClose={() => {
@@ -644,7 +695,6 @@ export function FindPapers({
             save={
               view.kind === "preview" && selected !== null ? saveButton(selected, true) : undefined
             }
-            onEdit={(paper) => shell.go("inbox", { paper: paper.id, edit: paper })}
             onDeleted={(id) => {
               setView(null);
               document

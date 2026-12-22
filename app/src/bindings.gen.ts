@@ -122,6 +122,70 @@ export const commands = {
 	 */
 	acceptSuggestion: (paper: string, source: SuggestionSource, key: string, name: string | null, parent: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("accept_suggestion", { paper, source, key, name, parent }, options),
 	ignoreSuggestion: (paper: string, source: SuggestionSource, key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("ignore_suggestion", { paper, source, key }, options),
+	/**
+	 * Every open lead (F-08), for the Inbox page's Leads group (D206). The interface sorts them, newest
+	 * noted first.
+	 */
+	leads: (options?: InvokeOptions) => __TAURI_INVOKE<Lead[]>("leads", undefined, options),
+	/** One lead, open or resolved, as the paper view shows it (D207). */
+	lead: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Lead>("lead", { id }, options),
+	/**
+	 * A new lead with its claim's first words (1 to 1,000 characters, trimmed). `url`: the link it
+	 * started from (Add link, D209), kept as its first attachment.
+	 */
+	createLead: (text: string, url: string | null, options?: InvokeOptions) => __TAURI_INVOKE<Lead>("create_lead", { text, url }, options),
+	/** The claim, saved when you leave it (D207). An empty one is refused. */
+	setLeadText: (id: string, text: string, base: string, options?: InvokeOptions) => __TAURI_INVOKE<Lead>("set_lead_text", { id, text, base }, options),
+	/** Open again (D208): its links stay, and none of them is the one that resolved it. */
+	reopenLead: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("reopen_lead", { id }, options),
+	/** Re-open's Undo: resolved again, by the link and at the time it had. */
+	undoReopen: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_reopen", { id }, options),
+	/** To Trash with its links (D53). */
+	deleteLead: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_lead", { id }, options),
+	restoreLead: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_lead", { id }, options),
+	/**
+	 * The links of a paper (its own and its findings') or of a lead, newest first (D200). A link whose
+	 * other end is in Trash stays out.
+	 */
+	links: (node: NodeRef, options?: InvokeOptions) => __TAURI_INVOKE<Link[]>("links", { node }, options),
+	/**
+	 * What Link to… offers (LinkTarget, D199): your papers by title, author and year, each followed by
+	 * its findings that match, then leads by their claim. With an empty query, the papers of `recent`
+	 * in that order, topped up to 5 with the newest saved. Left out: `from`, its paper and that paper's
+	 * findings.
+	 */
+	linkTargets: (from: NodeRef, query: string, recent: string[], options?: InvokeOptions) => __TAURI_INVOKE<LinkTarget[]>("link_targets", { from, query, recent }, options),
+	/**
+	 * Links two ends (F-07). A paper or a finding linked to an open lead resolves it, from either end
+	 * and with any type (D208). Refused: a type the two already share, or an end linked to itself.
+	 */
+	createLink: (from: NodeRef, to: NodeRef, kind: LinkType, note: string, options?: InvokeOptions) => __TAURI_INVOKE<LinkMade>("create_link", { from, to, kind, note }, options),
+	/** Change type… and Swap direction (D200): the link keeps its place and its date. */
+	changeLink: (id: string, kind: LinkType, swap: boolean, note: string | null, base: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("change_link", { id, kind, swap, note, base }, options),
+	setLinkNote: (id: string, note: string, base: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_link_note", { id, note, base }, options),
+	/** To Trash. A lead it resolved is open again (D208); restoring it resolves that lead again. */
+	deleteLink: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("delete_link", { id }, options),
+	restoreLink: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_link", { id }, options),
+	/** A paper's attachments (its own and its findings') or a lead's: found via first, then newest first. */
+	attachments: (node: NodeRef, options?: InvokeOptions) => __TAURI_INVOKE<Attachment[]>("attachments", { node }, options),
+	/**
+	 * Keeps a link (D202): nothing is fetched from the page. Refused with the words to show: "That
+	 * isn't a link. A link starts with http:// or https://." or "This link is already attached."
+	 */
+	attachLink: (owner: NodeRef, url: string, foundVia: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Attachment>("attach_link", { owner, url, foundVia }, options),
+	/**
+	 * Keeps an image (PNG, JPEG, WebP or GIF, checked by its content) by its SHA-256 (docs/03).
+	 * `data`: the file, base64. Refused when it isn't one of those.
+	 */
+	attachImage: (owner: NodeRef, name: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<Attachment>("attach_image", { owner, name, data }, options),
+	/** What an `<img>` shows an attached image from; refused when the file is missing or damaged. */
+	attachmentImage: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("attachment_image", { id }, options),
+	/** A link in your browser, an image in your image viewer. */
+	openAttachment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("open_attachment", { id }, options),
+	setCaption: (id: string, caption: string, base: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_caption", { id, caption, base }, options),
+	/** Not Trash (F-13): Undo is the toast's. */
+	removeAttachment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_attachment", { id }, options),
+	restoreAttachment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_attachment", { id }, options),
 };
 
 /** Events */
@@ -242,6 +306,31 @@ export type AppState_Serialize = {
 	settings_needed: boolean,
 };
 
+/**  A link or an image kept with a paper, a finding or a lead (F-08, D202). */
+export type Attachment = {
+	id: string,
+	/**  Whose it is: a paper's list holds its findings' too. */
+	owner: NodeRef,
+	kind: AttachmentKind,
+	/**  A link's address. */
+	url: string | null,
+	/**  An image's file name. */
+	name: string,
+	/**  An image's type, "image/png". */
+	mime: string,
+	/**  An image's size in bytes. */
+	size: number,
+	/**  In your words. */
+	caption: string,
+	/**  The op that last wrote the caption, sent back with an edit of it (docs/05, D214). */
+	caption_version: string,
+	/**  Where you found the paper (D202): it comes first, "Found via reddit.com". */
+	found_via: boolean,
+	added_at: number | null,
+};
+
+export type AttachmentKind = "Link" | "Image";
+
 export type Author = Author_Serialize | Author_Deserialize;
 
 export type Author_Deserialize = {
@@ -315,6 +404,29 @@ export type DetailsEvent = {
 };
 
 /**
+ *  One end of a link, with what a list says about it. `text`: a paper's title, a finding's takeaway
+ *  (its key result while that is empty) or a lead's claim.
+ */
+export type End = {
+	kind: NodeKind,
+	id: string,
+	text: string,
+	/**  The paper it is, or belongs to; `null` for a lead. */
+	paper: string | null,
+	/**  A finding's place among its paper's, from 1. */
+	number: number | null,
+	/**  Its paper's authors and year, for "Ferracioli-Oda 2013". */
+	authors: string[],
+	year: number | null,
+	/**  Its paper's status and whether it's retracted, for the dot. */
+	status: Status | null,
+	retracted: boolean,
+	/**  A lead's state, and the link that resolved it. */
+	lead: LeadState | null,
+	resolved_by: string | null,
+};
+
+/**
  *  Why a source gave no answer (D145, D159, D164). The interface words each one; until a real
  *  answer of a spent OpenAlex budget is recorded, it reads as `RateLimited`, "Couldn't reach".
  */
@@ -362,6 +474,52 @@ export type Labels = {
 	peer_review: PeerReview,
 	retraction: Retraction,
 };
+
+/**  A lead (F-08, D27): a claim you heard, kept until you find its paper. */
+export type Lead = {
+	id: string,
+	text: string,
+	/**  The op that last wrote the claim, sent back with an edit of it (docs/05, D214). */
+	text_version: string,
+	state: LeadState,
+	/**  When you noted it (Unix ms, from its creation stamp). */
+	noted_at: number | null,
+	resolved_at: number | null,
+	/**  The link that resolved it: how, and by what (D208). `null`: open, or that link is gone. */
+	resolved_by: Link | null,
+	attachments: number,
+	deleted: boolean,
+};
+
+export type LeadState = "Open" | "Resolved";
+
+/**  A typed link (docs/03). A two-way type reads the same from both ends. */
+export type Link = {
+	id: string,
+	kind: LinkType,
+	from: End,
+	to: End,
+	/**  In your words. */
+	note: string,
+	/**  The op that last wrote the note, sent back with an edit of it (docs/05, D214). */
+	note_version: string,
+	created_at: number | null,
+};
+
+/**  A new link, and the open lead it resolved, if it did (D208). */
+export type LinkMade = {
+	link: Link,
+	resolved: string | null,
+};
+
+/**  A row of Link to…: the end, and the types the two already share. */
+export type LinkTarget = {
+	end: End,
+	linked: LinkType[],
+};
+
+/**  In MapLink's order; the first two are one-way. */
+export type LinkType = "Supports" | "Extends" | "Contradicts" | "SameMechanism" | "Related";
 
 /**  Add by DOI or PMID is looking: where it's looking now ("Adding…", D147). */
 export type LookupEvent = {
@@ -438,6 +596,14 @@ export type Mesh = {
 	major: boolean,
 };
 
+export type NodeKind = "Paper" | "Finding" | "Lead";
+
+/**  What a link joins, or an attachment belongs to (docs/03, NODE_REF). */
+export type NodeRef = {
+	kind: NodeKind,
+	id: string,
+};
+
 export type Notice = "Retracted" | "Withdrawn" | "ExpressionOfConcern" | "Corrected";
 
 export type Own<T> = {
@@ -494,6 +660,10 @@ export type PaperRow_Deserialize = {
 	takeaway: boolean,
 	/**  Back in the Inbox: `inbox_since` later than its first save (D149). */
 	back: boolean,
+	/**  How many links it has, its findings' included ("1 finding · 3 links", D203). */
+	links: number,
+	/**  Where you found it (D202): its "found via" link's site, "reddit.com". */
+	found_via: string | null,
 };
 
 /**  A paper as a list shows it (C6): the Inbox now, the vault list later. */
@@ -519,6 +689,10 @@ export type PaperRow_Serialize = {
 	takeaway: boolean,
 	/**  Back in the Inbox: `inbox_since` later than its first save (D149). */
 	back: boolean,
+	/**  How many links it has, its findings' included ("1 finding · 3 links", D203). */
+	links: number,
+	/**  Where you found it (D202): its "found via" link's site, "reddit.com". */
+	found_via: string | null,
 };
 
 /**  A paper as the paper view shows it (F-05, D150). */

@@ -16,8 +16,11 @@ const shortcuts: { keys: string[]; does: string }[] = [
   { keys: ["Ctrl", "Enter"], does: "In a finding: add a note after this block" },
   { keys: ["Alt", "↑", "↓"], does: "In a finding: move the block up or down" },
   { keys: ["Alt", "→", "←"], does: "In a finding: make a note a subnote, and back" },
-  { keys: ["F2"], does: "In Categories: rename the category" },
-  { keys: ["Del"], does: "In Categories: move the category to Trash" },
+  { keys: ["1", "–", "5"], does: "Linking: choose the link's type" },
+  { keys: ["Alt", "←"], does: "After following a link: back to where you were" },
+  { keys: ["Shift", "F10"], does: "Open a row's More" },
+  { keys: ["F2"], does: "Rename a category; edit a lead's claim, a link's note or a caption" },
+  { keys: ["Del"], does: "Move a category, a lead or a link to Trash; remove an attachment" },
   { keys: ["?"], does: "This list" },
 ];
 
@@ -38,11 +41,15 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
         {shortcuts.map((s) => (
           <div key={s.does} className="shortcut">
             <dt>
-              {s.keys.map((k) => (
-                <kbd key={k} className="keycap">
-                  {k}
-                </kbd>
-              ))}
+              {s.keys.map((k) =>
+                k === "–" ? (
+                  <span key={k}>{k}</span>
+                ) : (
+                  <kbd key={k} className="keycap">
+                    {k}
+                  </kbd>
+                ),
+              )}
             </dt>
             <dd>{s.does}</dd>
           </div>
