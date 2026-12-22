@@ -1,7 +1,8 @@
 // A paper's findings (C10, D177, D183, D184): the editor while processing, cards once processed.
 // A finding is at most one key result, exactly one takeaway and any number of notes, a note with
 // subnotes one level deep (D96). Blocks save as you type, each save with the version of the text it
-// started from (AS-10, D89). A new finding is a draft until one of its blocks has text.
+// started from (AS-10, D89). A new finding is a draft until one of its blocks has text. From step 1.5
+// its links and attachments sit under its blocks (D200, D202).
 
 import {
   useCallback,
@@ -13,11 +14,23 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from "react";
-import { commands, type Block, type BlockKind, type Finding } from "../bindings.gen";
+import {
+  commands,
+  type Attachment,
+  type Block,
+  type BlockKind,
+  type End,
+  type Finding,
+  type Link,
+} from "../bindings.gen";
 import { useShell } from "../state";
+import type { AddRequest } from "./attachmentMenu";
+import { AttachmentRows } from "./Attachments";
 import { Notice } from "./feedback";
 import { Icon } from "./Icon";
+import { FindingLinks } from "./Links";
 import { MenuButton, type MenuItem } from "./overlays";
 
 const labelOf: Record<BlockKind, string> = {
@@ -66,6 +79,12 @@ export function Findings({
   addRequest,
   onDelete,
   onWorking,
+  more = () => [],
+  links = [],
+  attachments = [],
+  adding = null,
+  found = null,
+  onOpen = () => {},
 }: {
   paper: string;
   findings: Finding[];
@@ -77,6 +96,15 @@ export function Findings({
   onDelete: (finding: string) => void;
   /** Whether you're typing in a takeaway: the moment waits until you leave it (D184). */
   onWorking: (typing: boolean) => void;
+  /** A finding's More, from step 1.5: Link to… and Add attachment. */
+  more?: (finding: string) => MenuItem[];
+  /** The paper's links and attachments: each finding shows its own. */
+  links?: Link[];
+  attachments?: Attachment[];
+  adding?: (AddRequest & { finding: string }) | null;
+  /** The finding a link led to: tinted for a moment. */
+  found?: string | null;
+  onOpen?: (end: End) => void;
 }) {
   const shell = useShell();
   // Findings created from a draft keep the draft's key, so its fields keep focus and their text.
@@ -174,6 +202,20 @@ export function Findings({
           onDelete={onDelete}
           onWorking={onWorking}
           toast={shell.toast}
+          more={v.id ? more(v.id) : []}
+          found={!!v.id && found === v.id}
+          foot={
+            v.id && (
+              <>
+                <FindingLinks finding={v.id} links={links} onOpen={onOpen} />
+                <AttachmentRows
+                  owner={{ kind: "Finding", id: v.id }}
+                  attachments={attachments.filter((a) => a.owner.id === v.id)}
+                  add={adding?.finding === v.id ? adding : null}
+                />
+              </>
+            )
+          }
         />
       ))}
     </div>
@@ -194,6 +236,9 @@ function FindingView({
   onDelete,
   onWorking,
   toast,
+  more,
+  found,
+  foot,
 }: {
   view: View;
   index: number;
@@ -211,6 +256,10 @@ function FindingView({
   onDelete: (finding: string) => void;
   onWorking: (typing: boolean) => void;
   toast: ReturnType<typeof useShell>["toast"];
+  more: MenuItem[];
+  found: boolean;
+  /** Its links and attachments, under its blocks. */
+  foot: ReactNode;
 }) {
   // A card turns into the editor in place, and back when focus leaves it (FindingCard).
   const [open, setOpen] = useState(false);
@@ -282,11 +331,10 @@ function FindingView({
 
   /** The block's siblings at its own level: top-level blocks, or its note's subnotes. */
   const siblings = (b: Shown) => (b.parent ? kids(b.parent) : tops);
-  const move = (b: Shown, dir: -1 | 1) => {
+  const place = (b: Shown) => siblings(b).findIndex((s) => s.id === b.id);
+  const moveTo = (b: Shown, to: number) => {
     if (!b.id) return;
     const sib = siblings(b);
-    const at = sib.findIndex((s) => s.id === b.id);
-    const to = at + dir;
     if (to < 0 || to >= sib.length) return;
     // `after` names the sibling it will follow, by id; a top-level block keeps its subnotes.
     const rest = sib.filter((s) => s.id !== b.id);
@@ -294,6 +342,7 @@ function FindingView({
     const lastOf = after && !b.parent ? (kids(after).at(-1)?.id ?? after) : after;
     void commands.moveBlock(b.id, lastOf, b.parent).then(() => onFocusBlock(b.id!));
   };
+  const move = (b: Shown, dir: -1 | 1) => moveTo(b, place(b) + dir);
   const canIndent = (b: Shown) => {
     if (b.kind !== "Note" || b.parent || kids(b.id).length) return false;
     const at = tops.findIndex((s) => s.id === b.id);
@@ -380,6 +429,7 @@ function FindingView({
       icon: "chevron-down",
       onSelect: () => void commands.moveFinding(view.id!, saved[at + 1]),
     });
+  findingMenu.push(...more);
   if (view.id)
     findingMenu.push({
       label: "Delete finding",
@@ -417,8 +467,7 @@ function FindingView({
     setDragging(null);
     const b = blocks.find((x) => x.id === id);
     if (!b || !b.id || !target.id || b.id === target.id || b.parent !== target.parent) return;
-    const lastOf = !b.parent ? (kids(target.id).at(-1)?.id ?? target.id) : target.id;
-    void commands.moveBlock(b.id, lastOf, b.parent);
+    moveTo(b, place(target));
   };
 
   if (!editing) {
@@ -426,7 +475,7 @@ function FindingView({
     const takeaway = blocks.find((b) => b.kind === "Takeaway")?.text ?? "";
     return (
       <section
-        className={`finding card${several ? " several" : ""}`}
+        className={`finding card${several ? " several" : ""}${found ? " found" : ""}`}
         data-finding={view.key}
         role="group"
         tabIndex={0}
@@ -456,6 +505,7 @@ function FindingView({
               <p className={b.kind === "KeyResult" ? "key-result" : "your-words"}>{b.text}</p>
             </div>
           ))}
+        {foot}
       </section>
     );
   }
@@ -477,8 +527,9 @@ function FindingView({
   ];
   return (
     <section
-      className={`finding${several ? " several" : ""}`}
+      className={`finding${several ? " several" : ""}${found ? " found" : ""}`}
       data-finding={view.key}
+      tabIndex={-1}
       aria-label={name}
       role="group"
       onKeyDown={(e) => {
@@ -490,9 +541,9 @@ function FindingView({
         window.setTimeout(() => card.focus());
       }}
       onBlur={(e) => {
-        // Not left: its own menu (drawn in the top layer), or another window in front.
+        // Not left: its own menu or popover (drawn in the top layer), or another window in front.
         if (e.target === document.activeElement) return;
-        if (e.relatedTarget?.closest(".menu")) return;
+        if (e.relatedTarget?.closest(".menu,.popover,.scrim")) return;
         if (e.currentTarget.contains(e.relatedTarget as Node)) return;
         if (open) setOpen(false);
         // A draft you leave with nothing written goes (Add finding's, D184).
@@ -538,6 +589,7 @@ function FindingView({
           {saving === "saving" ? "Saving…" : saving === "saved" ? "Saved" : ""}
         </span>
       </div>
+      {foot}
     </section>
   );
 }

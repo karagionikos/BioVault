@@ -74,7 +74,7 @@ flowchart TB
 | `sync` | Discovery, pairing, sessions, protocol, blob transfer, version checks | see [05](05-sync-spec.md) |
 | `export` | JSON (full), Markdown, BibTeX/RIS; JSON import | `export(format, path)`, `import_json(path)` |
 
-The interfaces are the plan's names. What is built, file by file, is in [`core/biovault-core/README.md`](../core/biovault-core/README.md): `vault`'s feature functions, for one, are split into `papers`, `findings` and `categories`.
+The interfaces are the plan's names. What is built, file by file, is in [`core/biovault-core/README.md`](../core/biovault-core/README.md): `vault`'s feature functions, for one, are split into `papers`, `findings`, `categories`, `links`, `leads` and `attachments`.
 
 ## Core ↔ interface boundary
 
@@ -90,7 +90,9 @@ The interfaces are the plan's names. What is built, file by file, is in [`core/b
 | Network discovery | mDNS works directly; the firewall must allow the app on the network's profile (the owner's Ethernet is "Public") | Needs the runtime permission `ACCESS_LOCAL_NETWORK` (Android 17, target SDK 37) and a `WifiManager.MulticastLock`; Spike 0 handled both in `MainActivity.kt`, no plugin (D85) |
 | QR | Desktop **shows** the code | Phone **scans** with Tauri's official barcode-scanner plugin |
 | Opening links | System browser (Tauri opener plugin) | System browser |
-| Screenshots in | File picker / paste | Share sheet / file picker |
+| Images in | File picker, paste, or a drop on the paper view (D202) | Share sheet / file picker |
+| Window | The app draws its own title bar (D192), so `decorations` is off. The window is allowed four things for it: to be dragged, minimised, maximised or restored, and closed. Tauri's own file drop is off (`dragDropEnabled`), since on Windows it takes over the page's drag and drop, which dropping an image, moving a block and moving a category need (D213) | The system's |
+| Images shown | As `data:` URLs from the core, the one thing the CSP allows beside the app's own files (`img-src 'self' data:`, D213, D214) | Same |
 | Background work | While the app is open | While the app is open (no background service in v1) |
 
 ## Spike 0 — prove the risky parts first (D68)

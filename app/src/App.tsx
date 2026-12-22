@@ -1,4 +1,5 @@
-// The desktop shell (S1, D102, D140, D145): a sidebar and the canvas right of it. Until the map
+// The desktop shell (S1, D102, D140, D145): a sidebar to the window's top, and beside it the title
+// bar's band (D192) over the canvas. Until the map
 // renderer (step 1.7) the canvas is the plain dotted ground, with no Map row (D111). Vault and
 // Categories open the list pane over it (S8, D186). Tab goes sidebar → list pane → main area →
 // paper view → a toast's action; F6 and Shift F6 jump between those regions; `/` goes to the
@@ -9,7 +10,9 @@ import { commands, type AppState } from "./bindings.gen";
 import { Empty, ToastView, type Toast } from "./components/feedback";
 import { Icon } from "./components/Icon";
 import { Tip } from "./components/overlays";
+import { TitleBar } from "./components/TitleBar";
 import { duration, focusables, isTyping } from "./lib/dom";
+import { movesWindow } from "./lib/window";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { ShortcutsDialog } from "./dialogs/ShortcutsDialog";
 import { count } from "./lib/format";
@@ -106,7 +109,7 @@ export default function App() {
     setPage(to);
     if (to === "find" && then?.query)
       setFindRequest((r) => ({ query: then.query!, n: (r?.n ?? 0) + 1 }));
-    if (to === "inbox" && (then?.paper || then?.manual)) setInboxRequest({ ...then });
+    if (to === "inbox" && (then?.paper || then?.manual || then?.lead)) setInboxRequest({ ...then });
     if ((to === "categories" || to === "vault") && then) setListRequest({ ...then });
     setFocusKey((n) => n + 1);
   }, []);
@@ -187,7 +190,7 @@ export default function App() {
           aria-label="BioVault"
           data-region="sidebar"
         >
-          <div className="sidebar-top">
+          <div className="sidebar-top" {...movesWindow}>
             {labels && <span className="wordmark">BioVault</span>}
             <Tip text={folded ? "Expand the sidebar" : "Collapse the sidebar"}>
               <button
@@ -280,6 +283,7 @@ export default function App() {
             </div>
           </div>
         </nav>
+        <TitleBar />
         <div className={`canvas${overHome ? "" : " page"}`}>
           {state?.vault_error ? (
             <main className="home" data-region="main">

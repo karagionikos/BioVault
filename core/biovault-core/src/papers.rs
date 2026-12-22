@@ -2,17 +2,18 @@
 //! have, the lookup's details landing in place, your label corrections, papers entered by hand,
 //! and what the Inbox and the paper view show. Every write goes through `Vault`, so each is an op.
 
-use rusqlite::{OptionalExtension, Row, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use specta::Type;
 use uuid::Uuid;
 
 use crate::{
-    Result,
+    Nullable, Result, attachments,
     db::id_at,
     identity::{self, Same},
     labels::{Labels, PeerReview, Retraction, Species, StudyType},
+    links,
     oplog::{Hlc, Kind, TAKEAWAY},
     sources::{AbstractPart, Author, Record, Source, Topic},
     vault::Vault,
@@ -49,6 +50,10 @@ pub struct PaperRow {
     pub takeaway: bool,
     /// Back in the Inbox: `inbox_since` later than its first save (D149).
     pub back: bool,
+    /// How many links it has, its findings' included ("1 finding · 3 links", D203).
+    pub links: u32,
+    /// Where you found it (D202): its "found via" link's site, "reddit.com".
+    pub found_via: Nullable<String>,
 }
 
 /// A paper as the paper view shows it (F-05, D150).
@@ -385,12 +390,8 @@ impl Vault {
     }
 
     pub fn paper(&self, id: Uuid) -> Result<Paper> {
-        let (paper, _) = self
-            .conn
-            .query_row(&select("WHERE id = ?1"), [id.to_string()], read_row)
-            .optional()?
-            .ok_or_else(|| format!("no paper with id {id}"))?;
-        Ok(paper)
+        let paper = find_by_id(&self.conn, id)?;
+        Ok(paper.ok_or_else(|| format!("no paper with id {id}"))?)
     }
 
     /// The papers waiting in the Inbox, newest first by when they entered it, so one that comes
@@ -407,7 +408,15 @@ impl Vault {
     fn rows(&self, which: &str) -> Result<Vec<PaperRow>> {
         let mut stmt = self.conn.prepare_cached(&select(which))?;
         let rows = stmt.query_map([], read_row)?;
-        rows.map(|row| Ok(row?.1)).collect()
+        let links = links::counts(&self.conn)?;
+        let mut found_via = attachments::found_via(&self.conn)?;
+        rows.map(|row| {
+            let mut row = row?.1;
+            row.links = links.get(&row.id).copied().unwrap_or_default();
+            row.found_via = found_via.remove(&row.id);
+            Ok(row)
+        })
+        .collect()
     }
 
     /// Home's stats line (D145): how many papers you have, how many wait in the Inbox, and when
@@ -432,6 +441,13 @@ pub struct Counts {
     pub papers: u32,
     pub inbox: u32,
     pub last_saved: Option<f64>,
+}
+
+/// A paper, live or in Trash.
+pub(crate) fn find_by_id(conn: &Connection, id: Uuid) -> Result<Option<Paper>> {
+    let mut stmt = conn.prepare_cached(&select("WHERE id = ?1"))?;
+    let found = stmt.query_row([id.to_string()], read_row).optional()?;
+    Ok(found.map(|(paper, _)| paper))
 }
 
 /// One paper's row, read with `COLUMNS`: the paper view's form and the list's.
@@ -525,6 +541,9 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
         findings: row.get(35)?,
         takeaway: row.get(36)?,
         back,
+        // A list fills these in for all its rows at once (`rows`).
+        links: 0,
+        found_via: None,
     };
     let paper = Paper {
         id,

@@ -9,6 +9,8 @@ import { commands, type Identifier, type Input, type Recognized } from "./bindin
 import { Icon, Spinner } from "./components/Icon";
 import { Popover } from "./components/overlays";
 import { list, sourceNames } from "./lib/format";
+import { isLink } from "./lib/links";
+import { useShell } from "./state";
 
 /** The line under a field that says how adding goes (D147, D159, D164). */
 function AddStatus({
@@ -247,7 +249,7 @@ export function SearchBox({
 /**
  * The Add by DOI or PMID popover (D147, D159), 360 wide: one identifier field and Add to Inbox,
  * disabled until something is recognised. Enter adds; Esc closes and returns focus to +.
- * `link` is Add link (a paper's URL, 07). `forPaper` adds the identifier to a hand-entered paper
+ * `link` is Add link: a paper's link adds the paper, and any other can start a lead (D209). `forPaper` adds the identifier to a hand-entered paper
  * and looks it up, so a found record joins it (D150).
  */
 export function AddPopover({
@@ -268,6 +270,7 @@ export function AddPopover({
   // What the text holds now: an answer for older text, or for an empty box, counts for nothing.
   const recognized = answer && answer.text === value && value.trim() ? answer.r : null;
   const [error, setError] = useState(false);
+  const shell = useShell();
   const adder = useAdder(onClose);
   const input: Input = "Popover";
   useEffect(() => {
@@ -283,7 +286,13 @@ export function AddPopover({
   const id = recognized?.id ?? null;
   const title = link ? "Add link" : "Add by DOI or PMID";
   const fieldId = useId();
+  // Not a paper's: the core has read it and found no identifier in it.
+  const other = !!link && !id && !!recognized && isLink(value);
   const submit = () => {
+    if (other) {
+      onClose();
+      return shell.go("inbox", { lead: { link: value.trim() } });
+    }
     if (!id) return setError(true);
     if (forPaper) {
       forPaper(id);
@@ -304,13 +313,13 @@ export function AddPopover({
         {/* PasteDoiPopover: the field's label, the paste-doi icon inside it, one help line. */}
         <div className={`form-row tight${error ? " invalid" : ""}`}>
           <label htmlFor={fieldId} className="form-label">
-            {link ? "A paper's link" : "DOI, PMID or PMCID"}
+            {link ? "A link" : "DOI, PMID or PMCID"}
           </label>
           <div className="field-with-icon">
             <Icon name={link ? "add-link" : "paste-doi"} />
             <input
               id={fieldId}
-              className="text-field identifier-field"
+              className={`text-field${link ? "" : " identifier-field"}`}
               placeholder={link ? "https://" : "DOI, PMID, PMCID or a paper's URL"}
               aria-invalid={error}
               aria-describedby={`${fieldId}-note`}
@@ -327,7 +336,9 @@ export function AddPopover({
             {error ? (
               <p className="form-note error">
                 <Icon name="error" />
-                That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box.
+                {link
+                  ? "That isn't a link. A link starts with http:// or https://."
+                  : "That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box."}
               </p>
             ) : adder.state.kind !== "idle" ? (
               <AddStatus
@@ -346,19 +357,34 @@ export function AddPopover({
                     : `Looks like ${named}`}
                 </span>
               </p>
+            ) : other ? (
+              <p className="form-note" role="status">
+                <Icon name="info" />
+                No DOI or PMID in this link. If it's a paper's page, copy its DOI from there; any
+                other link can start a lead.
+              </p>
             ) : (
               <p className="form-note">
-                {link ? "Paste the link to the paper's page." : "Paste or type one identifier."}
+                {link
+                  ? "A paper's page adds the paper; any other link can start a lead."
+                  : "Paste or type one identifier."}
               </p>
             )}
           </div>
         </div>
         {adder.state.kind !== "notFound" && adder.state.kind !== "failed" && (
           <div className="popover-footer">
-            <button type="submit" className="button primary small" disabled={!id || busy}>
-              {busy && <Spinner />}
-              {busy ? "Adding…" : forPaper ? "Add and look it up" : "Add to Inbox"}
-            </button>
+            {other ? (
+              <button type="submit" className="button primary small">
+                <Icon name="lead" />
+                New lead
+              </button>
+            ) : (
+              <button type="submit" className="button primary small" disabled={!id || busy}>
+                {busy && <Spinner />}
+                {busy ? "Adding…" : forPaper ? "Add and look it up" : "Add to Inbox"}
+              </button>
+            )}
           </div>
         )}
       </form>

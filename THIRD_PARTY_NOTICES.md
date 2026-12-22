@@ -21,7 +21,7 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 
 | Component | Version | License | Used for | Attribution / notice |
 |---|---|---|---|---|
-| Tauri (`tauri`, `tauri-build`), incl. its placeholder app icons | 2.13.0 · 2.8.0 | Apache-2.0 OR MIT | App shell | Tauri Programme within The Commons Conservancy |
+| Tauri (`tauri`, `tauri-build`), incl. its placeholder app icon on Android (Windows has BioVault's own, D191) | 2.13.0 · 2.8.0 | Apache-2.0 OR MIT | App shell | Tauri Programme within The Commons Conservancy |
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | Interface ↔ Rust calls | Tauri Programme within The Commons Conservancy |
 | React + react-dom | 19.3.1 | MIT | Interface | Meta Platforms, Inc. and affiliates |
 | `ort` + ONNX Runtime (prebuilt static library, downloaded at build time by `ort-sys`) | 2.0.0-rc.15 · 1.31.0 | ort: MIT OR Apache-2.0 · ONNX Runtime: MIT | Model inference (Spike 0 pick) | pyke.io (ort); Microsoft Corporation (ONNX Runtime). ONNX Runtime bundles further components (protobuf, abseil, re2, …) listed in its `ThirdPartyNotices.txt`: ship that file with the app |
@@ -30,9 +30,11 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | `rusqlite` + `libsqlite3-sys` (feature `bundled`) with **SQLite** compiled in | 0.43.0 · 0.40.0 · SQLite 3.54.1 | rusqlite, libsqlite3-sys: MIT · SQLite: public domain | The vault database | The rusqlite developers; SQLite needs no attribution (public domain) |
 | `uuid` (features `v7`, `serde`) | 1.29.3 | Apache-2.0 OR MIT | UUIDv7 identifiers | The uuid-rs developers |
 | `ureq` with `rustls`, `ring`, `rustls-webpki`, `untrusted`, `webpki-roots`, `flate2`, … | 3.5.2 · rustls 0.23.46 · ring 0.17.14 · webpki-roots 1.0.12 | ureq, flate2: MIT OR Apache-2.0 · rustls: Apache-2.0 OR ISC OR MIT · **ring: Apache-2.0 AND ISC** · **rustls-webpki, untrusted: ISC** · **webpki-roots: CDLA-Permissive-2.0** | HTTPS to the paper sources (step 1.2) | Martin Algesten (ureq); the rustls developers (rustls, rustls-webpki, webpki-roots); Brian Smith (ring, untrusted). ISC requires shipping the copyright notices of ring, rustls-webpki and untrusted; ring's LICENSE also carries notices for the BoringSSL code it contains. webpki-roots holds Mozilla's root certificates under CDLA-Permissive-2.0: ship the agreement's text |
-| `tauri-plugin-opener` with `open` | 2.7.3 · 5.4.5 | plugin: Apache-2.0 OR MIT · open: MIT | Opening Read, Open in, Google Scholar and trial registry links in the system browser (step 1.3) | Tauri Programme within The Commons Conservancy; Sebastian Thiel (open) |
+| `tauri-plugin-opener` with `open` | 2.7.3 · 5.4.5 | plugin: Apache-2.0 OR MIT · open: MIT | Opening Read, Open in, Google Scholar, trial registry and attached links in the system browser, and attached images in your image viewer (steps 1.3, 1.5) | Tauri Programme within The Commons Conservancy; Sebastian Thiel (open) |
 | `tauri-specta`, `specta` and their macros, `specta-serde`, `specta-typescript` (release candidates, pinned exactly) | 2.0.0-rc.30 · 2.0.0-rc.29 · 0.0.16 · 0.0.16 | MIT | Typed commands and events between the core and the interface (step 1.3, docs/04) | Oscar Beaumont, Brendan Allan and the Specta contributors |
 | `serde` (feature `derive`) | 1.0.229 | MIT OR Apache-2.0 | Sending the core's types to the interface | Erick Tryzelaar, David Tolnay |
+| `sha2` | 0.10.9 | MIT OR Apache-2.0 | Naming attached images by their SHA-256 (step 1.5) | RustCrypto Developers |
+| `base64` | 0.23.1 | MIT OR Apache-2.0 | Images to and from the interface (step 1.5) | Marshall Pierce |
 | `roxmltree` | 0.21.2 | MIT OR Apache-2.0 | Reading PubMed's XML (step 1.2) | Yevhenii Reizner |
 | `mdns-sd` | 0.22.0 | Apache-2.0 OR MIT | LAN discovery (`_biovault._tcp.local`) | Han Xu |
 | `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |

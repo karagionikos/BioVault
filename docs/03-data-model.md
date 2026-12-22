@@ -102,19 +102,23 @@ Rule: exactly one `takeaway` and at most one `key_result` per finding (my call);
 | origin | enum | `manual, from_suggestion` |
 | suggestion_event_id | uuid, nullable | when created from a suggestion |
 
-Two-way types are stored once; the pair is normalized (lower id first) to avoid duplicates.
+Two-way types are stored once; the pair is normalized (lower id first) to avoid duplicates. A pair has at most one live link of each type, whichever way it points (D199, D214); the core refuses a second, also when Undo would bring one back.
+
+A link shows only while both its ends are out of Trash (a finding's paper included). It isn't deleted with an end: it's hidden, and comes back when the end does (D53, D214).
 
 ### Lead
-| id, text (the claim), status (`open, resolved`), resolved_at |
+| id, text (the claim, 1 to 1,000 characters), status (`open, resolved`), resolved_at, resolved_link_id (nullable: the link that resolved it) |
 
-A lead resolves automatically when a link to it is created from a paper or finding; you can re-open it.
+A lead resolves automatically when a link between it and a paper or finding is created, from either end and with any type; you can re-open it (D208). Creating the link writes all three fields with it. **What a lead shows is derived (D214):** it's resolved while `status` is `resolved` *and* the link `resolved_link_id` names shows. So deleting that link, or moving what it joins to Trash, opens the lead with no write of its own, and Undo resolves it again as it was. Re-open writes `status` alone, so its Undo still knows the link and the time.
 
 ### Attachment
-| id, owner_kind, owner_ref, kind (`url, image, pdf`(P3)), url, blob_hash, caption |
+| id, owner_kind, owner_ref, kind (`url, image, pdf`(P3)), url, blob_hash, name, mime, size (bytes), caption (your words, up to 1,000 characters), found_via (bool: where you found the paper, D202) |
 
 `owner_ref` is the id of the paper, finding or lead the attachment belongs to (`owner_id` is taken: it's the base column for the user, D89).
 
-Binary content (screenshots, later PDFs) is stored as files named by content hash (SHA-256) in the app data folder; the database holds the hash. Blobs sync separately by hash ([05](05-sync-spec.md)).
+A `url` is kept as typed; nothing is fetched from its page, not even its title (D202, D65). An `image` is a PNG, JPEG, WebP or GIF by its content, whatever its name says; `name`, `mime` and `size` are the file's.
+
+Binary content (images, later PDFs) is stored as files named by content hash (SHA-256), with the extension of their type, in `attachments/` in the app data folder; the database holds the hash. The same image twice is one file. Files are read-only, so an image viewer can't save over one, and each is checked against its hash whenever it's shown: a missing or damaged one is refused, and its row stays (D214). **Removing** an attachment is a `delete` op like any other, though Trash never lists it: the row and the file stay for Undo, until the purge (step 1.8) removes the row, and the file once no attachment names it. Blobs sync separately by hash ([05](05-sync-spec.md)).
 
 ### Category & membership
 - **Category:** id, name, parent_id (nullable = root), color (unused: the map has no category colors, D94), order.

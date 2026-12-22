@@ -1170,6 +1170,255 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D89, D144, D146, D147, D149, D153, D176, D180, D188.
 
+### The brand mark (2026-12-18)
+- ✅ D191 **The mark is Nikos's drawing, tilted 15° to the right.** Nikos brought his concept on 2026-12-18. This is A2's mark, ahead of sitting 18. He chose from two sheets:
+  - `logo-sheet.html`: his concept redrawn, the edits one at a time, three candidates, and the mark in use;
+  - `logo-tilt.html`: seven tilts.
+
+  What he chose:
+  - **The drawing:** a USB drive whose plug is a small graph: the vault you carry, and the map it holds.
+    - It is used as drawn. Its irregularities are deliberate and kept, with his hole and every node.
+    - It is never redrawn, smoothed or simplified, and there are no reduced versions for small sizes.
+    - It is traced from `biovault_usb_filled_v2.png` at 2048 px, a 99.9 % match.
+  - **One change:** a 15° tilt to the right. It turns clockwise about the drawing's centre, so the plug leans toward the words beside it.
+  - **Colour:** `accent` (#b85a1a), in place of his #CC5500.
+  - **App icon:** his rounded tile in `accent`. Paper cream, `surface-raised` (#fdfcf8), takes the place of his white. The mark keeps the size and place he gave it in the tile and tilts with it.
+  - **Home:** the mark in `accent`, in front of whichever heading shows (D102). It is placed the way Claude places its mark: D103 took only the placement. Nikos chose the accent knowing it comes close to Claude's own Home (sheet 2.8).
+  - **The sidebar keeps its wordmark** (D178's `wordmark` style). The mark isn't used there. A2's wordmark rules and the final checks stay at sitting 18.
+  - **Set aside** (all shown on the sheets):
+    - the cleaned-up redraw;
+    - a shorter body with a bigger graph;
+    - a 45° tilt;
+    - a keyhole;
+    - a hollow node;
+    - a gap between the graph and the body;
+    - reduced drawings for small sizes;
+    - ink blue, a pale ink-blue tint or an ink-blue tile on the app icon;
+    - ink blue, two colours or ink on Home;
+    - tilts of 5° and 10°, and tilts to the left.
+  - **OpenMined's BioVault** (R-13, A2): Nikos checked its logo and found no resemblance.
+
+  🟡 (my calls)
+  - **Size on Home:** the drawing is 56 px tall (its SVG box is 57 px at the tilt) and sits 14 px before the words, centred on the heading's 40/48 line. It is `aria-hidden`, since the heading carries the words.
+  - **Files:** in the Design System's new Logos group:
+    - `biovault-mark.svg`;
+    - `app-icon.svg`;
+    - `app-icon-1024.png`, the 1024 × 1024 master with transparency (D109).
+  - **Into the app with the step 1.5 patch** (D180), which comes with sitting 15, the last sitting before development continues (Nikos, 2026-12-18). It arrives together with sitting 11's custom title bar, and brings in:
+    - the mark in front of Home's heading;
+    - `app-icon-1024.png` as `app/app-icon.png`, with `tauri icon`, replacing step 1.8's placeholder ahead of 1.8;
+    - the mark in the title bar, if sitting 11 puts it there.
+  - **Android's adaptive layers** stay a Phase 2 next step (§7).
+
+  Refines D102, D103, D109. Brings A2's mark forward from sitting 18.
+
+### Design sitting 11 (2026-12-18 to 2026-12-21)
+- ✅ D192 **The app draws its own title bar.** Nikos asked for a custom title bar on 2026-12-18, in place of Windows' own (AS-4, kept by D102 until now). He chose from three layouts drawn on the shell:
+  - **The sidebar runs to the window's top** (B). Over the main area, a band holds the window buttons. Set aside: a bar across the whole window (A) and no bar, with the buttons floating over the map (C).
+  - **A solid band, its line over the main area only.** Nikos asked for the sidebar's top row to sit centred in the band, with the line below it; I drew it, and he chose the line over the main area only, never across the sidebar.
+
+  What it is:
+  - **The band:** 48 high (`size-titlebar`, Windows 11's tall caption height), across everything right of the sidebar, in `surface-app`, with a `border-subtle` hairline under it. Pages, panes, the map and Home's ground start below it.
+  - **The sidebar's top:** padding-top `space-2`, so its head row (the wordmark and the fold button) sits 8–40, centred in the band, with `space-5` below it; the rows start at 64. Folded, the rail's expand button is centred the same way.
+  - **The window buttons:** Windows 11's own, 46 × 48 each (`size-caption-button`), glyphs 10 × 10 in `text-primary`. Hover `surface-hover`, pressed `surface-pressed`; Close hovers in `danger` with `text-inverse`, pressed `danger-pressed`. In the background the glyphs take `text-disabled`. Maximise swaps with Restore down.
+
+  🟡 (my calls)
+  - **No mark and no title in the band:** the sidebar's wordmark names the app.
+  - **Dragging:** the band's empty space and the sidebar's head beside its button; a double-click maximises or restores. The 8 px resize edge stays (D161).
+  - **Snap Layouts:** hovering Maximise keeps Windows 11's flyout. Tauri 2 has no switch for it with a custom title bar: the window has to answer Windows' hit test for that button as the maximise button. The step 1.5 patch carries it; if it can't be done cleanly, the button still maximises and the flyout is the one thing lost (checked at sitting 15).
+  - **No Tab stops** for the window buttons, as in other Windows apps; Alt Space opens the system menu.
+  - **The window's size at L** is now its whole work area: 1920 × 1032, the map below the band 1680 × 984. Boards before sitting 11 keep 1010 (the area under Windows' own title bar).
+
+  Card: TitleBar (new), Sidebar, PageLayout. Canvas: "C19–C20–S7 · The map", the title bar boards. Tokens: `size-titlebar` 48, `size-caption-button` 46. Replaces AS-4. Refines D102, D121, D155.
+- ✅ D193 **The category picker's + has no shape.** Nikos asked on 2026-12-18 to lose the circle around the + on suggestion rows, and chose **no shape**: the `add` icon at 16 in `text-secondary`, in its 24 box, as menus show their icons. The whole row is the button, so a ring read as a button inside a button. Set aside: the outlined square of Home's +. The canvas's C9, S5 and S6 boards are redrawn.
+
+  Card: CategoryPicker. Refines D175.
+- ✅ D194 **Map labels and level of detail (C19).** Nikos chose, from the 1,000-paper study:
+  - **Links far out fade** (A): under zoom 0.6 every link draws as one hairline, whatever its type; the hovered, focused or selected paper keeps its own links at full form. Set aside: keeping only supports and contradicts, and bundling links between clusters. I dropped the plan's hide step: at no zoom do links disappear, so what you see never depends on the window's size.
+  - **No names over clusters** (B): far out, the map is dots and hairlines; hover, focus or zoom in to read it. Set aside: region names in the category style.
+  - **Labels to the right of the dot.** Set aside: below it.
+
+  🟡 (my calls; the plan's defaults, unchanged)
+  - **The bands:** far, under 0.6: no labels. Mid, 0.6 to 1.2: links at full form; labels on papers with 4 or more typed links, biggest first, while they have room. Near, 1.2 and over: every label that fits, Inbox papers last; leads show their claim. Detail, 2 and over: the first author and the year join. In focus mode, findings and notes get labels (their first words, about 32 characters).
+  - **What a label says (D97's details):** the first category's deepest level in capitals over the title cut at about 40 characters; an Inbox paper's title alone (it has no category yet); a lead's claim; "Ferracioli-Oda 2013" for the author and year.
+  - **The label:** `map-label-gap` (4) past the dot's edge, the block centred on the dot; a halo of the map's ground, `map-label-halo-width` (3).
+  - **Collisions:** hovered, focused and selected labels first, always shown; then by dot size. A label is skipped if it would come within 24 × 14 of another at mid zoom (8 × 4 closer in), cover a dot drawn 14 or more across, or cross the map's edge. Labels never move to make room.
+  - **The camera:** zoom 0.25 to 4; Frame all never past 2 (D169), and never under 0.25, so a narrow map centres a vault it can't fit.
+  - **Checked in the real renderer at step 1.7** (the spike's scene, `git show eb72b21:app/src/map.ts`): the label set is recomputed when the camera settles, not every frame.
+
+  Card: MapLabels (new), MapLink (its thinned state). Canvas: the C19 boards (far, mid, near and detail; hover far out; focus; the label's anatomy). Tokens: `map-zoom-labels` 0.6, `map-zoom-labels-all` 1.2, `map-zoom-label-detail` 2, `map-zoom-links-thin` 0.6, `map-label-mid-min-links` 4, `map-zoom-min` 0.25, `map-zoom-max` 4, `map-link-thin-width` 0.75, `map-label-gap` 4, `map-label-halo-width` 3. Refines D97, D115, D117, D169, D170.
+- ✅ D195 **The map's controls, legend and popovers (C20).** 🟡 (my calls; the plan's defaults, which Nikos let stand)
+  - **The options menu,** below its button, end-aligned: Frame all (F) · Tidy up (T) · Filters… · then a Layers group with **Leads**, a check item, on by default and remembered (a synced setting). Off, every ◇ and its links hide.
+  - **Filters:** the Vault's Filters popover (VaultFilterBar), in its order: Category with Include sub-categories, Status, Study type, Species, Year, Peer-reviewed only. Matches stay bright and the rest dims to 0.25, links included. While filters are on, a pill left of the options button counts them ("Filters · 2"), reopens the popover, and its × clears them. Frame all frames the matches; the docked search narrows within them.
+  - **The legend:** 280, opening upward from its button: Papers (processed, Inbox, selected, retracted, pinned) · Your additions (finding, note, lead, resolved lead) · Links (the five types and the tether), drawn from the map tokens.
+  - **The hover card:** 280, after 400 ms, never focused; the title in two lines, the year as a badge and the compact labels, then "Processed · 7 links". **No author line:** the card has no metadata line, which is why the year rides as a badge (D137); the plan's first author is left out. A lead's card shows its claim in your words. None on a selected dot.
+  - **The link popover:** where the line was clicked: the type's glyph and word, the two ends as rows (From and To for supports and extends) that open their paper, your note or "No note", Change type (C11, sitting 14) and Delete (to Trash, with Undo). The line stays active while it's open.
+  - **Tidy up:** every unpinned dot re-runs the layout and settles in about 1 s, then "Tidied up · Undo" (Ctrl Z too); a cut under reduced motion.
+  - **The narrowest map** keeps F7's rule: at 240 the docked bar spans the map less `space-4` each side, and the Legend button, its icon alone, sits above it. I had drawn a search button there instead and dropped it, since F7 already settles it.
+
+  Cards: MapControls, MapLegend, MapHoverCard, LinkPopover (new); Menu, Popover, Toast, MapNode. Canvas: the C20 boards. Refines D98, D107, D122, D137.
+- ✅ D196 **The map as home (S7).** 🟡 (my calls; the plan's defaults)
+  - **Empty** (no papers): C15's centred empty state, "Your map grows as you process papers" · "Each paper you process becomes a dot here, and your links join them." · Find papers and Add by DOI or PMID. The toolbar, the Legend button and the docked bar stay hidden until there is a first dot (an Inbox paper counts).
+  - **Only Inbox papers:** faint dots at the base size, labelled with their titles. **A paper saved since you last saw the map** plays its arrival once (0.6 → 1, fading in, D169) the next time the map shows.
+  - **Small, medium, large:** 10 papers sit framed at zoom 2; 200 at zoom 1; 1,000 framed at 0.43.
+  - **Focus mode:** the camera eases to the paper; it and its neighbours stay bright, the rest dims; its findings and notes are labelled; the paper view opens at 560, and the controls follow the visible map.
+  - **Drag and pin:** the dot moves under the pointer, drawn above everything, and is pinned where you drop it; its pin shows on hover or selection; Unpin is in the dot's menu (D171). Positions are saved when a drag ends.
+  - **Drawing a link:** Shift-drag from a dot, or the dot's menu, Link to…; a line in `map-link-active-stroke` follows the pointer, a valid target shows its halo, and dropping opens the link type picker (C11). Esc, or dropping on empty ground, cancels.
+  - **The map can't draw** (no WebGL): the ErrorBlock's page form, "The map needs WebGL, which this computer can't provide" · "Your papers are all safe and in the Vault. Updating your graphics driver usually brings the map back." · Open the Vault. The controls are hidden; every other page works.
+  - **The keyboard:** as D171; Shift F10 opens Open · Link to… · Pin, and the focused dot is announced with its status, year and links.
+
+  Cards: EmptyState, MapControls; README "The map's labels, controls and home". Canvas: the S7 boards. Refines D33, D73, D98, D134, D136, D171.
+- ✅ D197 **The mark is not on Home.** Nikos, 2026-12-21: "regarding the logo, we will not include it in front of the greeting after all." Home's heading stands alone, as before D191. The mark stays the app icon (his tile in `accent`, the mark in paper cream), which reaches the app with step 1.5's patch at sitting 15. It isn't in the title bar (D192) or the sidebar, which keeps its wordmark. `biovault-mark.svg` stays in the Logos group for where the mark appears on its own.
+
+  Design System: README (the shell, the mark), the Logos README. Refines D191.
+- ✅ D198 **The patch comes with the last sitting before development continues.** Nikos, 2026-12-18: "the patch won't come with this sitting, but the final one before development continues (for step 1.5 that comes with sitting 15)." D180's patch is written once a step's design is complete, at the last sitting before that step's development continues, never with the sittings before it.
+  - **Step 1.5's patch (sitting 15)** carries sitting 11's shell items (the title bar, the picker's +) and the app icon (D191), with sittings 14 and 15's work and Export 4.
+
+  🟡 (my call)
+  - **Step 1.7's patch** (C19, C20, S7) comes with the last sitting before step 1.7 continues.
+
+  Refines D180.
+
+**Sitting 11 adds twelve tokens,** which go out with Export 4 at sitting 14 (192 in all, 18 type styles): in `number`, `map-zoom-min` 0.25, `map-zoom-max` 4, `map-zoom-labels` 0.6, `map-zoom-labels-all` 1.2, `map-zoom-label-detail` 2, `map-zoom-links-thin` 0.6, `map-label-mid-min-links` 4; in `map-size`, `map-link-thin-width` 0.75, `map-label-gap` 4, `map-label-halo-width` 3; in `size`, `size-titlebar` 48, `size-caption-button` 46. `map-label-halo`'s usage note names its width. The generator needs no change: the families exist since D172. The Design System has six new cards (MapLabels, MapControls, MapLegend, MapHoverCard, LinkPopover, TitleBar), ten updated (CategoryPicker, Sidebar, PageLayout, EmptyState, Toast, MapNode, MapLink, Menu, Popover, and the Logos README) and the README section "The map's labels, controls and home". The canvas has the page "C19–C20–S7 · The map (sitting 11)" with 32 boards, and the picker's + redrawn on 21 C9, S5 and S6 boards.
+
+### Design sitting 14 (2026-12-21)
+- ✅ D199 **Linking: Link to… and the link type picker (C11).** Nikos chose the picker's form from three drawn on the sheet: **five rows** (A), each with its A1 glyph, its name, what it means and its key (1–5). Set aside: five tiles (B) and a plain menu that links on one click (C).
+
+  🟡 (my calls)
+  - **Where linking starts:** "+ Link" in the Links section, Link to… in the paper's More and in a finding's More (that finding is where it starts), a Related row's Link, a Shift-drag's drop on the map and the link popover's Change type (D195).
+  - **Link to…** (LinkTarget): a 360 popover (`size-popover-l`) with a field that finds the papers in your vault by title, author and year, your findings by their words and leads by their claims; a paper's matching findings under it, indented; an empty field lists the 5 papers you opened last. Where you started, its own findings and its paper are left out; "Linked · Supports" marks a pair that is already linked, which can still take another type. Enter picks; the popover then becomes the picker.
+  - **The picker:** the other end at the top; the five types as a radio group in MapLink's order; the link read as a sentence from where you started ("Ferracioli-Oda 2013 **supports** Auld 2017"); **Swap** for supports and extends; an optional note in your words (up to 1,000 characters); Cancel and Link, which waits for a type. A type the two ends already share is greyed, "Already linked".
+  - **Keys:** 1–5 choose, ↑ ↓ move, Enter links, Esc steps back to Link to… (or closes).
+  - **After Link:** the new row is tinted with `selection` for 2 s, and a toast says "Linked · Undo". Linking a paper or a finding to an open lead resolves it (F-08).
+  - **On the map** (step 1.7): the picker opens at a Shift-drag's drop, both ends known, while the line waits in `map-link-active-stroke`; Change type puts it in the link popover's place, the type chosen and the note kept, with Save.
+
+  Cards: LinkTypePicker, LinkTarget (new); PaperViewFrame, FindingEditor, LinkPopover, MapControls, Menu, Toast. Canvas: "C11–C12–C14 · Links, related and attachments", rows 1 and 6. Refines D98, D195, D196.
+- ✅ D200 **Links on a paper, grouped by type (C11).** Nikos chose, from three drawn on the sheet: **grouped by type** (B). Set aside: one list in type order (A) and grouped by paper (C).
+
+  🟡 (my calls)
+  - **Groups** in MapLink's order, empty ones left out; supports and extends split by direction, from this paper's side: "Supports" (from this paper), then "Supported by" (to it); likewise "Extends" and "Extended by". Each group's label: its glyph (turned round for the "by" groups), its words and a count, in the style of a finding's "Finding 1".
+  - **A row:** the other end (a paper's title in the row style; a finding's or a lead's words in your words), then the first author and year ("Auld F et al. · 2017", compact, as the map's labels); "From your finding 3" when a finding of this paper holds the link; your note in your words with its rule, as the link popover shows it. The row opens the other end; More: Open, Change type…, Edit note (F2), Swap direction (one-way only), Delete (to Trash, "Moved the link to Trash · Undo").
+  - **The note** is edited in place, ruled like a finding's block, and saved when you leave it (AS-10); Esc puts it back.
+  - **A finding's own links** also sit on its card, under its blocks, as compact rows.
+  - **Back:** after following a link, a Back button heads the paper view (and Alt ←) to return to the paper you came from, scrolled where you were.
+  - **Keyboard:** the section is a grid (D156): ↑ ↓, → to More, Enter, F2, Del.
+
+  Cards: LinkList (new); FindingCard, PaperViewFrame, Menu, Toast, EmptyState. Canvas: row 2. Refines D96, D156, D157.
+- ✅ D201 **The Related prompt and the hint at save (C12, from step 1.6).** 🟡 (my calls; the plan's defaults)
+  - **Where:** its kept place between Findings and Categories; open while processing and on an Inbox paper, folded once processed. On a paper nobody has started, it comes after the Abstract, with Links and Attachments.
+  - **The top 5** papers or findings (08's score), never the paper itself, its own findings, what's already linked or Trash, as PaperRow's related variant: the row as everywhere, then **why** in plain words, the strongest first ("Similar meaning · cites this paper · same category: Melatonin"). A finding shows a graphite dot and its takeaway in your words.
+  - **Link** opens the picker on the row, both ends known; **Not related** folds the row, with "Marked not related · Undo". A linked row stays, saying "Linked · Supports".
+  - **States:** three still skeleton rows while loading (under 1 s); "Nothing more to suggest" once all are answered; "Nothing related yet".
+  - **Logging (D66):** each answer with its features; what you leave unanswered is logged as "ignored", with nothing on screen.
+  - **The hint at save:** on Find papers, under a saved paper, "3 related in your vault", which opens the paper with Related unfolded; only when there are some.
+
+  Card: RelatedPrompt (new); PaperRow, PaperViewContent, Toast, EmptyState. Canvas: row 4. Refines D12, D66, D139.
+- ✅ D202 **Attachments (C14).** Nikos chose, for a link attachment: **nothing fetched** (A): the row shows the link's domain and address and your caption; BioVault sends no request to the page until you open it, in your browser (D65; R-14). Set aside: fetching the page's title once (B).
+
+  🟡 (my calls)
+  - **The section:** after Links, before the Abstract; "+ Attachment" opens Add a link and Choose an image…; Ctrl V with the section focused pastes a link or an image; an image dropped on the paper view lands here.
+  - **Rows:** a link (`attachment`, the domain, the address, your caption); an image (a 48 thumbnail, `size-thumbnail`; its name, type, size and date; your caption). Found via comes first, then newest first. More: Open, Edit caption, Copy link, Remove.
+  - **Images:** PNG, JPEG, WebP and GIF; **over 20 MB asks first** ("Add anyway"); anything else is refused in words ("notes.pdf isn't an image … PDFs come later"). An image that can't be opened keeps its row. A link is checked on Add, never while typing.
+  - **Removing** isn't Trash (F-13 lists papers, findings, links, leads and categories): "Removed dose-response.png · Undo".
+  - **The viewer:** a dialog over the scrim, the image at its largest that fits, its caption, Open in your image viewer, Close; ← → between the paper's images.
+  - **Found via at save:** on Find papers, "Add where you found it" opens a link field under the saved row; the link becomes the paper's first attachment and the Inbox row reads "found via reddit.com".
+  - **On a finding:** its More gets Add attachment; its attachments show under its blocks.
+
+  Card: AttachmentRow (new); PaperRow, FindingEditor, FindingCard, Menu, Toast, EmptyState. Canvas: row 5. Token: `size-thumbnail` 48. Refines D65, D139.
+- ✅ D203 **The paper view's Links and Attachments, and the 12-link worst case (S5).** 🟡 (my calls)
+  - **The order from step 1.5:** notices · state line · title · authors · journal and year · identifiers · labels · trial numbers · Findings · Related (1.6) · Categories · Links · Attachments · Abstract. A paper nobody has started keeps the Abstract first, then Related, Links and Attachments; at Process they move above it with Findings and Categories (D108).
+  - **The worst case** (D168) is drawn at 560 and 480 as the whole scroll: 6 findings, 4 categories, 12 links in all seven groups (papers, a finding and a lead among the ends, two from this paper's findings), 2 attachments. Nothing overflows; titles and notes stop at two lines.
+  - **The vault item** counts links too: "1 finding · 3 links" (PaperRow).
+
+  Cards: PaperViewContent, PaperRow. Canvas: row 3 (with the window at L, linking from the Vault). Refines D108, D150, D168, D185.
+- ✅ D204 **Export 4.** 🟡 (my call; the plan's default) Frozen at the end of this sitting: 193 tokens in 12 families and 18 type styles, sitting 11's twelve (D192, D194) and `size-thumbnail` (D202). Thirteen CSS variables added, none removed or changed; the generator needs no change. It **rides inside step 1.5's interface patch** at sitting 15, as Export 3.3 did inside step 1.4's (D187), since nothing builds on it before then. Files: `export-4/` (`tokens.json`, `EXPORT-4.md`, the `theme.gen.ts` it generates, `SHA256SUMS.txt`). The canvas's copy of the Design System is brought up to it.
+
+  Refines D187, D198.
+- ✅ D205 **Two follow-ups from the coding side's review (D189, D190).** 🟡 (my calls; the plan's defaults)
+  - **PaperRow's Inbox row shows More only,** as sitting 13's boards and the build have it; Process stays in the paper view (D189).
+  - **`unignoreSuggestion` left step 1.4's command contract** (D190): adding a suggestion already un-ignores it (D176). The contract (`step-1.4/sitting-13/command-contract.md`) now says so.
+
+  Card: PaperRow (README and preview). Refines D176, D180.
+
+**Sitting 14 adds one token** (`size-thumbnail` 48px, in `size`), which goes out with Export 4 (193 in all). The Design System has five new cards (LinkTypePicker, LinkTarget, LinkList, RelatedPrompt, AttachmentRow, group "Links, related and attachments"), eleven updated (PaperViewContent, PaperViewFrame, FindingEditor, FindingCard, PaperRow, LinkPopover, MapControls, SectionHeader, Menu, Toast, EmptyState) and the README section "Links, related and attachments". The canvas has the page "C11–C12–C14 · Links, related and attachments (sitting 14)" with 38 boards.
+
+### Design sitting 15 (2026-12-22)
+- ✅ D206 **Where leads wait: a Leads group on the Inbox page (S10, C13).** Nikos chose it over leads mixed into the papers and over a page of their own. With many open leads, the **five newest show, then "Show 7 more"** (his choice, over showing all of them).
+
+  🟡 (my calls)
+  - **The group** sits above the papers in the Inbox page's list, under its own label and count ("Leads 12"), newest noted first whatever the papers' sort; the papers follow under "Papers 17". With no open lead, the page is as it was.
+  - **The sidebar's Inbox count stays papers only** (F-04): a lead never makes the Inbox look unfinished.
+  - **A row:** the map's ◇ at the dot's size, the claim in your words, "Lead · open · noted 3 Dec 2026 · 1 attachment"; More, F2, Del and Shift F10 as on other rows.
+  - **"+ Lead"** in the page header, before Sort, puts a "New lead" draft at the top and opens it with its claim focused. Nothing is kept until the claim has text; Esc, or leaving with nothing typed, removes it.
+  - The lead that is open always shows its row, also beyond the five.
+
+  Cards: LeadCard (new); PaperRow, StatusMark, EmptyState. Canvas: "C13–S10–S8 · Leads and vault search", rows 1 and 2. Refines D27, D148.
+- ✅ D207 **A lead opens in the paper view (S10).** Nikos chose it over opening in place, in its row. Its header has **More and Close only** (his choice, over a "Link to…" button there): linking is "+ Link", in Links just below.
+
+  🟡 (my calls)
+  - **The parts:** the state line ("Lead · open · noted 3 Dec 2026"), the claim as the heading, then Links and Attachments, as on a paper. Never evidence labels, categories or findings.
+  - **The claim is edited in place:** click it, or F2; ruled as a finding's block; 1 to 1,000 characters, a count from 900; saved when you leave it, Esc puts it back, an emptied claim isn't saved. Enter finishes it, Shift Enter starts a new line.
+  - **A new lead** saves as you type from its first character. Until then there is nothing to act on: no More, and "+ Link" and "+ Attachment" are disabled.
+  - **More:** Link to…, Edit claim, Re-open (resolved only), Delete.
+
+  Cards: LeadCard, PaperViewFrame, PaperViewContent, Menu. Canvas: rows 2 and 3. Refines D27, D140.
+- ✅ D208 **Resolving, re-opening and deleting a lead.** Nikos chose the words: **how, by what the link says** ("supported by your finding 3 of Ferracioli-Oda 2013", "contradicted by Kennaway 2022"), over a plain "by …".
+
+  🟡 (my calls)
+  - **Resolved** by linking a paper or a finding to it, from either end and with any type (F-08); a link between two leads resolves neither. "Resolved · Undo". The ◇ and the claim step back, the count drops at once, and the row stays until you move on, then folds away (D148).
+  - **From a lead, supports and extends point at it:** the evidence supports the claim. Swap turns them round.
+  - **Re-open** keeps its links; "Re-opened · Undo". Deleting the link that resolved it opens it again too.
+  - **Delete:** to Trash with its links (D53), "Moved the lead to Trash · Undo".
+
+  Cards: LeadCard, LinkTypePicker, LinkList, Toast. Canvas: row 3. Refines D53, D148, D199.
+- ✅ D209 **Add link starts a lead when the link isn't a paper's.** 🟡 (my calls; Nikos looked at the boards: "The rest look good") A link with a DOI or PMID adds the paper, as before (D159). Any other says so ("No DOI or PMID in this link. If it's a paper's page, copy its DOI from there; any other link can start a lead.") and offers **New lead**: the Inbox page opens with a new lead holding the link. Leaving it without a claim asks first: "Discard this lead? Its link goes too."
+
+  Card: PasteDoiPopover. Canvas: row 4. Refines D159.
+- ✅ D210 **Leads on the map (step 1.7).** 🟡 (my calls; as D209) The ◇ of an open lead near what it links to; a resolved one fades to `map-lead-resolved-alpha`; "New lead here" on the ground's menu opens a new lead in the paper view. Card: MapNode. Canvas: the two map boards. Refines D98, D195.
+- ✅ D211 **Vault search: one list, each row says what matched (S8, step 1.6).** Nikos chose it over two groups (what matches your words, then what is similar in meaning).
+
+  🟡 (my calls)
+  - The search row heads the Vault pane; from Home's box in My vault too. Keyword and meaning together, best match first; at most 200.
+  - Under each title, the field and a snippet with your words in 600 ("Finding 2 · Takeaway"), or "Similar meaning". A finding's match sits on its paper's row and opens at that finding. Leads are among the results; any filter leaves them out.
+  - In a category, the search covers it and its sub-categories, with a way to search all of the vault.
+
+  Cards: VaultSearch (new); ListPane, VaultFilterBar. Canvas: the eight S8 search boards. Refines D122, D186.
+- ✅ D212 **Two rules the audit wrote down, and the audit itself.** Nikos asked for an audit of everything new before the patch, "so I can be sure that the design language and principles still apply to everything on the app". It read 175 boards (sittings 10 to 15), 39 cards and the app as built, by script and by eye.
+  - **Tints on content are square**, edge to edge in lists and `space-2` past the text in the paper view. Corners belong to controls and surfaces. (Nikos pointed at the rounded selected finding.)
+  - 🟡 **A row's main line is 16/22, whoever wrote it:** a title in `paper-title-row` (500), your words in the reading face's italic (400). Your words read or written in full are 16/26.
+  - The findings and their fixes are in `audit-report.md`: 73 boards and 34 cards on the design side, 17 items in the app (D213). No token changed.
+
+  Refines D133, D154, D185.
+- ✅ D213 **Step 1.5's interface patch.** 🟡 (my calls, as D180 set it up) `step-1.5-interface.patch` (base `37382d3`), against `command-contract.md`: typed links, leads and attachments (D199, D200, D202, D203, D206–D209).
+  - **It also carries:** Export 4 (D204); the title bar (D192); the picker's + without its circle; the app icon from the master (D191, D109), Windows only; and the audit's 17 fixes to what is already built (D212).
+  - **Three changes to the window's settings:** `decorations` off, for the title bar; Tauri's own file drop off, since on Windows it takes over the page's drag and drop, which dropping an image needs and which step 1.4's drags need too; `data:` images allowed.
+  - **Not in it:** vault search (1.6), leads on the map (1.7), and Snap Layouts' flyout on hovering Maximise, which D192 allows and only Windows code can add.
+  - **Where the build was right, the boards moved:** a site without "www.", your words at 16/22 in the picker's header, a new lead with nothing to act on yet.
+
+  Refines D109, D180, D187, D192, D198, D204.
+
+**Sitting 15 adds no token** (193, Export 4). The Design System has two new cards (LeadCard, VaultSearch, group "Leads and vault search"), and most others touched by the audit. The canvas has the page "C13–S10–S8 · Leads and vault search (sitting 15)".
+
+### P1 step 1.5: the handover (2026-12-22)
+- 🟡 D214 (my calls; the last point is human-owned, decided by Nikos) **Typed links, leads and attachments** (F-07, F-08). Step 1.5's interface patch is applied with Export 4, and the core is built to its command contract (D180, D213): 23 commands and migration 0006. The generated bindings match the patch's, apart from the order of two types and your words' versions (last below).
+  - **The contract's three questions:**
+    1. **Images as `data:` URLs: keep.** A 20 MB image takes 1.7 s to show in a debug build on the desktop, 40 MB 3.2 s; most images are far smaller.
+    2. **`attachImage` in base64: keep.** 20 MB takes 0.8 s to attach, 40 MB 1.5 s, same build. The command runs off the main thread, so the window never stops answering (the longest frame was 0.3 s, at 40 MB).
+    3. **When a removed attachment's file goes: the op log already decides.** Removing is a `delete` op and Undo a `restore`, so the row and the file stay. 05's purge (30 days, built in step 1.8) removes the row, and the file once no attachment names it. Trash never lists it.
+  - **A lead's state is worked out when it's read.** It is resolved while its `status` says so *and* the link that resolved it shows. Deleting that link, or moving what it joins to Trash, opens the lead with no write of its own; Undo or restoring resolves it again as it was. Re-open writes the status alone.
+  - **One link of a type per pair, whichever way it points.** Undo is held to it too: a link or an attachment isn't brought back if the same was made meanwhile. Links are hidden, not deleted, while an end is in Trash (D53).
+  - **Link to…** matches the start of words, as the interface marks them. A finding matches on all its blocks' words and brings its paper's row. At most 100 papers and 100 leads. "Cafe" doesn't find "Café" yet; vault search settles that (1.6).
+  - **Images** are named by their SHA-256 plus their type's extension, read-only, and checked against that name each time they're shown. A damaged or missing one is refused; adding the image again mends it.
+  - **What the check on Windows found, all fixed:**
+    - **One quick click on the title bar, as a touchpad's tap, stopped it from moving the window** until a restart. Tauri's `data-tauri-drag-region` starts a move on the press, and tao 0.38 then waits for a move that never ends. The move now starts when the pointer moves (`app/src/lib/window.ts`).
+    - **A block dragged up onto its neighbour went nowhere:** it always landed after the block it was dropped on (step 1.4). It now takes that block's place, as Alt ↑ ↓ do.
+    - **A drop could seem to do nothing:** the new row, or why there was none, was below the fold. The view now scrolls to Attachments.
+  - **What works there:** the title bar's drag (the sidebar's head too), double-click and three buttons; an image, a PDF and a 24 MB image dropped on the paper view; a block and a category dragged; the viewer; a lead resolved and opened again; a copy of a schema 1 vault upgraded to 6. The files were dropped from a small test window, not from File Explorer.
+  - **Left for later**, in the [roadmap](10-roadmap.md#carried-over-from-the-step-15-handover): the title bar under a dialog, Snap Layouts, Android's icon.
+  - ✅ **Human-owned, decided by Nikos on 2026-12-22: a link's note, a lead's claim and an attachment's caption keep both versions** when two devices edit them, as your other words do. [05](05-sync-spec.md#merge-rules-per-data-type) named a link's note in two rows, "last writer wins" and "keep both", so it's out of the first; it didn't name the other two, so they're now in the second. Each carries its text's version (`note_version`, `text_version`, `caption_version`), and an edit sends back the one it started from, as `base`: `setLinkNote`, `changeLink`, `setLeadText` (which answers with the lead, since a claim is saved as you type) and `setCaption`. Words that arrive while you're in the field aren't taken, and a field left as it was saves nothing, so an old text never writes over a newer one; Change type… and Swap send no note unless you edited it. This departs from D213's contract, which sent no `base`.
+
+  Closes D213's handover. Refines D53, D192, D199, D202, D208.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

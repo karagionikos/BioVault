@@ -55,3 +55,21 @@ export function gap(name: string): number {
   const value = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`);
   return parseFloat(value) || 0;
 }
+
+/** Keeps Tab inside `root` (dialogs, popovers with controls). */
+export function trapTab(
+  e: Pick<KeyboardEvent, "key" | "shiftKey" | "preventDefault">,
+  root: HTMLElement | null,
+) {
+  if (e.key !== "Tab") return;
+  const items = focusables(root);
+  if (!items.length) return;
+  const [first, last] = [items[0], items[items.length - 1]];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}

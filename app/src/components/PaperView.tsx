@@ -2,22 +2,17 @@
 // or over Home's ground beside the list pane. Its header holds the paper's verbs (Save for a
 // preview; Process, then Read, for an Inbox paper nobody has started; Read and the processing
 // checklist while processing), More and Close; under it the notices, the state line, the paper's
-// details, its labels and trial numbers, its findings and categories once processing starts, and
-// the abstract.
+// details, its labels and trial numbers, its findings and categories once processing starts, its
+// links and attachments (step 1.5, D203), and the abstract.
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   commands,
+  type Attachment,
   type CategoryNode,
+  type End,
   type LabelKind,
+  type Link,
   type Match,
   type Paper,
   type Processing,
@@ -39,13 +34,13 @@ import {
   trialLink,
 } from "../lib/format";
 import { duration } from "../lib/dom";
-import { count as countOf } from "../lib/format";
 import { needs, shownStatus } from "../lib/processing";
 import {
   forgetMoment,
   holdMoment,
   momentTaken,
   playMoment,
+  rememberOpened,
   startLookup,
   useLookup,
   useMoments,
@@ -54,12 +49,18 @@ import {
   type Lookup,
 } from "../state";
 import { InVault, PanelLabels, Unverified } from "./badges";
+import { addItems, type AddRequest } from "./attachmentMenu";
+import { AttachmentsSection } from "./Attachments";
 import { Checklist } from "./categories";
 import { Findings } from "./Findings";
 import { CategoryPicker } from "./Picker";
 import { Empty, Notice } from "./feedback";
 import { Icon, Spinner } from "./Icon";
-import { MenuButton, Tip, type MenuItem } from "./overlays";
+import { Frame, Section } from "./Frame";
+import { useFresh } from "./fresh";
+import { LinksSection } from "./Links";
+import { LinkTo } from "./LinkTo";
+import { MenuButton, type MenuItem } from "./overlays";
 
 export type ViewTarget =
   { kind: "preview"; record: SourceRecord; match: Match | null } | { kind: "paper"; id: string };
@@ -70,11 +71,13 @@ type MenuActions = {
   copy: (what: string, value: string) => void;
   edit?: (paper: Paper) => void;
   deleted?: (id: string) => void;
+  /** Link to… (D199): in the paper view, where the popover has its place. */
+  link?: () => void;
 };
 
 /**
- * The paper's More menu in step 1.3 (Menu, D150): Refresh details, Copy DOI, Open in ›, Delete;
- * a hand-entered paper: Edit details, Look it up again, Delete. The paper view and its row in the
+ * The paper's More menu (Menu, D150): Refresh details, Copy DOI, Open in ›, Link to… (in the
+ * paper view, step 1.5), Delete; a hand-entered paper: Edit details, Look it up again, Delete. The paper view and its row in the
  * Inbox share it (D178).
  */
 function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): MenuItem[] {
@@ -99,6 +102,7 @@ function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): 
         })),
       });
   }
+  if (paper && on.link) more.push({ label: "Link to…", icon: "add-link", onSelect: on.link });
   if (paper)
     more.push({
       label: "Delete",
@@ -155,6 +159,11 @@ export function RowMore({
 export function PaperView({
   target,
   focusKey,
+  finding,
+  back,
+  scrollTo = 0,
+  onScroll,
+  onOpen,
   onClose,
   save,
   onDeleted,
@@ -165,6 +174,14 @@ export function PaperView({
   target: ViewTarget;
   /** Changes when focus should go to the title: a paper opened by a click (D140, D156). */
   focusKey: number;
+  /** Followed here by a link to this finding (D200): it comes into view, tinted, and has the focus. */
+  finding?: string | null;
+  /** You came by a link: the way back, and where this was scrolled. */
+  back?: { to: string; go: () => void } | null;
+  scrollTo?: number;
+  onScroll?: (top: number) => void;
+  /** A link's other end; `from`: this paper's title, for Back. */
+  onOpen?: (end: End, from: string) => void;
   onClose: () => void;
   /** A preview's Save, as its row has it (C6). */
   save?: ReactNode;
@@ -178,6 +195,8 @@ export function PaperView({
   const [loaded, setPaper] = useState<Paper | null>(null);
   const [work, setWork] = useState<{ id: string; processing: Processing } | null>(null);
   const [nodes, setNodes] = useState<CategoryNode[]>([]);
+  const [links, setLinks] = useState<Link[]>([]);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const id = target.kind === "paper" ? target.id : null;
   // The paper shown is the one asked for: one loaded for an earlier target counts for nothing.
   const paper = loaded && loaded.id === id ? loaded : null;
@@ -198,20 +217,30 @@ export function PaperView({
       () => setWork(null),
     );
     void commands.categories().then(setNodes, () => {});
+    void commands.links({ kind: "Paper", id }).then(setLinks, () => {});
+    void commands.attachments({ kind: "Paper", id }).then(setAttachments, () => {});
   }, [id]);
   useVault(load);
   const processing = work && work.id === id ? work.processing : null;
   const moment = useMoment(id, paper, processing);
   const lookup = useLookup(id);
+  // Link to… offers the papers you opened last first (LinkTarget).
+  const known = paper?.id;
+  useEffect(() => {
+    if (known) rememberOpened(known);
+  }, [known]);
   const record = target.kind === "preview" ? target.record : paper?.record;
 
   const body = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const addFinding = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const placed = useRef<string | null>(null);
   // Another paper starts at its top (D156); the scroll event clears the header's hairline.
   const preview = target.kind === "preview" ? target.record : null;
   useLayoutEffect(() => {
+    // Coming Back, the effect below then puts it where it was.
+    placed.current = null;
     body.current?.scrollTo?.({ top: 0 });
   }, [id, preview]);
   // Once per request, when the title is there: the paper may still be loading.
@@ -219,8 +248,36 @@ export function PaperView({
   useLayoutEffect(() => {
     if (focusKey === focused.current || !title.current) return;
     focused.current = focusKey;
-    title.current.focus();
+    if (!finding) title.current.focus({ preventScroll: scrollTo > 0 });
   });
+  // Back: scrolled where it was, once its contents are in.
+  useLayoutEffect(() => {
+    if (!scrollTo || !paper || !processing || placed.current === paper.id) return;
+    placed.current = paper.id;
+    body.current?.scrollTo?.({ top: scrollTo });
+  });
+  // A finding you followed a link to: in view, focused, and tinted for a moment (D200).
+  const [found, setFound] = useState<string | null>(null);
+  const reached = useRef<string | null>(null);
+  useEffect(() => {
+    if (!finding || !processing || reached.current === finding) return;
+    const at = body.current?.querySelector<HTMLElement>(`[data-finding="${finding}"]`);
+    if (!at) return;
+    reached.current = finding;
+    at.scrollIntoView?.({ block: "center" });
+    at.focus({ preventScroll: true });
+    setFound(finding);
+    const over = window.setTimeout(() => setFound(null), 2000);
+    return () => window.clearTimeout(over);
+  }, [finding, processing]);
+
+  // Linking (D199): Link to… from this paper or one of its findings, under what opened it.
+  const [linking, setLinking] = useState<{
+    from: End;
+    at: { current: HTMLElement | null };
+  } | null>(null);
+  const { fresh, made, mark } = useFresh();
+  const [adding, setAdding] = useState<(AddRequest & { finding: string }) | null>(null);
 
   if (!record) {
     return (
@@ -235,6 +292,41 @@ export function PaperView({
     startLookup(paper.id, true);
     void commands.refreshDetails(paper.id, only);
   };
+  const end = (over: Partial<End> = {}): End => ({
+    kind: "Paper",
+    id: paper?.id ?? "",
+    text: record.title,
+    paper: paper?.id ?? null,
+    number: null,
+    authors: record.authors.map((a) => a.name),
+    year: record.year ?? null,
+    status: paper?.status ?? null,
+    retracted: ["retracted", "withdrawn_preprint"].includes(paper?.labels.retraction ?? ""),
+    lead: null,
+    resolved_by: null,
+    ...over,
+  });
+  const linkFrom = (from: End, at: HTMLElement | null) => setLinking({ from, at: { current: at } });
+  /** Link to… and Add attachment, in a finding's More (step 1.5). */
+  const findingItems = (finding: string): MenuItem[] => [
+    {
+      label: "Link to…",
+      icon: "add-link",
+      onSelect: () => {
+        const at = processing?.findings.findIndex((f) => f.id === finding) ?? 0;
+        const words = processing?.findings[at]?.blocks.find((b) => b.kind === "Takeaway")?.text;
+        linkFrom(
+          end({ kind: "Finding", id: finding, number: at + 1, text: words ?? "" }),
+          document.activeElement as HTMLElement | null,
+        );
+      },
+    },
+    {
+      label: "Add attachment",
+      icon: "attachment",
+      items: addItems((what) => setAdding((a) => ({ what, n: (a?.n ?? 0) + 1, finding }))),
+    },
+  ];
   const deleteFinding = (finding: string) =>
     void commands.deleteFinding(finding).then(() => {
       addFinding.current?.focus();
@@ -258,6 +350,7 @@ export function PaperView({
     copy,
     edit: onEdit,
     deleted: onDeleted,
+    link: () => linkFrom(end(), document.activeElement as HTMLElement | null),
   });
 
   const header = (
@@ -297,12 +390,16 @@ export function PaperView({
     </>
   );
 
+  const abstract = <Abstract key="abstract" record={record} waiting={!!lookup && !lookup.done} />;
   return (
-    <Frame onClose={onClose} header={header} scrolled={scrolled}>
+    <Frame onClose={onClose} header={header} back={back} scrolled={scrolled}>
       <div
         className="paper-body"
         ref={body}
-        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
+        onScroll={(e) => {
+          setScrolled(e.currentTarget.scrollTop > 0);
+          onScroll?.(e.currentTarget.scrollTop);
+        }}
       >
         {paper && moment.back && (
           <div className="paper-notices">
@@ -350,103 +447,113 @@ export function PaperView({
             }
           />
           <Trials ids={record.trial_ids} />
-          {paper && processing && moment.sections && (
-            <>
-              <Section
-                kind="findings"
-                label="Findings"
-                count={processing.findings.length}
-                open={moment.started}
-                reveal={moment.focusDraft + moment.addRequest}
-                action={
-                  <>
-                    <button
-                      ref={addFinding}
-                      type="button"
-                      className="button quiet small"
-                      onClick={moment.addFinding}
-                    >
-                      <Icon name="add" />
-                      Add finding
-                    </button>
-                    {/* A single finding has no header of its own: its menu is the section's. */}
-                    {processing.findings.length === 1 && (
-                      <MenuButton
-                        label="More: Finding"
-                        icon="more"
-                        className="button quiet icon-only small"
-                        items={[
-                          {
-                            label: "Delete finding",
-                            icon: "delete",
-                            danger: true,
-                            onSelect: () => deleteFinding(processing.findings[0].id),
-                          },
-                        ]}
-                      />
-                    )}
-                  </>
-                }
-              >
-                <Findings
-                  paper={paper.id}
-                  findings={processing.findings}
-                  editing={moment.editing}
-                  draft={processing.findings.length === 0}
-                  focusDraft={moment.focusDraft}
-                  addRequest={moment.addRequest}
-                  onDelete={deleteFinding}
-                  onWorking={moment.typing}
-                />
-              </Section>
-              <Section kind="categories" label="Categories" count={processing.categories.length}>
-                <CategoryPicker
-                  paper={paper.id}
-                  chosen={processing.categories}
-                  nodes={nodes}
-                  processed={!moment.editing}
-                  onOpen={onOpenCategory}
-                />
-              </Section>
-            </>
-          )}
-          <Abstract record={record} waiting={!!lookup && !lookup.done} />
+          {/* One list, so a section keeps its state when Process turns the order round (D108, D203). */}
+          {[
+            ...(moment.sections || !paper ? [] : [abstract]),
+            ...(paper && processing && moment.sections
+              ? [
+                  <Section
+                    key="findings"
+                    kind="findings"
+                    label="Findings"
+                    count={processing.findings.length}
+                    open={moment.started}
+                    reveal={moment.focusDraft + moment.addRequest}
+                    action={
+                      <>
+                        <button
+                          ref={addFinding}
+                          type="button"
+                          className="button quiet small"
+                          onClick={moment.addFinding}
+                        >
+                          <Icon name="add" />
+                          Add finding
+                        </button>
+                        {/* A single finding has no header of its own: its menu is the section's. */}
+                        {processing.findings.length === 1 && (
+                          <MenuButton
+                            label="More: Finding"
+                            icon="more"
+                            className="button quiet icon-only small"
+                            items={[
+                              ...findingItems(processing.findings[0].id),
+                              {
+                                label: "Delete finding",
+                                icon: "delete",
+                                danger: true,
+                                onSelect: () => deleteFinding(processing.findings[0].id),
+                              },
+                            ]}
+                          />
+                        )}
+                      </>
+                    }
+                  >
+                    <Findings
+                      paper={paper.id}
+                      findings={processing.findings}
+                      editing={moment.editing}
+                      draft={processing.findings.length === 0}
+                      focusDraft={moment.focusDraft}
+                      addRequest={moment.addRequest}
+                      onDelete={deleteFinding}
+                      more={findingItems}
+                      links={links}
+                      attachments={attachments}
+                      adding={adding}
+                      found={found}
+                      onOpen={(far) => onOpen?.(far, record.title)}
+                      onWorking={moment.typing}
+                    />
+                  </Section>,
+                  <Section
+                    key="categories"
+                    kind="categories"
+                    label="Categories"
+                    count={processing.categories.length}
+                  >
+                    <CategoryPicker
+                      paper={paper.id}
+                      chosen={processing.categories}
+                      nodes={nodes}
+                      processed={!moment.editing}
+                      onOpen={onOpenCategory}
+                    />
+                  </Section>,
+                ]
+              : []),
+            ...(paper
+              ? [
+                  <LinksSection
+                    key="links"
+                    node={{ kind: "Paper", id: paper.id }}
+                    links={links}
+                    fresh={fresh}
+                    made={made}
+                    onLink={(button) => linkFrom(end(), button)}
+                    onOpen={(far) => onOpen?.(far, record.title)}
+                  />,
+                  <AttachmentsSection
+                    key="attachments"
+                    owner={{ kind: "Paper", id: paper.id }}
+                    attachments={attachments}
+                  />,
+                ]
+              : []),
+            ...(moment.sections || !paper ? [abstract] : []),
+          ]}
         </div>
       </div>
+      {linking && (
+        <LinkTo
+          anchor={linking.at}
+          from={linking.from}
+          onClose={() => setLinking(null)}
+          onLinked={(link) => mark(link.id)}
+        />
+      )}
     </Frame>
-  );
-}
-
-/** The panel and its header: one sticky row, 48 high, with Close at the right edge (D140). */
-function Frame({
-  header,
-  onClose,
-  scrolled,
-  children,
-}: {
-  header: ReactNode;
-  onClose: () => void;
-  scrolled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <aside className="paper-panel" aria-label="Paper" data-region="panel">
-      <ResizeHandle />
-      <div className={`paper-header${scrolled ? " scrolled" : ""}`}>
-        {header}
-        <Tip text="Close the paper view" keys={["Esc"]}>
-          <button
-            type="button"
-            className="button quiet icon-only"
-            aria-label="Close the paper view"
-            onClick={onClose}
-          >
-            <Icon name="close" />
-          </button>
-        </Tip>
-      </div>
-      {children}
-    </aside>
   );
 }
 
@@ -659,6 +766,7 @@ function DetailsLine({ lookup }: { lookup: Lookup | null }) {
     ? `${lookup?.refresh ? "Refreshing details from" : "Looking up details in"} ${list(asking.map((s) => sourceNames[s]))}…`
     : "";
   return (
+    // Always there, so it's announced when it fills; it takes no room while it's empty (D153).
     <p className="details-line" role="status">
       {text && (
         <>
@@ -833,153 +941,6 @@ function Abstract({ record, waiting }: { record: SourceRecord; waiting: boolean 
         )}
       </div>
     </Section>
-  );
-}
-
-/**
- * A section of the paper view (SectionHeader, C7, D140): the whole row folds it, chevron first, the
- * label, a bare count (none at 0); an action at the row's end. Folding is remembered on this device
- * per kind of section. `open`, when it first shows, and `reveal` changing open it (Process and Add
- * finding need the editor seen).
- */
-function Section({
-  kind,
-  label,
-  count,
-  action,
-  open,
-  reveal,
-  children,
-}: {
-  kind: "findings" | "categories" | "abstract";
-  label: string;
-  count?: number;
-  action?: ReactNode;
-  open?: boolean;
-  reveal?: number;
-  children: ReactNode;
-}) {
-  const key = `folded:${kind}`;
-  const [folded, setFolded] = useState(() => !open && localStorage.getItem(key) === "1");
-  const [seen, setSeen] = useState(reveal);
-  if (reveal !== seen) {
-    setSeen(reveal);
-    if (folded) setFolded(false);
-  }
-  const body = useId();
-  const toggle = () => {
-    localStorage.setItem(key, folded ? "0" : "1");
-    setFolded(!folded);
-  };
-  return (
-    <section className="paper-section" aria-label={label}>
-      <h3 className={`section-heading${action ? " with-action" : ""}`}>
-        <button
-          type="button"
-          className="section-toggle"
-          aria-expanded={!folded}
-          aria-controls={body}
-          onClick={toggle}
-        >
-          <Icon name={folded ? "chevron-right" : "chevron-down"} />
-          {label}
-          {!!count && <span className="count">{countOf(count)}</span>}
-        </button>
-        {action}
-      </h3>
-      <div id={body} className="section-body" hidden={folded}>
-        {children}
-      </div>
-    </section>
-  );
-}
-
-/**
- * The panel's edge (D140, D121): its hairline at rest, a 2 px line on hover. A focusable separator
- * with its width in pixels: ← and → move it 16 (64 with Shift), Home and End go to the limits, a
- * double-click restores the default share. The share is kept on this device, never synced.
- */
-function ResizeHandle() {
-  const handle = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const canvas = () => handle.current?.closest<HTMLElement>(".canvas");
-  const panel = () => handle.current?.parentElement;
-  const apply = (share: number | null) => {
-    const c = canvas();
-    if (!c) return;
-    if (share === null) {
-      c.style.removeProperty("--panel-share");
-      localStorage.removeItem("panel-share");
-    } else {
-      c.style.setProperty("--panel-share", String(share));
-    }
-    // Keep the share it shows, so dragging back answers at once (07).
-    const shown = panel()?.getBoundingClientRect().width ?? 0;
-    if (share !== null && c.clientWidth) {
-      const kept = shown / c.clientWidth;
-      c.style.setProperty("--panel-share", String(kept));
-      localStorage.setItem("panel-share", String(kept));
-    }
-    setWidth(Math.round(shown));
-  };
-  useEffect(() => {
-    const saved = localStorage.getItem("panel-share");
-    const c = canvas();
-    if (saved && c) c.style.setProperty("--panel-share", saved);
-    // The value it announces follows the panel, also when the window changes size.
-    const p = panel();
-    if (!p || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    watch.observe(p);
-    return () => watch.disconnect();
-  }, []);
-  const toWidth = (px: number) => {
-    const c = canvas();
-    if (c?.clientWidth) apply(px / c.clientWidth);
-  };
-  return (
-    <div
-      ref={handle}
-      className="resize-handle"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Paper view width"
-      aria-valuenow={width}
-      tabIndex={0}
-      onDoubleClick={() => apply(null)}
-      onKeyDown={(e) => {
-        const step = e.shiftKey ? 64 : 16;
-        const keys: Record<string, () => void> = {
-          ArrowLeft: () => toWidth(width + step),
-          ArrowRight: () => toWidth(width - step),
-          Home: () => toWidth(0),
-          End: () => toWidth(10000),
-        };
-        if (keys[e.key]) {
-          e.preventDefault();
-          keys[e.key]();
-        }
-      }}
-      onPointerDown={(e) => {
-        const c = canvas();
-        if (!c) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        e.currentTarget.classList.add("dragging");
-        // From where you grabbed it: the panel keeps its width until the pointer moves (D178;
-        // measuring from the canvas's edge snapped it wider on a page, where the panel ends
-        // inside the page's column).
-        const startX = e.clientX;
-        const startWidth = panel()?.getBoundingClientRect().width ?? 0;
-        const move = (m: PointerEvent) => toWidth(startWidth + startX - m.clientX);
-        const up = () => {
-          handle.current?.classList.remove("dragging");
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", up);
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
-      }}
-    />
   );
 }
 

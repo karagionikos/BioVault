@@ -3,11 +3,11 @@
 //! written before sync existed (docs/05 § Operation).
 
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -18,6 +18,8 @@ use crate::{
 
 pub struct Vault {
     pub(crate) conn: Connection,
+    /// Where attached images are kept, beside the vault file (src/attachments.rs).
+    pub(crate) files: PathBuf,
     /// This device's id: in every stamp it makes and in `created_by_device`.
     device: Uuid,
 }
@@ -39,6 +41,7 @@ impl Vault {
         )?;
         Ok(Self {
             conn,
+            files: path.with_file_name("attachments"),
             device: device.parse()?,
         })
     }
@@ -105,6 +108,27 @@ impl Writer<'_> {
         self.op(kind, id, Action::SetField, Some(field), value, None)
     }
 
+    /// Sets a text you wrote, unless it says that already. An entity in Trash takes it too: a save
+    /// still on its way when you delete it comes back with Undo. `base`: as `op`'s.
+    pub fn set_words(
+        &mut self,
+        kind: Kind,
+        id: Uuid,
+        field: &str,
+        text: &str,
+        base: Option<Hlc>,
+    ) -> Result<()> {
+        let sql = format!("SELECT \"{field}\" FROM {} WHERE id = ?1", kind.table());
+        let now: Option<String> = self
+            .tx
+            .query_row(&sql, [id.to_string()], |row| row.get(0))
+            .optional()?;
+        match now.as_deref() == Some(text) {
+            true => Ok(()),
+            false => self.op(kind, id, Action::SetField, Some(field), text.into(), base),
+        }
+    }
+
     pub fn delete(&mut self, kind: Kind, id: Uuid) -> Result<()> {
         self.op(kind, id, Action::Delete, None, Value::Null, None)
     }
@@ -158,7 +182,11 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{papers::Status, suggest::SuggestionSource};
+    use crate::{
+        links::{LinkType, NodeKind, NodeRef},
+        papers::Status,
+        suggest::SuggestionSource,
+    };
 
     fn memory() -> Vault {
         Vault::open(Path::new(":memory:")).unwrap()
@@ -385,6 +413,18 @@ mod tests {
             )
             .unwrap();
         vault.delete(Kind::Lead, lead).unwrap();
+        // A lead with its link, resolved by a paper whose link is turned round and re-opened.
+        let url = Some("https://example.org/talk");
+        let claim = vault.create_lead("Early beats high.", url).unwrap().id;
+        let node = |kind, id| NodeRef { kind, id };
+        let (from, to) = (node(NodeKind::Paper, paper), node(NodeKind::Lead, claim));
+        let made = vault.create_link(from, to, LinkType::Supports, "").unwrap();
+        let (link, version) = (made.link.id, made.link.note_version);
+        vault
+            .change_link(link, LinkType::Extends, true, Some("Mine"), &version)
+            .unwrap();
+        vault.reopen_lead(claim).unwrap();
+        vault.undo_reopen(claim).unwrap();
         vault
             .set_field(Kind::Paper, paper, "details_verified", json!(true))
             .unwrap();

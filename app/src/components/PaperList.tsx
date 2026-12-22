@@ -1,8 +1,16 @@
 // Paper rows (C6, D139) in a grid (D156): one row per paper. ↑ ↓ move between papers (Home, End,
 // Page Up and Page Down too), → and Tab reach the row's actions, ← and Shift Tab go back, Enter
-// opens. With the paper view open, ↑ ↓ swap it at once and focus stays in the list.
+// opens. With the paper view open, ↑ ↓ swap it at once and focus stays in the list. From step 1.5 a
+// lead is a row too (D206): its claim in your words where a paper has its title.
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import type { Labels } from "../bindings.gen";
 import { metadataLine, rowAuthors } from "../lib/format";
 import { RowLabels } from "./badges";
@@ -10,10 +18,14 @@ import { RowLabels } from "./badges";
 export type Row = {
   key: string;
   title: string;
+  /** A lead's row (PaperRow's lead variant): `title` is its claim, and it has no labels. */
+  lead?: { resolved: boolean };
+  /** What stands above this row in the list: a group's label, "Show 7 more". */
+  above?: ReactNode;
   authors: string[];
   journal?: string | null;
   year?: number | null;
-  labels: Labels;
+  labels?: Labels;
   /** The leading mark: the status dot, or nothing for a result you don't have. */
   mark?: ReactNode;
   /** Badges that go first on the label line (Details unverified). */
@@ -39,6 +51,8 @@ export function PaperGrid({
   onOpen,
   onPointer,
   onAbove,
+  end,
+  onKey,
 }: {
   label: string;
   rows: Row[];
@@ -52,6 +66,10 @@ export function PaperGrid({
   onPointer?: (index: number | null) => void;
   /** ↑ on the first row: what sits above the grid in the same list (a category's sub-categories). */
   onAbove?: () => void;
+  /** After the last row: an empty group. */
+  end?: ReactNode;
+  /** A row's own keys (a lead's F2 and Del); `true` when it took the key. */
+  onKey?: (index: number, key: string) => boolean;
 }) {
   const [active, setActive] = useState(0);
   const grid = useRef<HTMLDivElement>(null);
@@ -94,7 +112,15 @@ export function PaperGrid({
       ArrowLeft: () => !onRow && row.focus(),
       Enter: () => onRow && onOpen(i, "enter"),
     };
-    if (go[e.key] && !(e.key === "Enter" && !onRow)) {
+    if (onRow && onKey?.(i, e.key)) e.preventDefault();
+    else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+      // Shift F10 opens the row's More, once it has loaded what it needs.
+      const more = row.querySelector<HTMLElement>(".row-actions [aria-haspopup=menu]");
+      if (!more) return;
+      e.preventDefault();
+      more.focus();
+      window.setTimeout(() => more.click(), 60);
+    } else if (go[e.key] && !(e.key === "Enter" && !onRow)) {
       e.preventDefault();
       go[e.key]();
     }
@@ -111,39 +137,51 @@ export function PaperGrid({
       onMouseLeave={() => onPointer?.(null)}
     >
       {rows.map((row, i) => (
-        <div
-          key={row.key}
-          role="row"
-          data-index={i}
-          data-key={row.key}
-          aria-rowindex={i + 1}
-          aria-selected={selected === i}
-          tabIndex={i === at ? 0 : -1}
-          className={`paper-row${selected === i ? " selected" : ""}${row.always ? "" : " quiet-actions"}${row.draft ? " draft" : ""}${row.tone ? ` ${row.tone}` : ""}${row.enter === undefined ? "" : " enter"}`}
-          style={{ "--enter": row.enter ?? 0 } as React.CSSProperties}
-          onFocus={(e) => e.target === e.currentTarget && setActive(i)}
-          onMouseEnter={() => onPointer?.(i)}
-          onClick={(e) => {
-            if ((e.target as HTMLElement).closest(".row-actions")) return;
-            setActive(i);
-            onOpen(i, "click");
-          }}
-        >
-          <div role="gridcell" className="row-main">
-            <span className="row-mark">{row.mark}</span>
-            <span className="row-title">{row.title || "Untitled"}</span>
-            <MetaLine authors={row.authors} journal={row.journal} year={row.year} />
-            <span className="row-labels">
-              {row.before}
-              {!row.draft && <RowLabels labels={row.labels} />}
-            </span>
-            {row.lines && <span className="row-lines">{row.lines}</span>}
+        <Fragment key={row.key}>
+          {row.above}
+          <div
+            role="row"
+            data-index={i}
+            data-key={row.key}
+            aria-rowindex={i + 1}
+            aria-selected={selected === i}
+            aria-label={
+              row.lead && !row.draft
+                ? `Lead, ${row.lead.resolved ? "resolved" : "open"}: ${row.title}`
+                : undefined
+            }
+            tabIndex={i === at ? 0 : -1}
+            className={`paper-row${row.lead ? ` lead${row.lead.resolved ? " resolved" : ""}` : ""}${selected === i ? " selected" : ""}${row.always ? "" : " quiet-actions"}${row.draft ? " draft" : ""}${row.tone ? ` ${row.tone}` : ""}${row.enter === undefined ? "" : " enter"}`}
+            style={{ "--enter": row.enter ?? 0 } as React.CSSProperties}
+            onFocus={(e) => e.target === e.currentTarget && setActive(i)}
+            onMouseEnter={() => onPointer?.(i)}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest(".row-actions")) return;
+              setActive(i);
+              onOpen(i, "click");
+            }}
+          >
+            <div role="gridcell" className="row-main">
+              <span className="row-mark">{row.mark}</span>
+              <span className="row-title">{row.title || "Untitled"}</span>
+              {!row.lead && (
+                <>
+                  <MetaLine authors={row.authors} journal={row.journal} year={row.year} />
+                  <span className="row-labels">
+                    {row.before}
+                    {!row.draft && row.labels && <RowLabels labels={row.labels} />}
+                  </span>
+                </>
+              )}
+              {row.lines && <span className="row-lines">{row.lines}</span>}
+            </div>
+            <div role="gridcell" className="row-actions">
+              {row.actions}
+            </div>
           </div>
-          <div role="gridcell" className="row-actions">
-            {row.actions}
-          </div>
-        </div>
+        </Fragment>
       ))}
+      {end}
     </div>
   );
 }
@@ -168,11 +206,11 @@ function MetaLine({
   return (
     <span className="row-meta" title={line}>
       {names}
-      {names && tail.length > 0 && " · "}
+      {names && tail.length > 0 && <span className="meta-dot"> · </span>}
       {tail.length > 0 && (
         <span className="meta-tail">
           {journal && <span className="meta-journal">{journal}</span>}
-          {journal && year && <span>&nbsp;·&nbsp;</span>}
+          {journal && year && <span className="meta-dot">&nbsp;·&nbsp;</span>}
           {year && <span>{year}</span>}
         </span>
       )}

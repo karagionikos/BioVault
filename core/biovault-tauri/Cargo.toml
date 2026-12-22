@@ -13,5 +13,7 @@ tauri-plugin-opener = "2.7"
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 specta-typescript = "=0.0.16"
+# Attached images travel to and from the interface as text (step 1.5); Tauri brings this version.
+base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1.29", features = ["serde"] }

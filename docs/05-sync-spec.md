@@ -51,8 +51,8 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 
 | Data | Rule | Detail |
 |---|---|---|
-| Scalar fields (title edits, link type/note, category name/parent, lead status, position, settings) | **Last writer wins** by HLC | Deterministic on both sides |
-| Your text (block `text` of takeaway, key result, note; link note) | **Keep both on concurrent edits** | An edit is concurrent if its `base` isn't the op it overwrote. The loser is kept as a **conflict version**; the block shows "2 versions — pick or merge". Nothing auto-blends text. |
+| Scalar fields (title edits, link type, category name/parent, lead status, position, settings) | **Last writer wins** by HLC | Deterministic on both sides |
+| Your text (block `text` of takeaway, key result, note; link note; lead claim; attachment caption) | **Keep both on concurrent edits** | An edit is concurrent if its `base` isn't the op it overwrote. The loser is kept as a **conflict version**; the block shows "2 versions — pick or merge". Nothing auto-blends text. |
 | Category memberships, attachments on an owner, a paper's ignored suggestions (D176) | **Observed-remove set** | Add + remove both recorded; a remove only removes the adds it had seen, so a concurrent add survives |
 | Links | Created by `create`; removed by `delete` (→ Trash) | Duplicate two-way links are prevented by normalized pairs; if two devices create the same pair concurrently, keep the earlier, mark the later as merged |
 | Category tree moves | LWW on `parent_id` + **cycle check at apply time** | If applying a move would create a cycle, skip it (deterministic on both devices, so they agree) |

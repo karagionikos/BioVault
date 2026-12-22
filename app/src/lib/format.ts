@@ -104,7 +104,7 @@ export function typedName(name: string): string {
 /** Rows: the first three, then "et al." (D139). */
 export function rowAuthors(names: string[]): string {
   const short = names.slice(0, 3).map(shortName);
-  return names.length > 3 ? `${short.join(", ")} et al.` : short.join(", ");
+  return names.length > 3 ? `${short.join(", ")}, et al.` : short.join(", ");
 }
 
 /**
