@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::{
     Nullable, Result,
     db::id_at,
+    find,
     findings::{self, BlockKind},
     labels::Retraction,
     leads::{self, LeadState},
@@ -390,19 +391,12 @@ fn in_order(kind: LinkType, from: NodeRef, to: NodeRef) -> (NodeRef, NodeRef) {
     }
 }
 
-/// Whether every one of `words` starts a word of `text`, as Link to… marks them. Both lowercase.
-/// shortcut: "Muller" doesn't find "Müller"; fold accents when step 1.6's search has a way to.
-fn has(text: &str, words: &[String]) -> bool {
-    let text = text.to_lowercase();
-    let starts = |i: usize| {
-        !text[..i]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_alphanumeric)
-    };
-    words
+/// Whether every one of `typed`, plain, starts a word of `text`, as Link to… marks them.
+fn has(text: &str, typed: &[String]) -> bool {
+    let words: Vec<String> = find::words(text).map(find::plain).collect();
+    typed
         .iter()
-        .all(|w| text.match_indices(w.as_str()).any(|(i, _)| starts(i)))
+        .all(|typed| words.iter().any(|word| word.starts_with(typed.as_str())))
 }
 
 const GONE: &str = "That link isn't there any more.";
@@ -473,14 +467,7 @@ impl Vault {
         recent: &[Uuid],
     ) -> Result<Vec<LinkTarget>> {
         let start = end(&self.conn, from)?.ok_or("That isn't there any more.")?;
-        let words: Vec<String> = query
-            .split_whitespace()
-            .map(|w| {
-                w.trim_matches(|c: char| !c.is_alphanumeric())
-                    .to_lowercase()
-            })
-            .filter(|w| !w.is_empty())
-            .collect();
+        let words: Vec<String> = find::words(query).map(find::plain).collect();
         let nodes = match (query.trim().is_empty(), words.is_empty()) {
             (true, _) => self.recent_papers(start.paper, recent)?,
             (_, true) => Vec::new(), // only punctuation
@@ -955,6 +942,12 @@ mod tests {
         assert!(find(&vault, guide, "latonin", &[]).is_empty());
         assert!(find(&vault, guide, "auld 2013", &[]).is_empty());
         assert!(find(&vault, guide, "“”", &[]).is_empty());
+        // Without its accents, typed or not, and by every part of a joined word (D226).
+        let muller = paper(&mut vault, "Café-au-lait spots", "Jörg Müller", 2001);
+        for query in ["cafe muller", "Café Müll", "lait", "au-lait 2001"] {
+            assert_eq!(find(&vault, guide, query, &[]), [muller], "{query}");
+        }
+        vault.delete(Kind::Paper, muller.id).unwrap();
         // A finding brings its paper's row.
         assert_eq!(find(&vault, guide, "minutes", &[]), [auld, minutes]);
         // Nothing typed: the papers opened last, then the newest saved.

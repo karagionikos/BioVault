@@ -119,7 +119,7 @@ biovault/
 │  ├─ src/             # screens, map renderer, theme
 │  └─ src-tauri/       # Tauri app crate (workspace member): config, Android/Windows bundling
 ├─ ml/              # Python: link-model notebooks, training, export
-├─ models/          # model files are NOT committed; download script + checksums
+├─ models/          # model files are NOT committed; checksums + SPECTER2's license
 ├─ docs/            # this blueprint
 └─ README.md        # includes copyright + "no license granted" notice
 ```

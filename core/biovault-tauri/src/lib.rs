@@ -21,7 +21,10 @@ use biovault_core::{
     leads::Lead,
     links::{Link, LinkMade, LinkTarget, LinkType, NodeRef},
     local::{RecentSearch, Settings},
-    ml::reader::{Reader, Shared},
+    ml::{
+        reader::{Reader, Shared},
+        specter::installed,
+    },
     oplog::Kind,
     papers::{Counts, FieldError, LabelKind, ManualPaper, Match, Paper, PaperRow},
     related::{Reading, RelatedItem, Shown, SuggestedIn},
@@ -83,6 +86,13 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             specta.mount_events(app)?;
             let dir = app.path().app_data_dir()?;
             let path = dir.join("vault.db");
+            // The installer puts the model files beside the app (D226); a build without them, and the
+            // phone, read them from the data folder.
+            let bundled = app.path().resource_dir()?.join("models");
+            let models = match installed(&bundled) {
+                true => bundled,
+                false => dir.join("models"),
+            };
             let vault = std::fs::create_dir_all(&dir)
                 .map_err(Into::into)
                 .and_then(|()| Vault::open(&path))
@@ -92,7 +102,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
                 path,
                 sources: Mutex::new(None),
                 search: Mutex::new(None),
-                reader: Reader::new(dir.join("models")),
+                reader: Reader::new(models),
             });
             let (wake, woken) = mpsc::channel();
             VaultChanged::listen(app, move |_| {

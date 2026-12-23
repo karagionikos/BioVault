@@ -459,6 +459,23 @@ describe("Link to… (C11, D199)", () => {
     expect(again.value).toBe("");
   });
 
+  it("marks the words you typed, with or without their accents", async () => {
+    addLead("l9", "Café-au-lait spots (Müller)");
+    await openPaper();
+    fireEvent.click(section("Links").getByRole("button", { name: "Link" }));
+    const field = await screen.findByRole("combobox");
+    // The core finds it either way; the fake one doesn't fold accents.
+    const found = await commands.linkTargets(P("p1"), "spots");
+    const marks = async (typed: string) => {
+      commands.linkTargets.mockResolvedValueOnce(found);
+      fireEvent.change(field, { target: { value: typed } });
+      await screen.findByText("1 lead");
+      return [...screen.getByRole("option").querySelectorAll("mark")].map((m) => m.textContent);
+    };
+    expect(await marks("cafe mull")).toEqual(["Café", "Müll"]);
+    expect(await marks("Müller, (lait")).toEqual(["lait", "Müller"]);
+  });
+
   it("nothing matches: it says so, and where new papers come from", async () => {
     await openPaper();
     fireEvent.click(section("Links").getByRole("button", { name: "Link" }));

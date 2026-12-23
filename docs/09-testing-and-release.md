@@ -46,7 +46,7 @@ The plan was the Post-Sitting 9 audit's (its report, §4), set to run once step 
 
 | Target | Output | How you install |
 |---|---|---|
-| Windows | NSIS `-setup.exe` (Tauri also supports `.msi` via WiX) | Run the installer |
+| Windows | NSIS `-setup.exe` (Tauri also supports `.msi` via WiX), with SPECTER2's files inside (D226): `npm run installer` in `app/` | Run the installer |
 | Android | Signed release APK | Copy to phone or `adb install -r` over USB |
 
 - **No auto-updater in v1** (D75). Tauri's updater only covers desktop and needs a hosted update location.
@@ -63,7 +63,7 @@ The plan was the Post-Sitting 9 audit's (its report, §4), set to run once step 
 - `README.md` carries: what BioVault is, a **copyright notice**, and **"No license is granted; all rights reserved"** (D62, D63).
 - `THIRD_PARTY_NOTICES.md`: every dependency and model with its license (SPECTER2 Apache-2.0 attribution, PixiJS/d3/perfect-freehand MIT, etc.). Add a check that rejects GPL/AGPL dependencies (e.g. `cargo-deny` for Rust, a license checker for npm).
 - `.gitignore`: model weights, keystores, `.env`, app data, exports.
-- Model files fetched by a script with checksums (`models/fetch.*`), not committed.
+- Model files stay on the machine that builds: `ml/` exports them to `models/`, and the installer build stops when one isn't the file `models/SHA256SUMS` lists (D226).
 
 ## Definition of done (any feature)
 1. Its "done when" criteria in [02](02-features-and-flows.md) are met.

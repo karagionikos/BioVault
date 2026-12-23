@@ -402,15 +402,22 @@ function TargetRow({
   );
 }
 
-/** The words you typed, semibold where a word of the text starts with them. */
+/** The words you typed, semibold where a word of the text starts with them, accents or not. */
 function Marked({ text, words }: { text: string; words: string }) {
+  // Letters and digits alone, so nothing in them is special to a RegExp.
   const typed = words
-    .split(/\s+/)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    .map((word) => [...word].map((letter) => `${letter}\\p{M}*`).join(""));
   if (!typed.length) return text;
-  const parts = text.split(new RegExp(`((?<![\\p{L}\\p{N}])(?:${typed.join("|")}))`, "giu"));
-  return parts.map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
+  const starts = new RegExp(`((?<![\\p{L}\\p{N}\\p{M}])(?:${typed.join("|")}))`, "giu");
+  const parts = text.normalize("NFD").split(starts);
+  return parts.map((part, i) => {
+    const shown = part.normalize("NFC");
+    return i % 2 ? <mark key={i}>{shown}</mark> : shown;
+  });
 }
 
 /** LinkTypePicker. `back` is the link's direction when it exists; `ends`: both ends on one line. */

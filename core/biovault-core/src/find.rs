@@ -1,11 +1,12 @@
 //! Vault search (F-10, D211): by your words and by meaning, one list.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::json;
 use specta::Type;
+use tokenizers::NormalizedString;
 use uuid::Uuid;
 
 use crate::{
@@ -135,14 +136,29 @@ fn filed(conn: &Connection, category: Uuid, sub: bool) -> Result<HashSet<Uuid>> 
     Ok(ids.collect::<rusqlite::Result<_>>()?)
 }
 
-/// What a query's words are to SQLite: letters and digits with their accents, each quoted.
-fn terms(query: &str) -> Vec<String> {
-    let accent = |c: char| ('\u{300}'..='\u{36f}').contains(&c);
-    query
-        .split(|c: char| !c.is_alphanumeric() && !accent(c))
+fn is_accent(c: char) -> bool {
+    ('\u{300}'..='\u{36f}').contains(&c)
+}
+
+/// A text's words: letters and digits with their accents.
+pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && !is_accent(c))
         .filter(|word| word.contains(char::is_alphanumeric))
-        .map(|word| format!("\"{word}\""))
-        .collect()
+}
+
+/// A word without its case and accents.
+pub(crate) fn plain(word: &str) -> String {
+    if word.is_ascii() {
+        return word.to_ascii_lowercase();
+    }
+    let mut word = NormalizedString::from(word);
+    word.nfd().filter(|c| !is_accent(c)).lowercase();
+    word.get().to_owned()
+}
+
+/// A word quoted for SQLite, or it would read some as its own (OR, NOT).
+fn quoted(word: &str) -> String {
+    format!("\"{word}\"")
 }
 
 /// The items `term` is in, by its stem, with how well its best field matches.
@@ -163,6 +179,26 @@ fn matching(
         }
     }
     Ok(found)
+}
+
+/// A half-typed word for SQLite: its start, and the words it starts whose stem is shorter than it
+/// is ("sorenes" of "sore"), which the index can't find by their start (D226).
+fn started(conn: &Connection, places: &HashMap<Uuid, Place>, typed: &str) -> Result<String> {
+    let start = format!("{}*", quoted(typed));
+    let found = matching(conn, places, &start)?;
+    let typed = plain(typed);
+    let mut stmt = conn.prepare_cached("SELECT node, text FROM words")?;
+    let mut rows = stmt.query([])?;
+    let mut any = BTreeSet::from([start]);
+    while let Some(row) = rows.next()? {
+        let place = places.get(&id_at(row, 0)?.unwrap_or_default());
+        if place.is_some_and(|place| !found.contains_key(&place.item)) {
+            let text = row.get_ref(1)?.as_str().unwrap_or_default(); // a paper without an abstract
+            let of = words(text).map(plain).filter(|w| w.starts_with(&typed));
+            any.extend(of.map(|word| quoted(&word)));
+        }
+    }
+    Ok(any.into_iter().collect::<Vec<_>>().join(" OR "))
 }
 
 /// Adds a word's matches to those of the words before it: an item has every word.
@@ -235,7 +271,7 @@ fn snippet(text: &str) -> Vec<Piece> {
     )
 }
 
-/// The authors, one per line, as a row writes them: all of them, the matching ones marked.
+/// The authors, one per line, as a row writes them: all of them, the matching ones' surnames marked.
 fn names(text: &str) -> Vec<Piece> {
     let mut all = Vec::new();
     for (i, line) in text.lines().enumerate() {
@@ -245,7 +281,12 @@ fn names(text: &str) -> Vec<Piece> {
         let marked = marked(line);
         let hit = marked.iter().any(|(_, hit)| *hit);
         let name: String = marked.into_iter().map(|(c, _)| c).collect();
-        all.extend(short_name(&name).chars().map(|c| (c, hit)));
+        let short = short_name(&name);
+        let surname = match short == name {
+            true => short.len(),
+            false => short.rfind(' ').unwrap_or(short.len()),
+        };
+        all.extend(short.char_indices().map(|(at, c)| (c, hit && at < surname)));
     }
     pieces(all)
 }
@@ -328,8 +369,8 @@ impl Vault {
         category: Option<Uuid>,
         sub: bool,
     ) -> Result<VaultFound> {
-        let mut terms = terms(query);
-        let Some(last) = terms.pop() else {
+        let mut typed: Vec<&str> = words(query).collect();
+        let Some(last) = typed.pop() else {
             return Ok(VaultFound {
                 hits: Vec::new(),
                 more: false,
@@ -341,23 +382,22 @@ impl Vault {
             .transpose()?;
         let places = places(conn, within.as_ref())?;
 
+        let mut terms: Vec<String> = typed.into_iter().map(quoted).collect();
         let mut before = None;
         for term in &terms {
             let found = matching(conn, &places, term)?;
             before = Some(before.map_or_else(|| found.clone(), |before| both(&before, &found)));
         }
-        // shortcut: the index holds stems, so a start longer than its word's stem ("sorenes") finds
-        // nothing until the word is complete; an index without stems beside it, if that bothers you.
-        let mut words = HashMap::new();
-        for last in [last.clone(), format!("{last}*")] {
-            let found = matching(conn, &places, &last)?;
-            words = before
-                .as_ref()
-                .map_or_else(|| found.clone(), |before| both(before, &found));
-            terms.push(last);
-            if !words.is_empty() {
-                break;
-            }
+        let with_before = |found: HashMap<Uuid, f64>| match &before {
+            Some(before) => both(before, &found),
+            None => found,
+        };
+        terms.push(quoted(last));
+        let mut words = with_before(matching(conn, &places, &quoted(last))?);
+        if words.is_empty() {
+            let start = started(conn, &places, last)?;
+            words = with_before(matching(conn, &places, &start)?);
+            terms.push(start);
         }
 
         let mut nearest: HashMap<Uuid, (f64, Option<Uuid>)> = HashMap::new();
@@ -567,7 +607,7 @@ mod tests {
             one("CAFE visit"),
             (riemann, MatchedIn::Title, None, title.clone(), title)
         );
-        let names = "[Riemann D], Espie CA".to_owned();
+        let names = "[Riemann] D, Espie CA".to_owned();
         assert_eq!(
             one("riemann 2023"),
             (riemann, MatchedIn::Authors, None, whole.clone(), names)
@@ -624,6 +664,36 @@ mod tests {
         assert_eq!(ids(&search(&vault, "insulin")), [other]);
         vault.delete(Kind::Paper, other).unwrap();
         assert!(search(&vault, "insulin").is_empty());
+    }
+
+    /// Its stem is "sore": from "soren" on, only the word as it's spelled starts so (D226).
+    #[test]
+    fn a_word_is_found_at_every_letter_you_type() {
+        let mut vault = vault();
+        let sore = paper(&mut vault, json!({"title": "Muscle soreness"}));
+        let block = vault.create_finding(sore, None, "", "Dizziness").unwrap();
+        let line_of = |vault: &Vault, query: &str| {
+            let hits = search(vault, query);
+            assert_eq!(ids(&hits), [sore], "{query}");
+            line(&hits[0].title)
+        };
+        for end in 1..="soreness".len() {
+            let typed = format!("muscle {}", &"soreness"[..end]);
+            assert_eq!(line_of(&vault, &typed), "[Muscle] [soreness]", "{typed}");
+        }
+        assert!(search(&vault, "sorenest").is_empty());
+        // Beside a word whose stem starts so.
+        let soren = paper(&mut vault, json!({"title": "Sorensen's score"}));
+        assert_eq!(ids(&search(&vault, "soren")).len(), 2);
+        vault.delete(Kind::Paper, soren).unwrap();
+        // As it's spelled now, not before an edit.
+        line_of(&vault, "dizzine");
+        let takeaway = block.blocks.iter().find(|b| b.text == "Dizziness").unwrap();
+        vault
+            .set_block_text(takeaway.id, "Happiness", &takeaway.version)
+            .unwrap();
+        assert!(search(&vault, "dizzine").is_empty());
+        line_of(&vault, "happine");
     }
 
     #[test]
@@ -779,7 +849,11 @@ mod tests {
             }
         }
         let query = vector(5);
-        let mut slowest = [0, 0];
+        let mut slowest = [0, 0, 0, 0];
+        let own = vault
+            .create_finding(first.unwrap(), None, "", "Mine")
+            .unwrap();
+        let (block, mut version) = (own.blocks[0].id, own.blocks[0].version.clone());
         for _ in 0..5 {
             let at = Instant::now();
             let found = vault
@@ -787,11 +861,30 @@ mod tests {
                 .unwrap();
             slowest[0] = at.elapsed().as_millis().max(slowest[0]);
             assert!(found.more && found.hits.len() == MOST);
+            // Matches nothing, so every text is read.
+            let at = Instant::now();
+            assert!(search(&vault, "sleep zzz").is_empty());
+            slowest[0] = at.elapsed().as_millis().max(slowest[0]);
             let at = Instant::now();
             vault.related(first.unwrap(), Some(MODEL)).unwrap();
             slowest[1] = at.elapsed().as_millis().max(slowest[1]);
+            let at = Instant::now();
+            let from = crate::links::NodeRef {
+                kind: crate::links::NodeKind::Finding,
+                id: own.id,
+            };
+            vault.link_targets(from, "sleep surname7", &[]).unwrap();
+            slowest[2] = at.elapsed().as_millis().max(slowest[2]);
+            let at = Instant::now();
+            let text = format!("Typed {}", slowest[2]);
+            version = vault
+                .set_block_text(block, &text, &version)
+                .unwrap()
+                .version;
+            slowest[3] = at.elapsed().as_millis().max(slowest[3]);
         }
-        println!("search {} ms, related {} ms", slowest[0], slowest[1]);
+        println!("search, related, Link to…, a save: {slowest:?} ms");
         assert!(slowest[0] < 250 && slowest[1] < 900, "{slowest:?}");
+        assert!(slowest[2] < 250 && slowest[3] < 50, "{slowest:?}");
     }
 }

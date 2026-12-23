@@ -1512,7 +1512,7 @@ A personal research vault for life-science and health research, running on deskt
 **The patch adds no token** (193, Export 4).
 
 ### P1 step 1.6: the handover (2026-12-23)
-- 🟡 D225 (my calls; the parts marked **human-owned** wait for Nikos's review) **Step 1.6's patch is in and the core's commands are built to its contract.** `cargo test` writes the same bindings, byte for byte. The build was tried in the real window on a test vault: search, Related, Link, Not related, their Undos, and what each leaves in the log. **The contract's four questions:**
+- ✅ D225 (my calls; Nikos approved the parts marked **human-owned** in D226) **Step 1.6's patch is in and the core's commands are built to its contract.** `cargo test` writes the same bindings, byte for byte. The build was tried in the real window on a test vault: search, Related, Link, Not related, their Undos, and what each leaves in the log. **The contract's four questions:**
   - **1. How close is close enough: the cosine itself, 0.91 for a paper, 0.90 for a finding or a lead,** or a direct citation either way for a paper. The score only orders. The contract proposed a score of 0.5, but docs/08 makes `sim` a percentile, which says who is closest *here*, and someone always is: 18 papers on 18 topics still got 2.7 suggestions each, over half of them unrelated.
     - **Measured on a stand-in,** since Nikos's vault is still empty: 248 PubMed abstracts on 18 topics, 255 pairs with a citation between them, 20 leads and 18 findings written for it, read by the app's own model. At 0.91, 96% of the citing pairs pass, 83% of those on one topic, 14% of neighbouring topics and 0.7% of unrelated ones. **Provisional:** check it again on docs/08's 50 papers of his own.
     - **`sim` is ranked within its kind.** A claim or a takeaway scores lower for being short, so ranked with whole abstracts a topic's lead reached the top five for 2% of its papers; ranked among leads, for 60%.
@@ -1535,6 +1535,33 @@ A personal research vault for life-science and health research, running on deskt
   **Human-owned, for review:** the `not_related` set and the `append` action in `src/oplog.rs`, which [05](05-sync-spec.md#operation) doesn't have yet.
 
   Refines D39, D66, D176, D201, D211, D222–D224.
+
+### P1 step 1.6: built (2026-12-23)
+- ✅ D226 (parts 1 to 4 are Nikos's; the rest my calls) **Step 1.6 is built.**
+
+  **Nikos's answers:**
+  - **1. Human-owned, approved as built:** the `not_related` set, whose Undo takes away only the marks it had seen, and `append`, which only ever adds. [05](05-sync-spec.md#operation) has both.
+  - **2. Human-owned: the last answer counts.** Training reads the latest event of a pair, from either paper. An Undo is no answer, neither a yes nor a no ([08](08-ml.md#4--your-own-link-model-p3-d66-d70)).
+  - **3. SPECTER2's files come inside the Windows installer,** so nothing is fetched, also not at the next usability test. The installer is 198 MB, 265 MB of model files once installed. They are listed in `tauri.installer.conf.json`, used only by `npm run installer`: Tauri refuses to compile when a listed file is missing, and CI and a fresh checkout have none. That build stops when a file isn't the one `SHA256SUMS` lists. The license goes with them, with what was changed. The app looks beside itself first, then in its data folder.
+  - **4. D225's floors stay, provisional,** until his vault has about 50 papers. Then they're checked on [08](08-ml.md)'s evaluation set.
+
+  **From earlier steps:**
+  - **A half-typed word is found at every letter** ("sorenes"). While the last word matches nothing whole, the texts its start hasn't found are read for words it starts. A second index would do it too, but doubles the work of every save. At 1,000 papers search takes 59 ms at most.
+  - **Link to… folds accents** ("cafe muller" finds "Café… Müller"), its marks too. It compares words as vault search does, so "au-lait" is two words.
+  - `ort` 2.0, tauri-specta 2.0 and specta 2.0 still aren't released, so their rows wait.
+
+  **Compared with the cards and the 22 boards of D222–D224,** and tried in the real window from the files the installer packs. Fixed:
+  - In an author match only the surname is marked ("**Riemann** D"), not the initials with it.
+  - **A scrolled paper jumped by 28 px when "Looking up details…" went,** which hid Related's heading after the hint at save. While empty, that line left the page's flow, and then the browser doesn't keep your place. Now it stays in the flow, with no height.
+
+  **Differences kept:**
+  - The boards mix "Similar meaning" among the results with your words; the build puts it after them (D225).
+  - A finding found by meaning says "Finding 2 · Similar meaning", where the card has "Similar meaning" alone: the row opens at that finding.
+  - Filters narrow the 200 results a search sends, so in a large vault a match past the 200th needs more words, not a filter.
+
+  **Tried for the first time in the window:** the hint at save (0.4 s after Save), and closing with unanswered suggestions, by × and by what Alt F4 sends: both logged them as ignored. **Not tried:** running the installer itself, and Android.
+
+  Refines D66, D84, D211, D222, D223, D225.
 
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).

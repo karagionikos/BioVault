@@ -2,7 +2,7 @@
 
 The library: BioVault's data, rules and logic, shared by the Windows and Android builds. It's a plain Rust crate with **no Tauri dependency** (D68).
 
-## What's built (steps 1.1 to 1.6, D89, D90, D167, D188, D189, D190, D214, D225)
+## What's built (steps 1.1 to 1.6, D89, D90, D167, D188, D189, D190, D214, D225, D226)
 
 | File | What it does |
 |---|---|
@@ -39,6 +39,7 @@ The library: BioVault's data, rules and logic, shared by the Windows and Android
 - Text edits (block text, link notes, leads' claims, attachments' captions) must carry `base`, the version the edit started from, from step 1.4 on: P2's conflict detection needs it (human-owned, [05](../../docs/05-sync-spec.md#operation)). The interface sends it: the version the block showed, then the one its own last save returned (D189), as a lead's claim does; for a link's note and a caption, the version shown when you opened it (D214). The core never looks it up at save time (D89).
 - `suggestion_event` takes `append` and nothing else: an answer is never changed, only followed by another (D225).
 - A change to the score's weights or floors in `src/related.rs` is a new `SCORER` version.
+- Words you type are compared through `words` and `plain` in `src/find.rs` (no case, no accents), in Link to… too (D226).
 - A new text field you can search by goes into the view `searchable` and its table's triggers (a migration), and into `MatchedIn::FIELDS` in `src/find.rs`.
 - An answer's field that can be empty but is always sent is `Nullable`, not `Option`: tauri-specta would export a second type for it.
 
