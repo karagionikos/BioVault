@@ -144,6 +144,7 @@ button {
   border: var(--border-width-hairline) solid transparent;
   border-radius: var(--radius-m);
   background: transparent;
+  color: var(--text-primary);
   font-family: var(--type-button-family);
   font-size: var(--type-button-size);
   line-height: var(--type-button-line-height);
@@ -693,7 +694,7 @@ input::-ms-clear {
   outline: var(--border-width-focus) solid var(--focus-ring);
   outline-offset: var(--size-focus-offset);
 }
-/* Home's box (SearchField): the input on top, then + and Send (the scope switch comes at 1.6). */
+/* Home's box (SearchField): the input on top, then +, the scope switch and Send. */
 .home-box {
   flex-wrap: wrap;
   row-gap: 0;
@@ -1382,15 +1383,17 @@ input::-ms-clear {
   align-items: center;
   gap: var(--space-2);
 }
-/* Always there for screen readers, no room taken while it says nothing. */
-.details-line:empty {
-  position: absolute;
-}
 .details-line {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   min-height: var(--type-caption-line-height);
+}
+/* Always there for screen readers, no room taken while it says nothing: no height, and the gap
+   before it taken back. Not out of the flow, or the browser wouldn't keep your place as it goes. */
+.details-line:empty {
+  min-height: 0;
+  margin-top: calc(var(--space-3) * -1);
 }
 .paper-title {
   font-family: var(--type-paper-title-panel-family);
@@ -1705,6 +1708,18 @@ input::-ms-clear {
   justify-content: center;
   gap: var(--space-2);
   margin-top: var(--space-3);
+}
+/* Compact: under its words, not centred in the pane (S8's boards). */
+.empty.compact .empty-text {
+  min-width: 0;
+}
+.empty.compact .empty-title,
+.empty.compact .empty-title + p {
+  overflow-wrap: anywhere;
+}
+.empty.compact .empty-actions {
+  justify-content: flex-start;
+  margin-top: var(--space-2);
 }
 
 /* ---- Overlays (C16, D142, D161, D162) ----------------------------------------------------- */
@@ -2559,13 +2574,35 @@ textarea.note-field {
   padding: 0 var(--space-4);
   border-bottom: var(--border-width-hairline) solid var(--border-subtle);
 }
+/* The search row (VaultSearch, D211): the field fills it, Sort beside it; Filters go below. */
+.vault-search-row,
 .vault-filter-row {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
-.vault-filter-row .spacer {
+.vault-filter-row {
+  margin-top: var(--space-4);
+}
+.pane-search {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--size-control-m);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: var(--border-width-hairline) solid var(--border-control);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-family: var(--type-input-family);
+  font-size: var(--type-input-size);
+  line-height: var(--type-input-line-height);
+}
+:root[data-input="keyboard"] .pane-search:has(.search-input:focus) {
+  outline: var(--border-width-focus) solid var(--focus-ring);
+  outline-offset: var(--size-focus-offset);
 }
 .applied-filters {
   display: flex;
@@ -2598,7 +2635,7 @@ textarea.note-field {
   color: var(--text-secondary);
 }
 .vault-caption {
-  margin: var(--space-2) 0;
+  margin: var(--space-4) 0 var(--space-2);
 }
 .filters-form {
   display: flex;
@@ -2627,6 +2664,44 @@ textarea.note-field {
   align-items: center;
   gap: var(--space-1) var(--space-2);
 }
+/* What a result matched (VaultSearch): two lines at most, the words that matched in semibold. */
+mark {
+  background: none;
+  color: var(--text-primary);
+  font-weight: var(--type-button-weight);
+}
+.match-line {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--text-tertiary);
+}
+.match-place {
+  color: var(--text-secondary);
+}
+.match-snippet .yours {
+  font-family: var(--type-abstract-family);
+  font-style: italic;
+  color: var(--your-words-text);
+}
+/* The title already says it, unless the row cuts it (`useCutTitles`). */
+.match-line.of-title:not([data-cut]) .match-snippet {
+  display: none;
+}
+.paper-row.selected .match-line {
+  color: var(--text-secondary);
+}
+.reading-line {
+  display: block;
+  margin: 0;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
 /* In a row every chip is the smaller size (CategoryChip). */
 .vault-line .category-chip {
   height: var(--size-badge);
@@ -2638,6 +2713,21 @@ textarea.note-field {
 }
 .list-pane .empty.compact {
   margin: var(--space-4);
+}
+/* Under a search's results: how to see others, and the way out of a category. */
+.list-pane .list-end {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+.list-pane .cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list-pane .list-end .button,
+.list-pane .empty .button {
+  max-width: 100%;
 }
 .sub-categories {
   padding: 0 var(--space-2);
@@ -3572,7 +3662,98 @@ h2.claim:hover {
   margin-left: auto;
 }
 
-/* "Add where you found it" under a result you just saved (D202). */
+/* ---- Related (RelatedPrompt, C12, D201) ----------------------------------------------------- */
+/* PaperRow's related variant: printed on the paper, a hairline between rows, its hover space-2 past. */
+.related-row {
+  margin: 0 calc(var(--space-2) * -1);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 0;
+}
+.related-row + .related-row {
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+}
+.related-row:hover,
+.related-row:has(.row-actions [aria-expanded="true"]) {
+  background: var(--surface-hover);
+}
+:root[data-input="keyboard"] .related-row:focus-visible {
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+.related-row .row-title.yours {
+  font-weight: var(--type-abstract-weight);
+  font-style: italic;
+  color: var(--your-words-text);
+  overflow-wrap: anywhere;
+}
+.related-row.resolved .row-title.yours {
+  color: var(--text-secondary);
+}
+/* A one-line title keeps its own height beside the buttons. */
+.related-row .row-actions {
+  gap: var(--space-2);
+  margin-bottom: calc(var(--type-paper-title-row-line-height) - var(--size-control-s));
+}
+.finding-dot {
+  width: var(--size-status-dot);
+  height: var(--size-status-dot);
+  border-radius: 50%;
+  background: var(--map-finding-fill);
+}
+.related-why,
+.related-linked {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+  overflow-wrap: anywhere;
+}
+.related-why .stronger,
+.related-linked {
+  color: var(--text-secondary);
+}
+.related-linked {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.related-linked.back > .icon {
+  transform: rotate(180deg);
+}
+.paper-section .reading-line {
+  margin-top: var(--space-2);
+}
+.related-loading > div {
+  display: grid;
+  grid-template-columns: var(--size-status-dot) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+}
+.related-loading span {
+  grid-column: 2;
+  width: 92%;
+  height: var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--surface-pressed);
+}
+.related-loading span:first-child {
+  grid-column: 1;
+  width: var(--size-status-dot);
+  height: var(--size-status-dot);
+  border-radius: 50%;
+}
+.related-loading span:nth-child(3) {
+  width: 64%;
+}
+.related-loading span:nth-child(4) {
+  width: 40%;
+}
+
+/* "Add where you found it" under a result you just saved (D202), beside "3 related in your vault". */
+.row-offers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
 .quiet-link {
   display: inline-flex;
   align-items: center;

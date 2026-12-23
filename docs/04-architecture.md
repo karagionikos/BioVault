@@ -79,7 +79,7 @@ The interfaces are the plan's names. What is built, file by file, is in [`core/b
 ## Core ↔ interface boundary
 
 - **Commands** (UI → core): request/response, typed end to end by **tauri-specta** (my call, 2026-12-10, D167): the core's types derive `specta::Type`, which keeps the core free of Tauri, and `biovault-tauri` collects the commands and events and exports one TypeScript file with the types, a typed function per command (argument names, result and error included) and a typed listener per event. A test regenerates it and CI fails on a diff, as with the theme file. ts-rs was the alternative: stable, but types only, leaving every command name, argument and event name as hand-typed strings. tauri-specta is a release candidate, so it is pinned exactly (`=2.0.0-rc.30`, with `specta =2.0.0-rc.29` and `specta-typescript =0.0.16`) and moved to 2.0 once released; it needs Tauri ≥ 2.13 and Rust ≥ 1.95. It refuses to export `i64` and `u64` until each is marked; Unix-ms timestamps are marked as numbers, which hold them exactly.
-- **Events** (core → UI): the UI re-queries what it shows; it never assumes. **Built in 1.3 (D167):** `VaultChanged` (something changed; it doesn't say what), `SearchEvent` (a search's update with its "in vault" marks), `DetailsEvent` (a paper's lookup as each source joins and answers) and `LookupEvent` (Add by DOI or PMID's progress). One for suggestions comes with step 1.6 and one for sync in Phase 2. The commands are in `core/biovault-tauri/src/lib.rs`, the bindings in `app/src/bindings.gen.ts`. Since 1.4 a step's new commands start as a **contract**: the design side writes them by hand into the bindings with their rules, the interface is built against them, and the core is built to match (D180).
+- **Events** (core → UI): the UI re-queries what it shows; it never assumes. **Built in 1.3 (D167):** `VaultChanged` (something changed; it doesn't say what), `SearchEvent` (a search's update with its "in vault" marks), `DetailsEvent` (a paper's lookup as each source joins and answers) and `LookupEvent` (Add by DOI or PMID's progress). Since 1.6, `ReadingEvent` says how much of the vault the reading model has read, at most once a second (D223). One for sync comes in Phase 2. The commands are in `core/biovault-tauri/src/lib.rs`, the bindings in `app/src/bindings.gen.ts`. Since 1.4 a step's new commands start as a **contract**: the design side writes them by hand into the bindings with their rules, the interface is built against them, and the core is built to match (D180).
 - Long jobs (fingerprinting, sync, search fan-out) run on background threads in the core; the UI shows progress from events.
 
 ## Platform specifics
@@ -119,7 +119,7 @@ biovault/
 │  ├─ src/             # screens, map renderer, theme
 │  └─ src-tauri/       # Tauri app crate (workspace member): config, Android/Windows bundling
 ├─ ml/              # Python: link-model notebooks, training, export
-├─ models/          # model files are NOT committed; download script + checksums
+├─ models/          # model files are NOT committed; checksums + SPECTER2's license
 ├─ docs/            # this blueprint
 └─ README.md        # includes copyright + "no license granted" notice
 ```

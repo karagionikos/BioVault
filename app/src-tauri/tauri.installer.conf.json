@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "node scripts/models.ts && npm run build"
+  },
+  "bundle": {
+    "resources": {
+      "../../models/specter2-proximity-int8.onnx": "models/specter2-proximity-int8.onnx",
+      "../../models/specter2-adhoc_query-int8.onnx": "models/specter2-adhoc_query-int8.onnx",
+      "../../models/tokenizer.json": "models/tokenizer.json",
+      "../../models/LICENSE-SPECTER2.txt": "models/LICENSE-SPECTER2.txt"
+    }
+  }
+}

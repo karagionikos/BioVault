@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { inApp, movesWindow } from "../lib/window";
+import { closing } from "../state";
 
 /** Windows 11's glyphs: 10 × 10, 1 px lines. */
 const glyphs = {
@@ -43,6 +44,7 @@ export function TitleBar() {
         // Behind another window, Chromium leaves it without the event.
         if (!document.hasFocus())
           field?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        closing.forEach((tell) => tell());
       }),
     ];
     return () => off.forEach((o) => void o.then((unlisten) => unlisten()));

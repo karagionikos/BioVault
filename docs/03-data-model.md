@@ -133,13 +133,16 @@ Binary content (images, later PDFs) is stored as files named by content hash (SH
 ### Ignored suggestion (D176)
 | paper_id, source (`openalex_topic`, `mesh`), source_key (the OpenAlex topic id or the MeSH heading) | Add and remove operations, an observed-remove set like memberships ([05](05-sync-spec.md#merge-rules-per-data-type)), so every ignore is kept. Adding the suggestion removes it from the set; "Show 1 ignored" only reveals it. Since 1.4 |
 
+### Not related (D222)
+| a_kind, a_id, b_kind, b_id | A pair you marked not related, stored once, the lower id first, so it holds from either end. Add and remove operations on the paper you were on, an observed-remove set like the one above (D225). Since 1.6 |
+
 ### Map position (D73)
 | node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame). `node_kind` ∈ paper, lead: findings, notes and sketches take their place from their parent (D96).
 
 ### Fingerprint (D39, D52, D61)
-| node_kind, node_id, model_id, variant (`proximity`, `adhoc_query`), content_hash, vector (blob, 768 × f32 or f16) |
+| node_id, model (the checksum of the model's file), content_hash, vector (blob, 768 × f32) |
 
-Keyed by `(node, model_id, content_hash)`: if both devices compute the same fingerprint, they're identical and deduplicate. Changing the model means recomputing all (F20).
+One per `(node, model)`; another `content_hash` means the text changed and is read again. Derived on each device from its texts, so it's written directly, not by an op (D225). A search query's is never kept. Changing the model means recomputing all (F20).
 
 ### Suggestion event (D66) — append-only
 | Field | Notes |
@@ -150,7 +153,7 @@ Keyed by `(node, model_id, content_hash)`: if both devices compute the same fing
 | features | json snapshot **at decision time**: cosine similarity, shared categories, topic/MeSH overlap, citation relation, shared authors, year gap, etc. |
 | score, scorer_version | which scoring (hand-tuned v1 or model vN) produced it |
 | rank | position shown |
-| decision | `linked(type), dismissed, ignored` |
+| decision | `linked(type), dismissed, ignored, undone`. `ignored`: it was on the screen and got no answer (D222). `undone`: an Undo, a copy of the answer it takes back; the last event of a pair says how it stands (D225) |
 
 Snapshotting features at decision time is what makes later training honest (no leakage from data that changed afterwards).
 
@@ -162,7 +165,7 @@ Snapshotting features at decision time is what makes later training honest (no l
 - **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)
-`local` (this device's id and its [settings](#settings)) · `op_log` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL). To come: `trash_purge_queue` (step 1.8), and `devices` (paired peers: id, name, public key, last_seen) and `version_vector` ([05](05-sync-spec.md)) in Phase 2.
+`local` (this device's id and its [settings](#settings)) · `op_log` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `fingerprint` (above) · `words` (vault search's index, kept by triggers). To come: `trash_purge_queue` (step 1.8), and `devices` (paired peers: id, name, public key, last_seen) and `version_vector` ([05](05-sync-spec.md)) in Phase 2.
 
 ## Size check at target scale (D34)
 ~1,000 papers, ~2,000 findings, ~5,000 blocks, ~3,000 links → well under 50 MB of database including fingerprints (≈3 KB each at f32). Screenshots dominate storage, not data.

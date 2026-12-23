@@ -48,8 +48,9 @@ From [09 · Building & installing](../docs/09-testing-and-release.md#building--i
 
 | Target | Output | Install |
 |---|---|---|
-| Windows | NSIS `-setup.exe` | Run the installer |
+| Windows | NSIS `-setup.exe`: `npm run installer` | Run the installer |
 | Android | Signed release APK | Copy to the phone, or `adb install -r` over USB |
 
+- **`npm run installer`, not `npm run tauri build`:** it adds `src-tauri/tauri.installer.conf.json`, which puts the model files from [`models/`](../models/README.md) in the installer, after `scripts/models.ts` has checked them (D226). They have a config of their own because Tauri refuses to compile when a listed file is missing, and CI and a fresh checkout have none.
 - No auto-updater in v1.
 - **The Android release keystore never enters this repository.** Generate it once at the start of P2, keep it outside the repo, and keep an offline backup (F25). See [`src-tauri/`](src-tauri/README.md#never-commit).

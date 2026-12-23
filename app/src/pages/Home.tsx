@@ -1,6 +1,7 @@
 // Home (S1, D102, D145): one centred search box under a heading, before step 1.7 on the plain
 // dotted ground with no map behind it (D111). The + menu adds by DOI or PMID, or by a link, which
-// can also start a lead (D209). The scope switch (My vault · Find papers) waits for vault search in step 1.6.
+// can also start a lead (D209). The scope switch says where the box searches (D99): My vault opens the
+// list pane with your words (D211), Find papers searches the sources.
 
 import { useEffect, useRef, useState } from "react";
 import { manualFrom } from "../adder";
@@ -9,7 +10,7 @@ import type { Counts } from "../bindings.gen";
 import { Icon } from "../components/Icon";
 import { MenuButton } from "../components/overlays";
 import { count, day } from "../lib/format";
-import { useShell } from "../state";
+import { lastScope, rememberScope, useShell, type Scope } from "../state";
 
 const prompts = [
   "What are you reading today?",
@@ -17,6 +18,11 @@ const prompts = [
   "Which paper is on your mind?",
 ];
 const prompt = prompts[Math.floor(Math.random() * prompts.length)];
+
+const scopes: { scope: Scope; label: string; placeholder: string }[] = [
+  { scope: "vault", label: "My vault", placeholder: "Search your vault" },
+  { scope: "find", label: "Find papers", placeholder: "Search PubMed, Europe PMC and OpenAlex" },
+];
 
 export function Home({
   counts,
@@ -32,6 +38,11 @@ export function Home({
 }) {
   const shell = useShell();
   const [query, setQuery] = useState("");
+  const [scope, setScope] = useState(lastScope);
+  const choose = (to: Scope) => {
+    setScope(to);
+    rememberScope(to);
+  };
   const [popover, setPopover] = useState<"doi" | "link" | null>(null);
   const plus = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -57,10 +68,11 @@ export function Home({
           inputRef={input}
           value={query}
           onChange={setQuery}
-          placeholder="Search PubMed, Europe PMC and OpenAlex"
+          placeholder={scopes.find((s) => s.scope === scope)!.placeholder}
           onSearch={(q) => {
             setQuery("");
-            shell.go("find", { query: q });
+            if (scope === "vault") shell.go("vault", { search: q });
+            else shell.go("find", { query: q });
           }}
           onByHand={(id) => shell.go("inbox", { manual: manualFrom(id) })}
         >
@@ -81,6 +93,32 @@ export function Home({
               },
             ]}
           />
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-label="Search in"
+            onKeyDown={(e) => {
+              if (!/^Arrow/.test(e.key)) return;
+              e.preventDefault();
+              choose(scope === "vault" ? "find" : "vault");
+              const other = '[role=radio][aria-checked="false"]';
+              e.currentTarget.querySelector<HTMLElement>(other)?.focus();
+            }}
+          >
+            {scopes.map((s) => (
+              <button
+                key={s.scope}
+                type="button"
+                role="radio"
+                aria-checked={scope === s.scope}
+                tabIndex={scope === s.scope ? 0 : -1}
+                className={`segment${scope === s.scope ? " checked" : ""}`}
+                onClick={() => choose(s.scope)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
           {query && (
             <button type="submit" className="button primary icon-only send" aria-label="Search">
               <Icon name="send" />

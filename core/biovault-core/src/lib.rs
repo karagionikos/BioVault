@@ -4,6 +4,7 @@
 pub mod attachments;
 pub mod categories;
 pub mod db;
+pub mod find;
 pub mod findings;
 pub mod identity;
 pub mod labels;
@@ -13,12 +14,14 @@ pub mod local;
 pub mod oplog;
 mod order;
 pub mod papers;
+pub mod related;
 pub mod sources;
 pub mod suggest;
 pub mod vault;
 
 pub mod ml {
-    //! SPECTER2 fingerprints. Spike 0 code; P1 step 1.6 builds the `ml` module on it.
+    //! SPECTER2 fingerprints (docs/08 §1): the model, and reading the vault with it.
+    pub mod reader;
     pub mod specter;
 }
 

@@ -101,6 +101,15 @@ For a paper being processed:
 4. Your choice updates the mapping table, which is counted from the choices themselves (D188). Nothing is assigned without your action.
 5. An ignored suggestion is kept on the paper and not offered again there, unless you choose "Show 1 ignored"; adding it un-ignores it (D176, [03](03-data-model.md#ignored-suggestion-d176)).
 
+## Vault search (F-10)
+
+Your own papers, findings and leads, by your words and by meaning, in one list (D211, D223, D225):
+- **By words:** an item matches when it has every word of the query. A paper's fields are its title, abstract, authors and year, and its findings' key results, takeaways and notes; a lead's is its claim. The words can be in different fields. SQLite's FTS5 matches them by their English stem ("sleeping" finds "sleeps", but not "slept"), without case or accents ("cafe" finds "Café", "υπνος" finds "ύπνος", D227). A word that matches nothing whole matches by its start (D227), since the search runs as you type ("insom"), even a start longer than the word's stem ("sorenes" of "soreness", stem "sore", D226).
+- **By meaning:** the query, read by SPECTER2's ad-hoc query variant, against the fingerprints of papers, findings and leads ([08](08-ml.md)). A cosine of at least 0.76, the closest 20.
+- **Order:** what has your words, then what only means the same. In the first group, the ranking by words (bm25) and by meaning are combined by their places (reciprocal rank fusion).
+- **What a row says:** the first field with any of your words, in this order: title, takeaway, key result, note, abstract, authors, year; else "Similar meaning".
+- In a category, only its papers (and its sub-categories'); leads stay out. Trash is never searched.
+
 ## Add by identifier (F-03)
 
 Recognized inputs: bare DOI (`10.…`), `doi.org/…`, PMID (digits), `PMC…`, PubMed/Europe PMC/OpenAlex/publisher URLs containing a DOI. **Bare digits (D149):** in the Add by DOI or PMID popover they are a PMID; in the search box they search, and count as a PMID only after "PMID" ("PMID 23691095", "PMID:23691095") or inside a PubMed or Europe PMC link. For 5 to 8 bare digits (a PMID's length; a year has 4) the search box offers "Add PMID … instead". The lookup is `Sources::details`, as for a save: every source that can take the identifier at once, in rounds, so a PMID found by one source brings in PubMed and a DOI brings in Crossref and Unpaywall (D167; it replaces a fixed order that began with OpenAlex). No identifier → manual form, `details_verified = false`.

@@ -18,10 +18,10 @@ key.properties
 *.p12
 
 # ── Model weights ─────────────────────────────────────────────────────────
-# Fetched or exported locally and verified by checksum, never committed (models/README.md).
+# Exported locally and verified by checksum, never committed (models/README.md).
 /models/*
 !/models/README.md
-!/models/fetch.*
+!/models/LICENSE-SPECTER2.txt
 !/models/SHA256SUMS
 *.onnx
 *.ort

@@ -1,25 +1,29 @@
-// The list pane (S8's browse, D123, D140, D173, D186): the Vault, every paper newest saved first,
-// and Categories, the tree; opening a category shows its sub-categories, then its papers and
-// theirs. Before step 1.7 it opens over Home's dotted ground (D111). A paper opens in the paper
+// The list pane (S8, D123, D140, D173, D186): the Vault, every paper newest saved first, and
+// Categories, the tree; opening a category shows its sub-categories, then its papers and theirs. From
+// step 1.6 its field finds papers, findings and leads by words or by meaning (D211). Before step 1.7 it opens over Home's dotted ground (D111). A paper opens in the paper
 // view on the right, and the pane stays.
 
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type DragEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { trashedToast } from "../adder";
 import {
   commands,
   type CategoryNode,
+  type Lead,
   type Paper,
   type PaperRow,
   type Species,
   type StudyType,
+  type VaultHit,
 } from "../bindings.gen";
 import { CategoryChip, CutName, MiniLabel } from "../components/categories";
 import { Empty } from "../components/feedback";
@@ -28,7 +32,11 @@ import { MenuButton, Popover, Tip, type MenuItem } from "../components/overlays"
 import { PaperGrid, type Row } from "../components/PaperList";
 import { PaperPanel } from "../components/PaperPanel";
 import { RowMore } from "../components/PaperView";
-import { StatusDot, Unverified } from "../components/badges";
+import { idOf, MOST_HITS, useCutTitles, useVaultSearch } from "../components/searching";
+import { Marked, MatchLine, VaultField } from "../components/VaultSearch";
+import { LeadMark } from "../components/LeadView";
+import { deleteLead, leadMenu, reopen, type LeadAsk } from "../components/leads";
+import { RetractionBadge, StatusDot, Unverified } from "../components/badges";
 import { Switch, YearRange } from "../components/forms";
 import { count, isRetracted, speciesWords, studyTypeWords } from "../lib/format";
 import {
@@ -45,12 +53,14 @@ import {
   type Sort,
   type TreeNode,
 } from "../lib/processing";
-import { linksWord } from "../lib/links";
+import { leadLine, linksWord, resolver } from "../lib/links";
+import { readDone, readingLine } from "../lib/related";
 import { yearError } from "../lib/results";
 import {
   afterLeaving,
   useFocusAfterDelete,
   useMoments,
+  useReading,
   useShell,
   useVault,
   type Page,
@@ -78,6 +88,13 @@ const none: Filters = {
   sub: true,
 };
 
+/** The orders of a list; a search's own is its best match first. */
+type Order = Sort | "best";
+const orderWords: Record<Order, string> = { ...sortWords, best: "best match first" };
+
+/** What the pane has open: a paper, at the finding a search found, or a lead. */
+type Opened = { kind: "paper" | "lead"; id: string; finding?: string | null; ask?: LeadAsk };
+
 export function ListPane({
   view,
   request,
@@ -96,27 +113,49 @@ export function ListPane({
   const [last, setLast] = useState<string | null>(null);
   if (open && open !== last) setLast(open);
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const [paper, setPaper] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const paper = opened?.kind === "paper" ? opened.id : null;
+  const setPaper = (id: string | null) => setOpened(id ? { kind: "paper", id } : null);
   /** The open paper, entered by hand, whose details are being edited (D150). */
   const [editing, setEditing] = useState<Paper | null>(null);
   const [focusTitle, setFocusTitle] = useState(0);
   const [filters, setFilters] = useState<Filters>(none);
   const [sort, setSort] = useState<Sort>("saved");
+  const [query, setQuery] = useState("");
+  /** How the results are sorted: a new search starts at its best match. */
+  const [hitOrder, setHitOrder] = useState<Order>("best");
+  const field = useRef<HTMLInputElement>(null);
+  const [toField, setToField] = useState(0);
+  const reached = useRef(0);
   const [renaming, setRenaming] = useState<string | null>(null);
   // Opening a category replaces what had the focus: its title takes it.
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     if (open) heading.current?.focus();
   }, [open]);
+  const [changed, setChanged] = useState(0);
   const load = useCallback(() => {
     void commands.vault().then(setPapers);
     void commands.categories().then(setNodes);
+    setChanged((n) => n + 1);
   }, []);
   useVault(load);
 
+  const search = (words: string) => {
+    setQuery(words);
+    if (!words.trim()) setHitOrder("best");
+  };
+  // Home's words come with the focus, so you can go on typing (D211): once the vault is loaded, and its
+  // field with it.
+  useEffect(() => {
+    if (toField === reached.current || !field.current) return;
+    reached.current = toField;
+    field.current.focus();
+  });
+
   // A chip opens its category here; a restored category's Rename renames its row (D181).
   const [taken, setTaken] = useState<Then | null>(null);
-  const asked = request !== taken && request?.category;
+  const asked = request !== taken && (request?.category || request?.search);
   if (request !== taken) {
     setTaken(request);
     if (request?.category) setOpen(request.category);
@@ -124,13 +163,28 @@ export function ListPane({
       setOpen(null);
       setRenaming(request.rename);
     }
+    if (request?.search) {
+      setOpen(null);
+      setFilters(none);
+      search(request.search);
+      setToField((n) => n + 1);
+    }
   }
   // Each view starts at its top.
   const [shownView, setShownView] = useState(view);
   if (view !== shownView) {
     setShownView(view);
-    if (!asked) setOpen(null);
+    if (!asked) {
+      setOpen(null);
+      search("");
+    }
     setFilters(none);
+  }
+  // So does each category: its field is empty.
+  const [shownOpen, setShownOpen] = useState(open);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) search("");
   }
 
   const category = open ? (nodes.find((n) => n.id === open) ?? null) : null;
@@ -145,27 +199,19 @@ export function ListPane({
       : new Set([filters.category])
     : null;
   const years = yearError(filters.from, filters.to) ? { from: "", to: "" } : filters;
-  const rowsOf = papers
-    .filter((p) => !inView || p.categories.some((c) => inView.has(c)))
-    .filter((p) => !pick || p.categories.some((c) => pick.has(c)))
-    .filter((p) => {
-      const status = shownStatus(p.status, moments.held.has(p.id));
-      if (filters.status === "inbox" && status !== "Inbox") return false;
-      if (filters.status === "processed" && status !== "Processed") return false;
-      if (filters.study.length && !filters.study.includes(p.labels.study_type)) return false;
-      if (filters.species.length && !filters.species.includes(p.labels.species)) return false;
-      if (filters.peer && p.labels.peer_review !== "peer_reviewed") return false;
-      if (years.from && (p.year ?? 0) < Number(years.from)) return false;
-      if (years.to && (p.year ?? 9999) > Number(years.to)) return false;
-      return true;
-    })
-    .sort((a, b) =>
-      sort === "title"
-        ? byName(a.title, b.title)
-        : sort === "year"
-          ? (b.year ?? 0) - (a.year ?? 0)
-          : (b.saved_at ?? 0) - (a.saved_at ?? 0),
-    );
+  const passes = (p: PaperRow) => {
+    if (inView && !p.categories.some((c) => inView.has(c))) return false;
+    if (pick && !p.categories.some((c) => pick.has(c))) return false;
+    const status = shownStatus(p.status, moments.held.has(p.id));
+    if (filters.status === "inbox" && status !== "Inbox") return false;
+    if (filters.status === "processed" && status !== "Processed") return false;
+    if (filters.study.length && !filters.study.includes(p.labels.study_type)) return false;
+    if (filters.species.length && !filters.species.includes(p.labels.species)) return false;
+    if (filters.peer && p.labels.peer_review !== "peer_reviewed") return false;
+    if (years.from && (p.year ?? 0) < Number(years.from)) return false;
+    if (years.to && (p.year ?? 9999) > Number(years.to)) return false;
+    return true;
+  };
   const filtered =
     filters.status !== "all" ||
     filters.study.length + filters.species.length > 0 ||
@@ -174,12 +220,68 @@ export function ListPane({
     !!filters.to ||
     !!filters.category;
 
+  // Search (D211): what your words find takes the list's place, once it has answered.
+  const { reading, busy } = useReading();
+  const { found, retry } = useVaultSearch(
+    query,
+    open ?? filters.category,
+    filters.sub,
+    changed + (busy ? 0 : 1),
+  );
+  // Under a search's caption, how far the vault has been read (D223). The line stays while that
+  // search does, so the rows under it never move up when the reading ends.
+  const reads = found && !found.failed ? readingLine(reading, "search") : null;
+  const [told, setTold] = useState<string | null>(null);
+  if (reads && found && told !== found.key) setTold(found.key);
+  const line = reads ?? (found && told === found.key && reading?.model ? readDone : null);
+  const order: Order = found ? hitOrder : sort;
+  type Item = { id: string; paper?: PaperRow; lead?: Lead; hit?: VaultHit };
+  const saved = (i: Item) => i.paper?.saved_at ?? i.lead?.noted_at ?? 0;
+  const inOrder = (items: Item[]) =>
+    order === "best"
+      ? items
+      : [...items].sort((a, b) =>
+          order === "title"
+            ? byName(a.paper?.title ?? a.lead!.text, b.paper?.title ?? b.lead!.text)
+            : order === "year"
+              ? (b.paper?.year ?? 0) - (a.paper?.year ?? 0)
+              : saved(b) - saved(a),
+        );
+  const items = inOrder(
+    found
+      ? found.hits
+          .map((hit) => ({
+            id: idOf(hit),
+            paper: hit.paper ?? undefined,
+            lead: hit.lead ?? undefined,
+            hit,
+          }))
+          // A lead has no labels, so any filter leaves it out.
+          .filter((i) => (i.paper ? passes(i.paper) : !filtered && !category))
+      : papers.filter(passes).map((p) => ({ id: p.id, paper: p })),
+  );
+  const body = useRef<HTMLDivElement>(null);
+  useCutTitles(body, !!found);
+
   const edit = (p: Paper) =>
     afterLeaving(() => {
       setPaper(p.id);
       setEditing(p);
     });
-  const focusAfterDelete = useFocusAfterDelete(".list-pane", rowsOf);
+  const focusAfterDelete = useFocusAfterDelete(".list-pane", items);
+  const leadDeleted = (id: string) => {
+    if (id === opened?.id) setOpened(null);
+    focusAfterDelete(id);
+    deleteLead(shell, id, () => {
+      setOpened({ kind: "lead", id });
+      setFocusTitle((n) => n + 1);
+    });
+  };
+  const askLead = (id: string, what: "link" | "edit") =>
+    afterLeaving(() => {
+      setEditing(null);
+      setOpened((o) => ({ kind: "lead", id, ask: { what, n: (o?.ask?.n ?? 0) + 1 } }));
+    });
   const deleted = (id: string) => {
     if (id === paper) setPaper(null);
     focusAfterDelete(id);
@@ -189,11 +291,42 @@ export function ListPane({
     });
   };
 
-  const rows: Row[] = rowsOf.map((p) => {
+  const leadRow = (l: Lead, hit: VaultHit): Row => ({
+    key: l.id,
+    title: l.text,
+    marked: <Marked pieces={hit.title} />,
+    lead: { resolved: l.state === "Resolved" },
+    authors: [],
+    mark: <LeadMark resolved={l.state === "Resolved"} />,
+    lines: (
+      <>
+        <span className="caption">
+          {leadLine(l, true)}
+          <RetractionBadge value={resolver(l)?.retraction} />
+        </span>
+        <MatchLine hit={hit} />
+      </>
+    ),
+    actions: (
+      <MenuButton
+        label="More"
+        icon="more"
+        className="button quiet icon-only small"
+        items={leadMenu(l, {
+          link: () => askLead(l.id, "link"),
+          edit: () => askLead(l.id, "edit"),
+          reopen: () => reopen(shell, l.id),
+          delete: () => leadDeleted(l.id),
+        })}
+      />
+    ),
+  });
+  const paperRow = (p: PaperRow, hit?: VaultHit): Row => {
     const status = shownStatus(p.status, moments.held.has(p.id));
     return {
       key: p.id,
       title: p.title,
+      marked: hit?.title.length ? <Marked pieces={hit.title} /> : undefined,
       authors: p.authors,
       journal: p.journal,
       year: p.year,
@@ -207,29 +340,37 @@ export function ListPane({
       ),
       before: p.details_verified ? undefined : <Unverified />,
       lines:
-        p.categories.length || p.findings || p.links ? (
-          <span className="vault-line">
-            {p.categories.map((c) => (
-              <CategoryChip key={c} id={c} nodes={nodes} />
-            ))}
-            {(p.findings > 0 || p.links > 0) && (
-              <span className="caption">
-                {[p.findings && findingsWord(p.findings), p.links && linksWord(p.links)]
-                  .filter(Boolean)
-                  .join(" · ")}
+        p.categories.length || p.findings || p.links || hit ? (
+          <>
+            {(p.categories.length > 0 || p.findings > 0 || p.links > 0) && (
+              <span className="vault-line">
+                {p.categories.map((c) => (
+                  <CategoryChip key={c} id={c} nodes={nodes} />
+                ))}
+                {(p.findings > 0 || p.links > 0) && (
+                  <span className="caption">
+                    {[p.findings && findingsWord(p.findings), p.links && linksWord(p.links)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                )}
               </span>
             )}
-          </span>
+            {hit && <MatchLine hit={hit} />}
+          </>
         ) : undefined,
       actions: <RowMore id={p.id} onEdit={edit} onDeleted={deleted} />,
     };
-  });
-  const selected = paper ? rows.findIndex((r) => r.key === paper) : -1;
+  };
+  const rows = items.map((i) =>
+    i.lead && i.hit ? leadRow(i.lead, i.hit) : paperRow(i.paper!, i.hit),
+  );
+  const selected = opened ? rows.findIndex((r) => r.key === opened.id) : -1;
   const openRow = (i: number, how: "click" | "enter" | "keys") => {
     const r = rows[i];
     if (!r) return;
     afterLeaving(() => {
-      setPaper(r.key);
+      setOpened({ kind: r.lead ? "lead" : "paper", id: r.key, finding: items[i].hit?.finding });
       setEditing(null);
       if (how !== "keys") setFocusTitle((n) => n + 1);
     });
@@ -245,72 +386,167 @@ export function ListPane({
     ? nodes.filter((n) => n.parent === category.id).sort((a, b) => byName(a.name, b.name))
     : [];
   const title = view === "vault" ? "Vault" : category ? category.name : "Categories";
+  const words = query.trim();
+  const toRow = () => {
+    // The rows of the words before these are about to go.
+    if (words && found?.words !== words) return;
+    const at =
+      document.querySelector<HTMLElement>('.list-pane [role=row][tabindex="0"]') ??
+      document.querySelector<HTMLElement>(".list-pane .sub-row") ??
+      heading.current;
+    at?.focus();
+  };
+  const everywhere = (look: "quiet" | "secondary") => (
+    <button
+      type="button"
+      className={`button ${look} small`}
+      onClick={() => shell.go("vault", { search: words })}
+    >
+      <Icon name="search" />
+      <span className="cut">Search all of your vault for “{words}”</span>
+    </button>
+  );
   const total = view === "vault" ? papers.length : category ? category.count : nodes.length;
 
   const bar = (
     <FilterBar
       filters={filters}
       setFilters={setFilters}
-      sort={sort}
-      setSort={setSort}
+      order={order}
+      setOrder={(o) => (found ? setHitOrder(o) : o !== "best" && setSort(o))}
       nodes={nodes}
       inCategory={!!category}
-      shown={rows.length}
-      bare={subs.length > 0}
+      caption={
+        <Caption
+          // Nothing found, or not asked: the empty state says so (S8).
+          shown={found && !found.hits.length ? null : rows.length}
+          order={order}
+          results={!!found}
+          within={found && category ? category.name : null}
+          reading={line}
+        />
+      }
+      searching={!!found}
+      bare={subs.length > 0 && !found}
+      field={
+        <VaultField
+          field={field}
+          value={query}
+          label={category ? `Search ${category.name}` : "Search your vault"}
+          onChange={search}
+          onLeave={toRow}
+        />
+      }
     />
   );
-  const list =
-    rows.length > 0 ? (
-      <PaperGrid
-        label={title}
-        rows={rows}
-        selected={selected < 0 ? null : selected}
-        panelOpen={!!paper}
-        onSelect={(i) => openRow(i, "keys")}
-        onOpen={openRow}
-        onAbove={
-          subs.length > 0
-            ? () =>
-                [...document.querySelectorAll<HTMLElement>(".list-pane .sub-row")].at(-1)?.focus()
-            : undefined
-        }
-      />
-    ) : filtered ? (
-      <Empty
-        compact
-        icon="filter"
-        title="No papers match these filters"
-        actions={
+  // Home's words open the pane: the whole vault doesn't flash by before their results.
+  const coming = !!words && !found && request?.search === query;
+  const list = coming ? null : found?.failed ? (
+    <Empty
+      compact
+      error
+      icon="error"
+      title="Couldn't search your vault"
+      actions={
+        <button type="button" className="button secondary small" onClick={retry}>
+          Retry
+        </button>
+      }
+    />
+  ) : rows.length > 0 ? (
+    <PaperGrid
+      label={found ? "Results" : title}
+      rows={rows}
+      selected={selected < 0 ? null : selected}
+      panelOpen={!!opened}
+      onSelect={(i) => openRow(i, "keys")}
+      onOpen={openRow}
+      onAbove={() =>
+        (
+          [...document.querySelectorAll<HTMLElement>(".list-pane .sub-row")].at(-1) ?? field.current
+        )?.focus()
+      }
+      onKey={(i, key) => {
+        const { lead } = items[i];
+        if (!lead || (key !== "F2" && key !== "Delete")) return false;
+        if (key === "F2") askLead(lead.id, "edit");
+        else leadDeleted(lead.id);
+        return true;
+      }}
+      end={
+        found &&
+        (found.more || category) && (
+          <div className="list-end">
+            {found.more && (
+              <p className="caption-line">
+                That's the {count(MOST_HITS)} best matches. Narrow your search to see others.
+              </p>
+            )}
+            {category && everywhere("quiet")}
+          </div>
+        )
+      }
+    />
+  ) : found && !found.hits.length ? (
+    <Empty
+      compact
+      icon="no-results"
+      title={`Nothing in ${category ? category.name : "your vault"} matches “${found.words}”`}
+      actions={
+        category ? (
+          everywhere("secondary")
+        ) : (
           <button
             type="button"
             className="button secondary small"
-            onClick={() => setFilters({ ...none, sub: filters.sub })}
+            onClick={() => shell.go("find", { query: words })}
           >
-            Clear all
-          </button>
-        }
-      >
-        Clear a filter, or all of them.
-      </Empty>
-    ) : category ? (
-      <Empty compact icon="categories" title={`Nothing in ${category.name} yet`}>
-        Papers you file under {category.name} while processing show up here.
-      </Empty>
-    ) : (
-      <Empty
-        compact
-        icon="vault"
-        title="Your vault is empty"
-        actions={
-          <button type="button" className="button secondary small" onClick={() => shell.go("find")}>
             <Icon name="find-papers" />
             Find papers
           </button>
-        }
-      >
-        Find papers, or paste a DOI with +.
-      </Empty>
-    );
+        )
+      }
+    >
+      {category
+        ? "It may be filed somewhere else."
+        : "Search PubMed, Europe PMC and OpenAlex for it instead."}
+    </Empty>
+  ) : filtered ? (
+    <Empty
+      compact
+      icon="filter"
+      title="No papers match these filters"
+      actions={
+        <button
+          type="button"
+          className="button secondary small"
+          onClick={() => setFilters({ ...none, sub: filters.sub })}
+        >
+          Clear all
+        </button>
+      }
+    >
+      Clear a filter, or all of them.
+    </Empty>
+  ) : category ? (
+    <Empty compact icon="categories" title={`Nothing in ${category.name} yet`}>
+      Papers you file under {category.name} while processing show up here.
+    </Empty>
+  ) : (
+    <Empty
+      compact
+      icon="vault"
+      title="Your vault is empty"
+      actions={
+        <button type="button" className="button secondary small" onClick={() => shell.go("find")}>
+          <Icon name="find-papers" />
+          Find papers
+        </button>
+      }
+    >
+      Find papers, or paste a DOI with +.
+    </Empty>
+  );
 
   return (
     <div
@@ -319,7 +555,7 @@ export function ListPane({
         // The paper first, from wherever the focus is, then the list (D140).
         if (e.key !== "Escape" || e.defaultPrevented) return;
         e.preventDefault();
-        if (paper) closePaper();
+        if (opened) closePaper();
         else onClose();
       }}
     >
@@ -392,8 +628,11 @@ export function ListPane({
           <>
             {/* An empty vault or category has nothing to filter: no bar (S8's empty states). */}
             {(category ? category.count > 0 : papers.length > 0) && bar}
-            <div className="list-body">
-              {category && subs.length > 0 && (
+            <p className="sr-only" role="status">
+              {found && !found.failed && `${count(rows.length)} ${resultsWord(rows.length)}`}
+            </p>
+            <div className="list-body" ref={body}>
+              {category && subs.length > 0 && !found && (
                 <div className="sub-categories">
                   <MiniLabel>Sub-categories</MiniLabel>
                   <ul>
@@ -418,9 +657,9 @@ export function ListPane({
                                   .closest(".list-body")
                                   ?.querySelector<HTMLElement>('[role=row][tabindex="0"]')
                               )?.focus();
-                            } else if (e.key === "ArrowUp" && i > 0) {
+                            } else if (e.key === "ArrowUp") {
                               e.preventDefault();
-                              all[i - 1].focus();
+                              (all[i - 1] ?? field.current)?.focus();
                             }
                           }}
                         >
@@ -432,7 +671,7 @@ export function ListPane({
                     ))}
                   </ul>
                   <div className="vault-filters bare-caption">
-                    <Caption shown={rows.length} sort={sort} />
+                    <Caption shown={rows.length} order={order} />
                   </div>
                 </div>
               )}
@@ -441,11 +680,17 @@ export function ListPane({
           </>
         )}
       </section>
-      {paper && (
+      {opened && (
         <PaperPanel
           editing={editing}
           onEditing={setEditing}
-          target={{ kind: "paper", id: paper }}
+          target={
+            opened.kind === "lead"
+              ? { kind: "lead", id: opened.id, ask: opened.ask }
+              : { kind: "paper", id: opened.id }
+          }
+          finding={opened.finding}
+          onLeadDeleted={leadDeleted}
           focusKey={focusTitle}
           onClose={closePaper}
           onDeleted={deleted}
@@ -458,33 +703,59 @@ export function ListPane({
   );
 }
 
-/** "66 papers · newest saved first": what the list shows, in its order. */
-function Caption({ shown, sort }: { shown: number; sort: Sort }) {
+const resultsWord = (n: number) => (n === 1 ? "result" : "results");
+
+/**
+ * "66 papers · newest saved first": what the list shows, in its order; a search's "3 results in
+ * Recovery · best match first", and under it how far the vault has been read for meaning (D223).
+ */
+function Caption({
+  shown,
+  order,
+  results,
+  within,
+  reading,
+}: {
+  shown: number | null;
+  order: Order;
+  results?: boolean;
+  within?: string | null;
+  reading?: string | null;
+}) {
+  const what = results ? resultsWord(shown ?? 0) : shown === 1 ? "paper" : "papers";
+  if (shown === null && !reading) return <div className="vault-caption" />;
   return (
     <p className="caption-line vault-caption">
-      {count(shown)} {shown === 1 ? "paper" : "papers"} · {sortWords[sort]}
+      {shown !== null &&
+        `${count(shown)} ${what}${within ? ` in ${within}` : ""} · ${orderWords[order]}`}
+      {reading && <span className="reading-line">{reading}</span>}
     </p>
   );
 }
 
-/** Filters and Sort (VaultFilterBar): the search field comes with vault search (step 1.6). */
+/** The search row, Filters and Sort (VaultFilterBar). */
 function FilterBar({
   filters,
   setFilters,
-  sort,
-  setSort,
+  order,
+  setOrder,
   nodes,
   inCategory,
-  shown,
+  caption,
+  searching,
+  field,
   bare,
 }: {
   filters: Filters;
   setFilters: (f: Filters) => void;
-  sort: Sort;
-  setSort: (s: Sort) => void;
+  order: Order;
+  setOrder: (o: Order) => void;
   nodes: CategoryNode[];
   inCategory: boolean;
-  shown: number;
+  caption: ReactNode;
+  /** The list is a search's results: Sort starts at Best match. */
+  searching: boolean;
+  field: ReactNode;
   /** A category with sub-categories: its caption line comes after them, with the hairline. */
   bare?: boolean;
 }) {
@@ -528,13 +799,26 @@ function FilterBar({
   const studies = Object.keys(studyTypeWords).filter((k) => k !== "unknown") as StudyType[];
   const species = Object.keys(speciesWords).filter((k) => k !== "unknown") as Species[];
   const tree = flatten(buildTree(nodes));
-  const sortItems: MenuItem[] = (["saved", "year", "title"] as Sort[]).map((s) => ({
-    label: s === "saved" ? "Saved date" : s === "year" ? "Year" : "Title",
-    checked: sort === s,
-    onSelect: () => setSort(s),
+  const orders: Order[] = searching
+    ? ["best", "saved", "year", "title"]
+    : ["saved", "year", "title"];
+  const names = { best: "Best match", saved: "Saved date", year: "Year", title: "Title" };
+  const sortItems: MenuItem[] = orders.map((o) => ({
+    label: names[o],
+    checked: order === o,
+    onSelect: () => setOrder(o),
   }));
   return (
     <div className={`vault-filters${bare ? " bare" : ""}`}>
+      <div className="vault-search-row">
+        {field}
+        <MenuButton
+          label={`Sort: ${orderWords[order]}`}
+          icon="sort"
+          className="button quiet icon-only small"
+          items={sortItems}
+        />
+      </div>
       <div className="vault-filter-row">
         <button
           ref={button}
@@ -547,13 +831,6 @@ function FilterBar({
           <Icon name="filter" />
           {applied.length ? `Filters · ${applied.length}` : "Filters"}
         </button>
-        <span className="spacer" />
-        <MenuButton
-          label={`Sort: ${sortWords[sort]}`}
-          icon="sort"
-          className="button quiet icon-only small"
-          items={sortItems}
-        />
       </div>
       {applied.length > 0 && (
         <div className="applied-filters">
@@ -574,7 +851,7 @@ function FilterBar({
           </button>
         </div>
       )}
-      {!bare && <Caption shown={shown} sort={sort} />}
+      {!bare && caption}
       {open && (
         <Popover label="Filters" anchor={button} onClose={() => setOpen(false)}>
           <div className="filters-form">

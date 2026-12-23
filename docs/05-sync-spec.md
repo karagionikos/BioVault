@@ -29,14 +29,19 @@ Op {
 }
 ```
 
-**Set ops (D188, approved by Nikos on 2026-12-17).** `add_member` and `remove_member` change one of a paper's two sets, named in `field`:
+**Set ops (D188, approved by Nikos on 2026-12-17; `not_related`, D226, on 2026-12-23).** `add_member` and `remove_member` change one of a paper's sets, named in `field`:
 
 | `field` | An add's `value` | A remove's `value` |
 |---|---|---|
 | `categories` | `{"category"}`, and the suggestion's `"source"` and `"key"` when it came from one, which is how suggestions are learned ([03](03-data-model.md#topic-mapping-learned-suggestions-d31)) | `{"category", "adds": [op ids]}` |
 | `ignored_suggestions` | `{"source", "key"}` | `{"source", "key", "adds": [op ids]}` |
+| `not_related` | `{"kind", "id"}`: the paper, finding or lead you set aside while on this paper | `{"kind", "id", "adds": [op ids]}` |
+
+A `not_related` pair holds from either end: it's kept once, the lower id first, whichever paper the op names ([03](03-data-model.md#not-related-d222)). So an Undo on one paper also takes back a mark made on the other, if it had seen it.
 
 Each add is a member of its own, named by its op. A remove lists in `adds` the adds it had seen and takes away only those, so an add made on the other device at the same time survives. **This relies on clock order:** a remove applied before an add it names would miss it, and the add would stay for good. Ops that arrive out of order must therefore still be applied in HLC order (below).
+
+**`append` (D226, approved by Nikos on 2026-12-23)** adds one entry to an append-only log, today only `suggestion_event`: `value` holds all its fields, as `create`'s does. It's the only action that log takes, and no other kind takes it, so an entry is never changed, deleted or merged. Two devices' answers to one suggestion are both kept, in clock order.
 
 **The interface supplies `base`:** the version of the text the edit started from, sent with the save. That is the version the block showed when you began, and while you keep typing, the version your own last save returned; saves go one at a time, so each has its answer before the next (D189). A version that arrives from a sync while you're in the block is never taken as `base`. If the core looked it up at save time, a sync arriving mid-edit would make the save look sequential and silently overwrite the other device's text (D89).
 
@@ -53,13 +58,13 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 |---|---|---|
 | Scalar fields (title edits, link type, category name/parent, lead status, position, settings) | **Last writer wins** by HLC | Deterministic on both sides |
 | Your text (block `text` of takeaway, key result, note; link note; lead claim; attachment caption) | **Keep both on concurrent edits** | An edit is concurrent if its `base` isn't the op it overwrote. The loser is kept as a **conflict version**; the block shows "2 versions — pick or merge". Nothing auto-blends text. |
-| Category memberships, attachments on an owner, a paper's ignored suggestions (D176) | **Observed-remove set** | Add + remove both recorded; a remove only removes the adds it had seen, so a concurrent add survives |
+| Category memberships, attachments on an owner, a paper's ignored suggestions (D176), pairs marked not related (D226) | **Observed-remove set** | Add + remove both recorded; a remove only removes the adds it had seen, so a concurrent add survives |
 | Links | Created by `create`; removed by `delete` (→ Trash) | Duplicate two-way links are prevented by normalized pairs; if two devices create the same pair concurrently, keep the earlier, mark the later as merged |
 | Category tree moves | LWW on `parent_id` + **cycle check at apply time** | If applying a move would create a cycle, skip it (deterministic on both devices, so they agree) |
 | Map positions | LWW | Recorded only on settle/drag to avoid flooding the log |
 | Deletion | `delete` sets `deleted_at`; `restore` clears it; LWW between them | Edits to a deleted item still apply (so restore brings back the latest content) |
 | Purge | Local, after 30 days from the delete op's HLC | Purge is not an op; both devices reach the same result independently. A purged entity leaves a **tombstone** (id + purged flag) so later-arriving ops for it are ignored |
-| Suggestion events | Append-only | No conflicts possible |
+| Suggestion events | Append-only | No conflicts possible: both devices' answers are kept, and the latest of a pair counts ([08](08-ml.md#4--your-own-link-model-p3-d66-d70)) |
 | Fingerprints | Derived data keyed by `(node, model, content_hash)` | Identical on both sides; dedupe |
 | Derived paper status | Recomputed locally after applying ops | Never synced as a decision |
 

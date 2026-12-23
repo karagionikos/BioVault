@@ -84,23 +84,38 @@ export function Section({
   count,
   action,
   open,
+  closed,
   reveal,
   children,
 }: {
-  kind: "findings" | "categories" | "links" | "attachments" | "abstract";
+  kind:
+    | "findings"
+    | "related"
+    | "related-processed"
+    | "categories"
+    | "links"
+    | "attachments"
+    | "abstract";
   label: string;
   count?: number;
   action?: ReactNode;
   open?: boolean;
+  /** Folded until you open one of its kind. */
+  closed?: boolean;
   reveal?: number;
   children: ReactNode;
 }) {
   const key = `folded:${kind}`;
-  const [folded, setFolded] = useState(() => !open && localStorage.getItem(key) === "1");
+  const [folded, setFolded] = useState(
+    () => !open && (localStorage.getItem(key) ?? (closed ? "1" : "0")) === "1",
+  );
   const [seen, setSeen] = useState(reveal);
-  if (reveal !== seen) {
+  // Also when `open` turns on later: a finding you came for is never behind a folded header (D200).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (reveal !== seen || open !== wasOpen) {
     setSeen(reveal);
-    if (folded) setFolded(false);
+    setWasOpen(open);
+    if (folded && (open || (reveal ?? 0) > (seen ?? 0))) setFolded(false);
   }
   const body = useId();
   const toggle = () => {

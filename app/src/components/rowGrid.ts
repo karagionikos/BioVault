@@ -8,8 +8,9 @@ export const ADD = ".section-heading .button";
 
 export function useRowGrid(on: {
   open: (key: string) => void;
-  edit: (key: string) => void;
-  remove: (key: string) => void;
+  /** F2 and Del, where the rows have them. */
+  edit?: (key: string) => void;
+  remove?: (key: string) => void;
 }) {
   const grid = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function useRowGrid(on: {
     const i = all.findIndex((row) => row.dataset.key === key);
     const add = grid.current?.closest(".paper-section")?.querySelector<HTMLElement>(ADD);
     (all[i + 1] ?? all[i - 1] ?? add)?.focus();
-    on.remove(key);
+    on.remove?.(key);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
@@ -53,13 +54,13 @@ export function useRowGrid(on: {
       End: () => all.at(-1)?.focus(),
       ArrowRight: () => (onRow ? actions[0] : actions[act + 1])?.focus(),
       ArrowLeft: () => !onRow && (actions[act - 1] ?? row).focus(),
-      F2: () => on.edit(key),
-      Delete: () => remove(key),
     };
+    if (on.edit) run.F2 = () => on.edit?.(key);
+    if (on.remove) run.Delete = () => remove(key);
     if (onRow) run.Enter = () => on.open(key);
     if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
-      actions.at(-1)?.click();
+      if (actions.at(-1)?.ariaHasPopup === "menu") actions.at(-1)?.click();
     } else if (run[e.key]) {
       e.preventDefault();
       run[e.key]();

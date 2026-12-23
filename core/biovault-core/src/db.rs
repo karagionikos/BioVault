@@ -24,6 +24,7 @@ const MIGRATIONS: &[(&str, &str)] = migrations![
     "0004_processing_and_categories",
     "0005_paper_identifier_indexes",
     "0006_links_leads_and_attachments",
+    "0007_related_and_vault_search",
 ];
 
 /// The schema version this build writes. Devices sync only when theirs match (docs/05 § Versioning).
@@ -108,6 +109,31 @@ mod tests {
             .query_row("SELECT inbox_since FROM paper", [], |row| row.get(0))
             .unwrap();
         assert_eq!(since, "saved");
+    }
+
+    /// Version 7: what a vault already has can be found by its words.
+    #[test]
+    fn a_vault_from_before_search_can_be_searched_whole() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for (_, sql) in &MIGRATIONS[..6] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 6).unwrap();
+        conn.execute_batch(
+            "INSERT INTO paper (id, title, authors, created_at, updated_at, created_by_device)
+             VALUES ('p', 'Sleeping late', '[{\"name\": \"D Riemann\"}]', '1', '1', 'd');
+             INSERT INTO lead (id, text, created_at, updated_at, created_by_device)
+             VALUES ('l', 'Sleep first', '2', '2', 'd');",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let found = |word: &str| -> String {
+            let sql = "SELECT group_concat(node || ' ' || field, ', ' ORDER BY node DESC)
+                       FROM words WHERE words MATCH ?1";
+            conn.query_row(sql, [word], |row| row.get(0)).unwrap()
+        };
+        assert_eq!(found("sleep"), "p title, l claim");
+        assert_eq!(found("riemann"), "p authors");
     }
 
     /// The naming rule above, and no file in migrations/ left out of the list.

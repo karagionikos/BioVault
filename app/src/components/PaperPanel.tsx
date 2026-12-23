@@ -30,6 +30,8 @@ export function PaperPanel({
   onEditing,
   onLeadCreated,
   onLeadDeleted,
+  finding,
+  related,
   ...view
 }: {
   target: PanelTarget;
@@ -42,7 +44,7 @@ export function PaperPanel({
   onLeadDeleted?: (id: string) => void;
 } & Omit<
   ComponentProps<typeof PaperView>,
-  "target" | "onEdit" | "onAddIdentifier" | "finding" | "back" | "scrollTo" | "onScroll" | "onOpen"
+  "target" | "onEdit" | "onAddIdentifier" | "back" | "scrollTo" | "onScroll" | "onOpen"
 >) {
   const shell = useShell();
   const root: Pick<Stop, "kind" | "id"> =
@@ -98,7 +100,9 @@ export function PaperPanel({
         {...view}
         {...shared}
         target={target.kind === "preview" ? target : { kind: "paper", id: here.id }}
-        finding={at?.finding}
+        // Come Back to what the list opened, it's where you left it: not at its finding or Related.
+        finding={at ? at.finding : finding}
+        related={at ? 0 : related}
         onDeleted={(id) => {
           if (followed) trail.back?.go();
           view.onDeleted?.(id);

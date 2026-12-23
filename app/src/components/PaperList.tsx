@@ -18,6 +18,8 @@ import { RowLabels } from "./badges";
 export type Row = {
   key: string;
   title: string;
+  /** The title with a search's words marked (D211). */
+  marked?: ReactNode;
   /** A lead's row (PaperRow's lead variant): `title` is its claim, and it has no labels. */
   lead?: { resolved: boolean };
   /** What stands above this row in the list: a group's label, "Show 7 more". */
@@ -163,7 +165,7 @@ export function PaperGrid({
           >
             <div role="gridcell" className="row-main">
               <span className="row-mark">{row.mark}</span>
-              <span className="row-title">{row.title || "Untitled"}</span>
+              <span className="row-title">{row.marked ?? (row.title || "Untitled")}</span>
               {!row.lead && (
                 <>
                   <MetaLine authors={row.authors} journal={row.journal} year={row.year} />
@@ -190,7 +192,7 @@ export function PaperGrid({
  * Authors · journal · year, clamped to 2 lines (D160): the journal and year never wrap, so the
  * journal truncates first and the year stays. The whole line is in the tooltip and the paper view.
  */
-function MetaLine({
+export function MetaLine({
   authors,
   journal,
   year,

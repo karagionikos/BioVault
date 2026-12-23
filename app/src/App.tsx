@@ -110,7 +110,8 @@ export default function App() {
     if (to === "find" && then?.query)
       setFindRequest((r) => ({ query: then.query!, n: (r?.n ?? 0) + 1 }));
     if (to === "inbox" && (then?.paper || then?.manual || then?.lead)) setInboxRequest({ ...then });
-    if ((to === "categories" || to === "vault") && then) setListRequest({ ...then });
+    // Without a request the pane only opens: an old one never runs again.
+    if (to === "categories" || to === "vault") setListRequest(then ? { ...then } : null);
     setFocusKey((n) => n + 1);
   }, []);
 
@@ -129,6 +130,8 @@ export default function App() {
   // F6 and Shift F6 move between the regions; `/` goes to the search box (D140, D146).
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      // An open dialog keeps the focus: these all go to the page behind it (D227).
+      if (document.querySelector("[aria-modal=true]")) return;
       if (e.key === "F6") {
         e.preventDefault();
         // The pane's paper view comes before Home in the page, and after it here.
@@ -141,6 +144,17 @@ export default function App() {
         const here = regions.findLastIndex((r) => r.contains(document.activeElement));
         const next = regions[(here + (e.shiftKey ? -1 : 1) + regions.length) % regions.length];
         landing(next)?.focus();
+      } else if (
+        // The open pane's own search is the nearest one (D211): `/`, or Ctrl F from anywhere.
+        ((e.key === "/" && !isTyping(e.target) && !e.ctrlKey) ||
+          (e.key.toLowerCase() === "f" && e.ctrlKey && !e.shiftKey)) &&
+        !e.altKey &&
+        document.querySelector(".pane-search input")
+      ) {
+        e.preventDefault();
+        const field = document.querySelector<HTMLInputElement>(".pane-search input");
+        field?.focus();
+        field?.select();
       } else if (e.key === "/" && !isTyping(e.target) && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (page !== "home") void go("find");
