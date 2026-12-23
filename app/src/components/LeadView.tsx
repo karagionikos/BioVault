@@ -69,9 +69,10 @@ export function LeadView({
 }) {
   const shell = useShell();
   const [loaded, setLead] = useState<Lead | null>(null);
-  const [links, setLinks] = useState<Link[]>([]);
+  const [linked, setLinked] = useState<{ id: string; links: Link[] } | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const lead = id && loaded?.id === id ? loaded : null;
+  const links = linked && linked.id === id ? linked.links : [];
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -83,7 +84,10 @@ export function LeadView({
       (l) => (l.deleted ? close.current() : setLead(l)),
       () => setLead(null),
     );
-    void commands.links(node).then(setLinks, () => {});
+    void commands.links(node).then(
+      (links) => setLinked({ id, links }),
+      () => {},
+    );
     void commands.attachments(node).then(setAttachments, () => {});
   }, [id]);
   useVault(load);
@@ -336,12 +340,6 @@ function ClaimEditor({
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [text]);
 
   /** Whether the claim is safe: saved, or nothing to save. */
   const save = async (value: string): Promise<boolean> => {

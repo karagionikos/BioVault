@@ -262,9 +262,17 @@ impl Vault {
         })
     }
 
-    /// Keeps an image: a PNG, JPEG, WebP or GIF by its content, whatever its name says.
-    pub fn attach_image(&mut self, owner: NodeRef, name: &str, data: &[u8]) -> Result<Attachment> {
-        let mime = image_type(data).unwrap_or_default();
+    /// Keeps an image: a PNG, JPEG, WebP or GIF by its content, whatever its name says. `None`: it
+    /// isn't one.
+    pub fn attach_image(
+        &mut self,
+        owner: NodeRef,
+        name: &str,
+        data: &[u8],
+    ) -> Result<Option<Attachment>> {
+        let Some(mime) = image_type(data) else {
+            return Ok(None);
+        };
         let size = u32::try_from(data.len())?;
         let hash = hash(data);
         let file = self.files.join(file_name(&hash, mime)?);
@@ -277,7 +285,7 @@ impl Vault {
                        "kind": "image", "blob_hash": hash, "name": name.trim(), "mime": mime,
                        "size": size}),
             )?;
-            attachment(&w.tx, id)
+            attachment(&w.tx, id).map(Some)
         })
     }
 
@@ -443,16 +451,19 @@ mod tests {
             (b"RIFF\x04\0\0\0WEBPVP8 ", "image/webp"),
         ] {
             let kept = vault.attach_image(paper, "photo.txt", data).unwrap();
+            let kept = kept.unwrap();
             assert_eq!((kept.mime.as_str(), kept.size), (mime, data.len() as u32));
             assert_eq!(vault.image(kept.id).unwrap().1, data);
         }
         for other in [&b""[..], b"%PDF-1.7", b"RIFF\x04\0\0\0WAVE", b"<svg>"] {
-            assert!(vault.attach_image(paper, "x.png", other).is_err());
+            let refused = vault.attach_image(paper, "x.png", other).unwrap();
+            assert!(refused.is_none());
         }
         assert_eq!(vault.attachments(paper).unwrap().len(), 4);
 
         // The same image twice is one file, still there while a removal can be undone.
         let again = vault.attach_image(paper, "again.png", PNG).unwrap();
+        let again = again.unwrap();
         assert_eq!(fs::read_dir(dir.join("attachments")).unwrap().count(), 4);
         let (file, _) = vault.image(again.id).unwrap();
         assert!(file.to_str().unwrap().ends_with(".png"));

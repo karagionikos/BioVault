@@ -5,16 +5,35 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commands, type End, type Link, type NodeRef } from "../bindings.gen";
 import { endMeta, groupLinks, oneWay, seenFrom, typeOf, wordsFrom } from "../lib/links";
 import { count, noticeWords } from "../lib/format";
-import { useShell } from "../state";
+import { useShell, type Shell } from "../state";
 import { RetractionBadge } from "./badges";
 import { Empty } from "./feedback";
 import { Section } from "./Frame";
 import { Icon } from "./Icon";
 import { ChangeType } from "./LinkTo";
-import { deleteLink } from "./linkRows";
 import { MenuButton, type MenuItem } from "./overlays";
 import { useLeaving } from "./fresh";
 import { useRowGrid } from "./rowGrid";
+
+/** To Trash, "Moved the link to Trash · Undo" (D200), from its row's More and its Del. */
+function deleteLink(shell: Shell, id: string) {
+  void commands.deleteLink(id).then(
+    () =>
+      shell.toast({
+        text: "Moved the link to Trash",
+        action: {
+          label: "Undo",
+          undo: true,
+          // Refused when the two share a link of that type again: the core says so.
+          run: () =>
+            void commands
+              .restoreLink(id)
+              .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
+        },
+      }),
+    () => shell.toast({ text: "Couldn't delete the link. Nothing changed.", icon: "error" }),
+  );
+}
 
 export function LinksSection({
   node,
@@ -242,12 +261,6 @@ export function WordsField({
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [text]);
   const finish = (keep: boolean) => {
     if (over.current) return;
     over.current = true;
@@ -291,7 +304,8 @@ export function WordsField({
         className="your-words words-field"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => finish(true)}
+        // Not left: another window in front.
+        onBlur={(e) => e.target !== document.activeElement && finish(true)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();

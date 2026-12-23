@@ -2123,6 +2123,12 @@ input::-ms-clear {
   font-weight: var(--type-button-weight);
   color: var(--text-secondary);
 }
+/* Your words' fields are as tall as what's in them (D221). */
+:is(.block, .claim-editor) textarea,
+.words-field,
+textarea.note-field {
+  field-sizing: content;
+}
 .block textarea {
   display: block;
   width: 100%;
@@ -2816,8 +2822,7 @@ input::-ms-clear {
 
 /* ---- Links, leads and attachments (step 1.5: C11, C13, C14; D199–D209) -------------------- */
 /* Your words where a row has a title: the same 16/22, in the reading face's italic. */
-.row-words,
-.claim-row {
+.row-words {
   font-family: var(--type-paper-title-row-family);
   font-size: var(--type-paper-title-row-size);
   line-height: var(--type-paper-title-row-line-height);
@@ -3083,6 +3088,7 @@ h2.link-header {
 /* Your words in a field: two lines, up to four. */
 textarea.note-field {
   display: block;
+  min-height: calc(2 * var(--type-abstract-line-height) + 2 * var(--space-1) + 2px);
   max-height: calc(4 * var(--type-abstract-line-height) + 2 * var(--space-1) + 2px);
   padding: var(--space-1) var(--space-3);
   overflow-y: auto;

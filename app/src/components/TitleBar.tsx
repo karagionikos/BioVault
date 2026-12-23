@@ -36,6 +36,14 @@ export function TitleBar() {
     const off = [
       win.onResized(look),
       win.onFocusChanged(({ payload: focused }) => setBehind(!focused)),
+      // Alt F4 and the taskbar's Close leave no field on their own: this does, which saves it (D221).
+      win.onCloseRequested(() => {
+        const field = document.activeElement as HTMLElement | null;
+        field?.blur();
+        // Behind another window, Chromium leaves it without the event.
+        if (!document.hasFocus())
+          field?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      }),
     ];
     return () => off.forEach((o) => void o.then((unlisten) => unlisten()));
   }, []);

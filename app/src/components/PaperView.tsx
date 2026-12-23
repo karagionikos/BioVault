@@ -196,11 +196,12 @@ export function PaperView({
   const [loaded, setPaper] = useState<Paper | null>(null);
   const [work, setWork] = useState<{ id: string; processing: Processing } | null>(null);
   const [nodes, setNodes] = useState<CategoryNode[]>([]);
-  const [links, setLinks] = useState<Link[]>([]);
+  const [linked, setLinked] = useState<{ id: string; links: Link[] } | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const id = target.kind === "paper" ? target.id : null;
   // The paper shown is the one asked for: one loaded for an earlier target counts for nothing.
   const paper = loaded && loaded.id === id ? loaded : null;
+  const links = linked && linked.id === id ? linked.links : [];
   // The page passes a new onClose on every redraw: kept in a ref, so the paper loads once per
   // paper and again only when the vault changes.
   const close = useRef(onClose);
@@ -218,7 +219,10 @@ export function PaperView({
       () => setWork(null),
     );
     void commands.categories().then(setNodes, () => {});
-    void commands.links({ kind: "Paper", id }).then(setLinks, () => {});
+    void commands.links({ kind: "Paper", id }).then(
+      (links) => setLinked({ id, links }),
+      () => {},
+    );
     void commands.attachments({ kind: "Paper", id }).then(setAttachments, () => {});
   }, [id]);
   useVault(load);

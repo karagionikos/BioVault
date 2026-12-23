@@ -1469,6 +1469,20 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D148, D149, D199, D200, D206, D216, D218, D219.
 
+### P1 step 1.5: the review of its branch (2026-12-23)
+- 🟡 D221 (my calls; Nikos asked for a review of the whole branch, then for all ten of its fixes) **Your words are safe however the window closes, and refusals say what they are.**
+  - **Closing the window leaves your field first,** which saves it: Alt F4 and the taskbar's Close lost the link's note, the lead's claim or the caption you were writing. × already did (D220).
+  - **A note's or a caption's field stays open while another window is in front,** as a claim's and a finding's do.
+  - **Link to…: Enter waits for the rows of what you typed,** never picking one of the search before.
+  - **A paper or a lead shows only its own links.** The last one's stayed until its own arrived, and for good if they failed to load.
+  - **An image that couldn't be kept says so:** "Couldn't add figure.png. Nothing changed." "… isn't an image" is only for a file whose content isn't one, so `attachImage` answers `null` for it and fails for anything else. This departs from D213's contract.
+  - **An Undo the core refuses says why:** the same link was made or attached again meanwhile (D214).
+  - **A link typed "Https://…" opens,** as attaching it already allowed.
+  - **Text fields grow by CSS** (`field-sizing: content`), in place of four copies of a script. It needs WebView 123 or later (2024).
+  - **Left for step 1.8,** in the [roadmap](10-roadmap.md#carried-over-from-the-step-15-handover): the purge also removes an image file no row names.
+
+  Refines D199, D200, D202, D207, D213, D214, D220.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

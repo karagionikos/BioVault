@@ -587,12 +587,18 @@ fn edit_manual(
 /// Only http(s) links: nothing else leaves the app this way.
 #[tauri::command]
 fn open_link(app: AppHandle, url: String) -> Answer<()> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
+    if !is_web(&url) {
         return Err(format!("not a web link: {url}"));
     }
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+/// A link may start "Https://", as a phone's keyboard types it: attaching one takes that too.
+fn is_web(url: &str) -> bool {
+    let url = url.to_ascii_lowercase();
+    url.starts_with("https://") || url.starts_with("http://")
 }
 
 /// Runs a write, then tells the interface to query again (docs/04).
@@ -973,7 +979,7 @@ fn attach_link(
 // These two carry whole images, so they run off the main thread, which draws the window.
 
 /// Keeps an image (PNG, JPEG, WebP or GIF, checked by its content) by its SHA-256 (docs/03).
-/// `data`: the file, base64. Refused when it isn't one of those.
+/// `data`: the file, base64. `null`: it isn't one of those.
 #[tauri::command(async)]
 fn attach_image(
     app: AppHandle,
@@ -981,7 +987,7 @@ fn attach_image(
     owner: NodeRef,
     name: String,
     data: String,
-) -> Answer<Attachment> {
+) -> Answer<Option<Attachment>> {
     let data = BASE64.decode(data).map_err(|e| e.to_string())?;
     write(&app, &core, |vault| vault.attach_image(owner, &name, &data))
 }
@@ -1036,6 +1042,21 @@ fn now_ms() -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_web_links_leave_the_app() {
+        for url in ["https://a.org", "http://a.org", "Https://a.org/X"] {
+            assert!(super::is_web(url), "{url}");
+        }
+        for url in [
+            "file:///C:/a.exe",
+            "javascript:alert(1)//https://a.org",
+            "httpsx://a",
+            "",
+        ] {
+            assert!(!super::is_web(url), "{url}");
+        }
+    }
+
     /// The interface's TypeScript bindings are generated from these commands and events. CI fails
     /// if the committed file differs, as with the theme file.
     #[test]

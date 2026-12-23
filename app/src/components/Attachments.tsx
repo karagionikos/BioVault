@@ -168,14 +168,15 @@ export function AttachmentRows({
       const key = ++next.current;
       setComing((c) => [...c, { key, name: file.name }]);
       try {
-        await commands.attachImage({ kind, id }, file.name, await base64(file));
-      } catch {
+        const kept = await commands.attachImage({ kind, id }, file.name, await base64(file));
         // Its content isn't an image it can keep, whatever its name says.
-        setNotices((n) => [...n, { key, file, large: false }]);
+        if (!kept) setNotices((n) => [...n, { key, file, large: false }]);
+      } catch {
+        shell.toast({ text: `Couldn't add ${file.name}. Nothing changed.`, icon: "error" });
       }
       setComing((c) => c.filter((x) => x.key !== key));
     },
-    [kind, id],
+    [kind, id, shell],
   );
   const take = useCallback(
     (list: File[]) => {
@@ -246,7 +247,11 @@ export function AttachmentRows({
           action: {
             label: "Undo",
             undo: true,
-            run: () => void commands.restoreAttachment(a.id),
+            // Refused when the same link was added again meanwhile: the core says so.
+            run: () =>
+              void commands
+                .restoreAttachment(a.id)
+                .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
           },
         }),
       () => shell.toast({ text: `Couldn't remove ${nameOf(a)}. Nothing changed.`, icon: "error" }),

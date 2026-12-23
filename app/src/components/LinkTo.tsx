@@ -212,7 +212,8 @@ function Find({
       setActive((i) => Math.max(0, Math.min(rows.length - 1, i + by)));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (rows[active]) onPick(rows[active]);
+      // Not a row of the search before this one.
+      if (found?.query === query && rows[active]) onPick(rows[active]);
     } else if (e.key === "Escape" && query) {
       // The first Esc clears the field, the second closes the popover.
       e.preventDefault();
@@ -416,12 +417,6 @@ function TypePicker({
     // Once, when it opens: choosing moves the focus itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [note]);
   const choose = (k: LinkType) => {
     if (taken.includes(k)) return;
     setKind(k);
