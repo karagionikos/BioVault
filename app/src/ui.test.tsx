@@ -44,6 +44,8 @@ const core = vi.hoisted(() => {
       searchMore: vi.fn(() => Promise.resolve(null)),
       recentSearches: vi.fn(() => Promise.resolve([])),
       inbox: vi.fn(),
+      // The map has tests of its own (map.test.tsx): here it never answers.
+      map: vi.fn(() => new Promise<never>(() => {})),
       vault: vi.fn(() => Promise.resolve([])),
       processing: vi.fn(() => Promise.resolve({ findings: [], categories: [] })),
       categories: vi.fn(() => Promise.resolve([])),
@@ -65,6 +67,7 @@ const core = vi.hoisted(() => {
   };
 });
 vi.mock("./bindings.gen", () => core);
+vi.mock("./map/stage", () => import("./map/stage.fake"));
 
 import App from "./App";
 import { savedToast } from "./adder";
@@ -828,6 +831,22 @@ describe("the shell's regions (D140)", () => {
     core.commands.categories.mockResolvedValue([
       { id: "s", name: "Sleep", parent: null, count: 0 },
     ] as never);
+    core.commands.map.mockResolvedValue({
+      papers: [],
+      leads: [
+        {
+          id: "l1",
+          text: "Low doses work.",
+          state: "Open",
+          resolved_at: null,
+          links: 0,
+          place: { x: 0, y: 0, pinned: false },
+        },
+      ],
+      findings: [],
+      links: [],
+      leads_shown: true,
+    } as never);
     render(<App />);
     const row = await screen.findByRole("button", { name: "Categories" });
     fireEvent.click(row);
@@ -840,7 +859,7 @@ describe("the shell's regions (D140)", () => {
     fireEvent.keyDown(row, { key: "F6" });
     expect(document.activeElement).toBe(sleep);
     fireEvent.keyDown(sleep, { key: "F6" });
-    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    expect(document.activeElement).toBe(screen.getByRole("application"));
     // A message with nothing to press is passed over, not a place F6 stops at (D218).
     const message = document.createElement("div");
     message.dataset.region = "toast";

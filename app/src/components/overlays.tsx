@@ -237,6 +237,8 @@ export type MenuItem = {
   danger?: boolean;
   checked?: boolean;
   separatorBefore?: boolean;
+  /** The heading of the items it starts ("Layers"). */
+  group?: string;
   /** A multi-select's item: choosing it keeps the menu open. */
   stay?: boolean;
   onSelect?: () => void;
@@ -258,10 +260,13 @@ export function MenuButton({
   align = "end",
   buttonRef,
   trailing,
+  large,
 }: {
   label: string;
   icon?: string;
   text?: string;
+  /** Its icon at 20. */
+  large?: boolean;
   /** An icon after the words: a Select's chevron-down. */
   trailing?: string;
   items: MenuItem[];
@@ -291,7 +296,7 @@ export function MenuButton({
         }
       }}
     >
-      {icon && <Icon name={icon} />}
+      {icon && <Icon name={icon} size={large ? "m" : "s"} />}
       {text}
       {trailing && <Icon name={trailing} />}
     </button>
@@ -324,7 +329,34 @@ export function MenuButton({
   );
 }
 
+/** A menu at a point (a right click, Shift F10): `anchor` is a mark there. */
+export function ContextMenu({
+  anchor,
+  label,
+  items,
+  onClose,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  label: string;
+  items: MenuItem[];
+  /** `away`: a click outside, which keeps the focus. */
+  onClose: (away: boolean) => void;
+}) {
+  return (
+    <Layer>
+      <Menu
+        label={label}
+        items={items}
+        align="start"
+        anchor={anchor}
+        onClose={(_, away) => onClose(!!away)}
+      />
+    </Layer>
+  );
+}
+
 function Menu({
+  label,
   items,
   note,
   align,
@@ -332,6 +364,7 @@ function Menu({
   onClose,
   submenu,
 }: {
+  label?: string;
   items: MenuItem[];
   note?: string;
   align: "start" | "end";
@@ -388,6 +421,7 @@ function Menu({
     <div
       ref={root}
       role="menu"
+      aria-label={label}
       className={`menu menu-${align}${submenu ? " submenu" : ""}`}
       // Drawn in the top layer, but its clicks stay its own (a row under it doesn't open).
       onClick={(e) => e.stopPropagation()}
@@ -413,6 +447,7 @@ function Menu({
       {items.map((item, i) => (
         <div key={item.label} className="menu-entry">
           {item.separatorBefore && <div role="separator" className="menu-separator" />}
+          {item.group && <p className="menu-group">{item.group}</p>}
           <button
             type="button"
             role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
@@ -470,7 +505,8 @@ function Menu({
 type PopoverProps = {
   label: string;
   anchor: RefObject<HTMLElement | null>;
-  onClose: () => void;
+  /** `byKey`: Esc, not a click away. */
+  onClose: (byKey?: boolean) => void;
   wide?: boolean;
   align?: Align;
   flush?: boolean;
@@ -521,7 +557,7 @@ function PopoverBody({
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
           e.stopPropagation();
-          onClose();
+          onClose(true);
           anchor.current?.focus();
         }
       }}

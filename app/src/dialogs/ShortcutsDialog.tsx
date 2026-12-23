@@ -3,6 +3,10 @@
 
 import { Dialog } from "../components/overlays";
 
+/** Between or beside keycaps, and no key itself. */
+const DRAG = "drag";
+const words = ["–", DRAG];
+
 const shortcuts: { keys: string[]; does: string }[] = [
   { keys: ["/"], does: "Go to the search box" },
   { keys: ["Ctrl", "F"], does: "Search the open Vault or category" },
@@ -20,9 +24,15 @@ const shortcuts: { keys: string[]; does: string }[] = [
   { keys: ["Alt", "→", "←"], does: "In a finding: make a note a subnote, and back" },
   { keys: ["1", "–", "5"], does: "Linking: choose the link's type" },
   { keys: ["Alt", "←"], does: "After following a link: back to where you were" },
-  { keys: ["Shift", "F10"], does: "Open a row's More" },
+  { keys: ["Shift", "F10"], does: "Open a row's More, or a dot's menu" },
   { keys: ["F2"], does: "Rename a category; edit a lead's claim, a link's note or a caption" },
   { keys: ["Del"], does: "Move a category, a lead or a link to Trash; remove an attachment" },
+  { keys: ["↑", "↓", "←", "→"], does: "On the map: go from paper to paper" },
+  { keys: ["Shift", "↑", "↓", "←", "→"], does: "On the map: move the map" },
+  { keys: ["+", "−"], does: "On the map: zoom in and out" },
+  { keys: ["F"], does: "On the map: Frame all" },
+  { keys: ["T"], does: "On the map: Tidy up" },
+  { keys: ["Shift", DRAG], does: "On the map: draw a link from one dot to another" },
   { keys: ["?"], does: "This list" },
 ];
 
@@ -44,7 +54,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           <div key={s.does} className="shortcut">
             <dt>
               {s.keys.map((k) =>
-                k === "–" ? (
+                words.includes(k) ? (
                   <span key={k}>{k}</span>
                 ) : (
                   <kbd key={k} className="keycap">

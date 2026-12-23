@@ -1034,7 +1034,12 @@ function useMoment(id: string | null, paper: Paper | null, processing: Processin
     playMoment(id);
     setLeaving(true);
     window.setTimeout(() => setLeaving(false), duration("base-exit"));
-    shell.toast({ text: "Processed" });
+    // On the map the dot itself says so (D93, D136).
+    if (!shell.onMap)
+      shell.toast({
+        text: "Processed",
+        action: { label: "See it on the map", run: () => shell.go("map", { show: id }) },
+      });
   }, [id, shell]);
 
   // The status as it changes while the paper is open.

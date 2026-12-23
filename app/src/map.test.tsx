@@ -1,0 +1,404 @@
+// @vitest-environment jsdom
+// Step 1.7's interface: the map with its controls (C17–C20, S7, D169–D172, D194–D196, D210), Home over it
+// (D145), and the panes beside it. The core is a small vault in memory, and the stage a pen that writes
+// down what it draws.
+
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Placed, VaultMap } from "./bindings.gen";
+import type { Shape } from "./map/paint";
+import { categories, vault } from "./map/vault.fake";
+
+const core = vi.hoisted(() => {
+  const listeners: Record<string, ((event: { payload: unknown }) => void)[]> = {};
+  const never = () => new Promise<never>(() => {});
+  // What a test doesn't ask about never answers.
+  const mocks: Record<string, ReturnType<typeof vi.fn>> = {};
+  const commands = new Proxy(mocks, {
+    get: (all, name: string) => (all[name] ??= vi.fn(never)),
+  });
+  const events = new Proxy({} as Record<string, unknown>, {
+    get: (_, name: string) => ({
+      listen: (handler: (event: { payload: unknown }) => void) => {
+        (listeners[name] ??= []).push(handler);
+        return Promise.resolve(() => {
+          listeners[name] = listeners[name].filter((h) => h !== handler);
+        });
+      },
+    }),
+  });
+  const changed = () => listeners.vaultChanged?.forEach((f) => f({ payload: null }));
+  return { commands, events, changed };
+});
+vi.mock("./bindings.gen", () => ({ commands: core.commands, events: core.events }));
+vi.mock("./map/stage", () => import("./map/stage.fake"));
+
+import App from "./App";
+import { pencil, refuse } from "./map/stage.fake";
+
+const { commands } = core;
+let data: VaultMap;
+const answer = (name: string, value: () => unknown) =>
+  commands[name].mockImplementation(() => Promise.resolve(value()));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  refuse.on = false;
+  data = vault();
+  answer("map", () => structuredClone(data));
+  answer("categories", () => categories);
+  answer("vault", () => data.papers.map((p) => p.row));
+  answer("inbox", () => data.papers.map((p) => p.row).filter((r) => r.status === "Inbox"));
+  answer("leads", () => []);
+  answer("appState", () => ({
+    vault_error: null,
+    schema_version: 1,
+    counts: { papers: data.papers.length, inbox: 1, last_saved: null },
+    settings_needed: false,
+  }));
+  answer("settings", () => ({ saved: { email: "a" }, draft: null }));
+  answer("online", () => true);
+  answer("recentSearches", () => []);
+  answer("reading", () => ({ model: true, read: 3, total: 3 }));
+  answer("showLeads", () => null);
+  commands.savePlaces.mockImplementation((places: Placed[]) => {
+    for (const { node, place } of places) {
+      const at = [
+        ...data.papers.map((p) => [p.row.id, p] as const),
+        ...data.leads.map((l) => [l.id, l] as const),
+      ].find(([id]) => id === node.id);
+      if (at) at[1].place = place;
+    }
+    return Promise.resolve(null);
+  });
+  // jsdom lays nothing out: every box is the same thousand by six hundred.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, 1000, 600),
+  );
+  // Nor has it a canvas to blur Home's picture on, or to measure letters with.
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => {
+  cleanup();
+  delete document.documentElement.dataset.input;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const nav = (name: string) =>
+  screen.getByText(name, { selector: ".sidebar-label" }).closest("button")!;
+const picture = () => screen.getByRole("application", { name: /^Map of your vault/ });
+const shapes = (kind: Shape) => pencil.picture.shapes.filter((s) => s.kind === kind);
+/** Where things are drawn: the papers a and b, the Inbox's c, the lead. */
+const at = {
+  a: () => shapes("paper")[0].at,
+  b: () => shapes("paper")[1].at,
+  c: () => shapes("inbox")[0].at,
+  l: () => shapes("lead")[0].at,
+};
+const mouse = (p: { x: number; y: number }, more = {}) => ({
+  clientX: p.x,
+  clientY: p.y,
+  button: 0,
+  pointerId: 1,
+  ...more,
+});
+const click = (p: { x: number; y: number }) => {
+  fireEvent.pointerDown(picture(), mouse(p));
+  fireEvent.pointerUp(picture(), mouse(p));
+};
+const menuAt = (p: { x: number; y: number }) =>
+  fireEvent.contextMenu(picture(), mouse(p, { button: 2 }));
+const drag = (from: { x: number; y: number }, to: { x: number; y: number }, more = {}) => {
+  fireEvent.pointerDown(picture(), mouse(from, more));
+  fireEvent.pointerMove(picture(), mouse({ x: from.x + 10, y: from.y }, more));
+  fireEvent.pointerMove(picture(), mouse(to, more));
+};
+/** The app, with the map in front and drawn. */
+const openMap = async () => {
+  render(<App />);
+  fireEvent.click(nav("Map"));
+  await waitFor(() => expect(shapes("paper").length).toBe(2));
+  await waitFor(() => expect(pencil.picture.labels.length).toBeGreaterThan(0));
+};
+const saved = () => commands.savePlaces.mock.calls.flatMap(([places]) => places as Placed[]);
+
+describe("Home and the map (D102, D145)", () => {
+  it("Home's picture is the map with no labels, out of reach", async () => {
+    render(<App />);
+    await waitFor(() => expect(shapes("paper").length).toBe(2));
+    expect(pencil.picture.labels).toEqual([]);
+    expect(document.querySelector(".map")!.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector<HTMLElement>(".map")!.hidden).toBe(false);
+  });
+  it("a click on it opens the map, with the focus in the docked search", async () => {
+    render(<App />);
+    await waitFor(() => expect(shapes("paper").length).toBe(2));
+    fireEvent.click(document.querySelector(".home")!);
+    expect(nav("Map").getAttribute("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(
+      document.querySelector('.map-dock input[aria-label="Search your vault"]'),
+    );
+  });
+  it("other pages have no map behind them", async () => {
+    await openMap();
+    fireEvent.click(nav("Inbox"));
+    expect(document.querySelector<HTMLElement>(".map")!.hidden).toBe(true);
+  });
+});
+
+describe("the dots' places (D73)", () => {
+  it("a vault without any gets them all once, before it's drawn", async () => {
+    data.papers.forEach((p) => (p.place = null));
+    data.leads.forEach((l) => (l.place = null));
+    await openMap();
+    expect(commands.savePlaces).toHaveBeenCalledTimes(1);
+    expect(saved().map(({ node }) => `${node.kind} ${node.id}`)).toEqual([
+      "Paper a",
+      "Paper b",
+      "Lead l",
+      "Paper c",
+    ]);
+  });
+  it("a new paper gets its own, and nothing else is written", async () => {
+    await openMap();
+    expect(saved()).toEqual([]);
+    const [fourth] = vault().papers;
+    fourth.row.id = "d";
+    fourth.place = null;
+    data.papers.push(fourth as never);
+    await act(async () => core.changed());
+    await waitFor(() => expect(shapes("paper").length).toBe(3));
+    expect(saved().map((p) => p.node.id)).toEqual(["d"]);
+  });
+  it("dragging one pins it where you let go; Esc puts it back", async () => {
+    await openMap();
+    const to = { x: at.b().x + 60, y: at.b().y + 40 };
+    drag(at.b(), to);
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(picture(), mouse(to));
+    expect(saved()).toEqual([]);
+    drag(at.b(), to);
+    fireEvent.pointerUp(picture(), mouse(to));
+    expect(saved()).toMatchObject([{ node: { kind: "Paper", id: "b" }, place: { pinned: true } }]);
+  });
+  it("Tidy up moves all but the pinned, and Ctrl Z puts them back", async () => {
+    await openMap();
+    act(() => picture().focus());
+    fireEvent.keyDown(picture(), { key: "t" });
+    await screen.findByText("Tidied up");
+    const moved = saved();
+    expect(moved.map((p) => p.node.id)).not.toContain("c");
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(commands.savePlaces).toHaveBeenCalledTimes(2));
+    const undone = Object.fromEntries(saved().map((p) => [p.node.id, p.place]));
+    for (const { row, place } of vault().papers)
+      if (undone[row.id]) expect(undone[row.id]).toEqual(place);
+  });
+  it("says so when they can't be saved", async () => {
+    await openMap();
+    commands.savePlaces.mockRejectedValue("damaged");
+    drag(at.b(), { x: at.b().x + 60, y: at.b().y });
+    fireEvent.pointerUp(picture(), mouse({ x: at.b().x + 60, y: at.b().y }));
+    expect(await screen.findByText(/^Couldn't save where your dots are/)).toBeTruthy();
+  });
+});
+
+describe("opening and focus mode (D33, D93)", () => {
+  it("a click opens the paper beside the map, and Esc closes it onto the map", async () => {
+    await openMap();
+    click(at.b());
+    await waitFor(() => expect(document.querySelector(".paper-panel")).toBeTruthy());
+    expect(commands.paper).toHaveBeenCalledWith("b");
+    await waitFor(() => expect(shapes("halo").length).toBe(1));
+    fireEvent.keyDown(document.querySelector(".paper-panel")!, { key: "Escape" });
+    await waitFor(() => expect(document.querySelector(".paper-panel")).toBeNull());
+    expect(document.activeElement).toBe(picture());
+    // Nothing of the map's is left to close: it stays.
+    fireEvent.keyDown(picture(), { key: "Escape" });
+    expect(nav("Map").getAttribute("aria-current")).toBe("page");
+  });
+  it("a click on the ground closes nothing", async () => {
+    await openMap();
+    click(at.b());
+    await waitFor(() => expect(document.querySelector(".paper-panel")).toBeTruthy());
+    click({ x: 5, y: 5 });
+    expect(document.querySelector(".paper-panel")).toBeTruthy();
+  });
+});
+
+describe("by keyboard alone (D171)", () => {
+  const focus = () => {
+    document.documentElement.dataset.input = "keyboard";
+    act(() => picture().focus());
+  };
+  it("one Tab stop: the arrows go from paper to paper and say each one, Enter opens", async () => {
+    await openMap();
+    focus();
+    const said = () => document.querySelector("#map-said")!.textContent;
+    expect(said()).toMatch(/^Paper, /);
+    fireEvent.keyDown(picture(), { key: "ArrowLeft" });
+    fireEvent.keyDown(picture(), { key: "ArrowLeft" });
+    expect(said()).toBe("Paper, processed: Title of a, 2013, 1 link");
+    fireEvent.keyDown(picture(), { key: "ArrowDown" });
+    expect(said()).toBe("Paper, Inbox: Title of c, 2013, 0 links");
+    await waitFor(() => expect(pencil.picture.rings).toContain("focus"));
+    fireEvent.keyDown(picture(), { key: "Enter" });
+    expect(commands.paper).toHaveBeenCalledWith("c");
+  });
+  it("Shift F10 has the dot's menu, and Esc goes back to the map", async () => {
+    await openMap();
+    focus();
+    fireEvent.keyDown(picture(), { key: "F10", shiftKey: true });
+    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    expect(items).toEqual(["OpenEnter", "Link to…", "Pin"]);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(picture());
+  });
+  it("F and T are the map's only when no list or field has the focus", async () => {
+    await openMap();
+    const dock = document.querySelector<HTMLInputElement>(".map-dock input")!;
+    act(() => dock.focus());
+    fireEvent.keyDown(dock, { key: "t" });
+    expect(screen.queryByText("Tidied up")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "?" });
+    const list = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(within(list).getByText("On the map: Tidy up")).toBeTruthy();
+  });
+});
+
+describe("links on the map (D172, D199)", () => {
+  const between = () => ({ x: (at.a().x + at.b().x) / 2, y: at.a().y });
+  it("a line opens what it says", async () => {
+    answer("links", () => [
+      {
+        id: "ab",
+        kind: "Supports",
+        from: { kind: "Paper", id: "a", text: "Title of a", retraction: "none" },
+        to: { kind: "Paper", id: "b", text: "Title of b", retraction: "retracted" },
+        note: "Same dose",
+      },
+    ]);
+    await openMap();
+    click(between());
+    const popover = await screen.findByRole("dialog", { name: "Link: Supports" });
+    expect(within(popover).getByText("Same dose")).toBeTruthy();
+    expect(within(popover).getByText("Retracted")).toBeTruthy();
+    fireEvent.click(within(popover).getByText("Title of b"));
+    expect(commands.paper).toHaveBeenCalledWith("b");
+  });
+  it("Shift and a drag from one dot to another asks for the type; to nowhere, nothing", async () => {
+    await openMap();
+    const shift = { shiftKey: true };
+    drag(at.a(), { x: 5, y: 5 }, shift);
+    fireEvent.pointerUp(picture(), mouse({ x: 5, y: 5 }, shift));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    drag(at.a(), at.c(), shift);
+    fireEvent.pointerUp(picture(), mouse(at.c(), shift));
+    const popover = await screen.findByRole("dialog");
+    fireEvent.click(within(popover).getByText("Contradicts"));
+    fireEvent.click(within(popover).getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(commands.createLink).toHaveBeenCalled());
+    expect(commands.createLink.mock.calls[0].slice(0, 3)).toEqual([
+      { kind: "Paper", id: "a" },
+      { kind: "Paper", id: "c" },
+      "Contradicts",
+    ]);
+    // Nothing moved.
+    expect(saved()).toEqual([]);
+  });
+});
+
+describe("the menus (C20, D210)", () => {
+  it("a dot's pins it and lets it go", async () => {
+    await openMap();
+    menuAt(at.c());
+    fireEvent.click(screen.getByRole("menuitem", { name: "Unpin" }));
+    expect(saved()).toMatchObject([{ node: { id: "c" }, place: { x: 0, y: 100, pinned: false } }]);
+  });
+  it("the ground's starts a lead there, pinned where you clicked", async () => {
+    answer("createLead", () => "new");
+    await openMap();
+    menuAt({ x: 700, y: 500 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "New lead here" }));
+    await waitFor(() => expect(shapes("lead").length).toBe(2));
+    // A claim with no words is no lead yet.
+    expect(commands.createLead).not.toHaveBeenCalled();
+    expect(saved()).toEqual([]);
+  });
+  it("the Leads layer hides them, and is kept", async () => {
+    await openMap();
+    fireEvent.click(screen.getByRole("button", { name: "Map options" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Leads" }));
+    await waitFor(() => expect(shapes("lead")).toEqual([]));
+    expect(commands.showLeads).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("search and filters (D195)", () => {
+  const dim = () => Math.min(...pencil.picture.shapes.map((s) => s.alpha));
+  it("the docked search leaves its matches bright and counts them; Enter lists them", async () => {
+    answer("searchVault", () => ({
+      hits: [{ paper: data.papers[1].row, lead: null, title: [], matched: "Title", snippet: [] }],
+      more: false,
+    }));
+    await openMap();
+    const dock = document.querySelector<HTMLInputElement>(".map-dock input")!;
+    fireEvent.change(dock, { target: { value: "title" } });
+    expect(await screen.findByText("1 match")).toBeTruthy();
+    await waitFor(() => expect(dim()).toBeLessThan(0.5));
+    fireEvent.submit(dock.form!);
+    expect(nav("Vault").getAttribute("aria-current")).toBe("page");
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(1));
+    expect(document.querySelector<HTMLInputElement>(".list-pane input")!.value).toBe("title");
+  });
+  it("one set of filters for the map and the Vault pane, and Home starts afresh", async () => {
+    await openMap();
+    fireEvent.click(screen.getByRole("button", { name: "Map options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Filters…" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Inbox" }));
+    expect(screen.getByRole("button", { name: "Filters · 1" })).toBeTruthy();
+    await waitFor(() => expect(dim()).toBeLessThan(0.5));
+    fireEvent.click(nav("Vault"));
+    await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(1));
+    fireEvent.click(nav("Home"));
+    fireEvent.click(nav("Map"));
+    expect(screen.queryByRole("button", { name: /^Filters · / })).toBeNull();
+  });
+});
+
+describe("the edges (D196)", () => {
+  it("an empty vault: how it grows, and no controls", async () => {
+    data = { ...vault(), papers: [], leads: [], findings: [], links: [] };
+    render(<App />);
+    fireEvent.click(nav("Map"));
+    expect(await screen.findByText("Your map grows as you process papers")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Map options" })).toBeNull();
+    expect(document.querySelector(".map-dock")).toBeNull();
+  });
+  it("no WebGL: says so, and the Vault still works", async () => {
+    refuse.on = true;
+    render(<App />);
+    fireEvent.click(nav("Map"));
+    expect(await screen.findByText(/^The map needs WebGL/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open the Vault" }));
+    expect(await screen.findAllByRole("row")).toHaveLength(3);
+  });
+  it("a vault that can't be read: Retry", async () => {
+    commands.map.mockRejectedValueOnce("damaged");
+    render(<App />);
+    fireEvent.click(nav("Map"));
+    expect(await screen.findByText("Couldn't load your map")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(shapes("paper").length).toBe(2));
+    expect(screen.queryByText("Couldn't load your map")).toBeNull();
+  });
+});

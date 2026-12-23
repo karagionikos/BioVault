@@ -24,6 +24,8 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | Tauri (`tauri`, `tauri-build`), incl. its placeholder app icon on Android (Windows has BioVault's own, D191) | 2.13.0 · 2.8.0 | Apache-2.0 OR MIT | App shell | Tauri Programme within The Commons Conservancy |
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | Interface ↔ Rust calls | Tauri Programme within The Commons Conservancy |
 | React + react-dom | 19.3.1 | MIT | Interface | Meta Platforms, Inc. and affiliates |
+| PixiJS (`pixi.js`) with `colord`, `earcut`, `eventemitter3`, `gifuct-js`, `js-binary-schema-parser`, `ismobilejs`, `parse-svg-path`, `tiny-lru`, `@xmldom/xmldom`, and the types-only `@types/earcut`, `@webgpu/types` | 8.24.0 · tiny-lru 11.4.7 · earcut 3.3.0 · @webgpu/types 0.1.74 | MIT · **earcut: ISC** · **tiny-lru, @webgpu/types: BSD-3-Clause** | Drawing the map (step 1.7, D72) | Mathew Groves, Chad Engler (PixiJS); Vlad Shilov (colord); Mapbox (earcut); Arnout Kazemier (eventemitter3); Matt Way (gifuct-js, js-binary-schema-parser); Kai Mallea (ismobilejs); Jake Rosoman (parse-svg-path); Christopher J. Brody, jindw and contributors (xmldom); Jason Mulligan (tiny-lru) and the WebGPU Developers (types only, nothing of it ships): BSD-3-Clause requires shipping tiny-lru's copyright notice and license text |
+| `d3-force` with `d3-dispatch`, `d3-quadtree`, `d3-timer` | 3.0.1 | ISC | Placing the map's dots (step 1.7, D72, D73) | Mike Bostock. ISC requires shipping the copyright notice |
 | `ort` + ONNX Runtime (prebuilt static library, downloaded at build time by `ort-sys`) | 2.0.0-rc.15 · 1.31.0 | ort: MIT OR Apache-2.0 · ONNX Runtime: MIT | Model inference (Spike 0 pick) | pyke.io (ort); Microsoft Corporation (ONNX Runtime). ONNX Runtime bundles further components (protobuf, abseil, re2, …) listed in its `ThirdPartyNotices.txt`: ship that file with the app |
 | `tokenizers` | 0.22.2 | Apache-2.0 | WordPiece tokenization | Hugging Face, Inc. |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | Op values in the op log; the sources' JSON answers; the sample-abstract fixture | Erick Tryzelaar, David Tolnay |
@@ -297,9 +299,7 @@ Licenses as published on crates.io, npm and Hugging Face on 2026-11-24. Re-check
 | Component | Ecosystem | License | Role | Blueprint |
 |---|---|---|---|---|
 | `tauri-plugin-barcode-scanner` · `@tauri-apps/plugin-barcode-scanner` | Rust · npm | Apache-2.0 OR MIT | QR pairing (phone scans) | [05](docs/05-sync-spec.md#discovery--pairing) |
-| d3-force 3 | npm | **ISC** | Map layout | [07](docs/07-map-and-interface.md#renderer-d72) |
 | perfect-freehand 1 | npm | MIT | Sketch strokes (P3) | [07](docs/07-map-and-interface.md#sketch-canvas-p3-d67-d75) |
-| PixiJS (`pixi.js`) 8 and the packages it bundles: `earcut` (ISC), `tiny-lru` (**BSD-3-Clause**), `eventemitter3`, `colord`, `@xmldom/xmldom`, `gifuct-js`, `js-binary-schema-parser`, `ismobilejs`, `parse-svg-path` (MIT). Used in Spike 0 (8.23.0), removed with the map test in step 1.1, back in 1.7 | npm | pixi.js: MIT · see each package. tiny-lru: ship its copyright notice and license text | Map drawing | [07](docs/07-map-and-interface.md#renderer-d72) |
 
 Note: crates.io's newest `tauri` is a 3.0 alpha. BioVault targets **Tauri 2** (ADR-003): pin `2`.
 
@@ -308,7 +308,7 @@ Note: crates.io's newest `tauri` is a 3.0 alpha. BioVault targets **Tauri 2** (A
 | Tool | License |
 |---|---|
 | TypeScript 6 (`~6.0` until typescript-eslint supports 7, D82) · Vite 8 · Vitest 5 · Testing Library (`@testing-library/react` 16, `@testing-library/dom` 10) · jsdom 31 · `@tauri-apps/cli` 2 | Apache-2.0 · MIT · MIT · MIT · MIT · Apache-2.0 OR MIT |
-| `@vitejs/plugin-react` 6 · `@types/react` · `@types/react-dom` · `@types/node` | MIT (all) |
+| `@vitejs/plugin-react` 6 · `@types/react` · `@types/react-dom` · `@types/node` · `@types/d3-force` | MIT (all) |
 | `proptest` 1 (sync simulator) | MIT OR Apache-2.0 |
 | ESLint 10 · `@eslint/js` · typescript-eslint 8 · `eslint-plugin-react-hooks` · `eslint-plugin-react-refresh` · `globals` · `eslint-config-prettier` · Prettier 3 (lint and format) | MIT (all) |
 | `cargo-deny` (Rust license check; the npm one is BioVault's own script) | MIT OR Apache-2.0 |

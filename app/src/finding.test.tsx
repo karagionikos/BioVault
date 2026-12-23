@@ -136,6 +136,8 @@ const core = vi.hoisted(() => {
     saveResult: vi.fn(() => Promise.resolve("p1")),
     recognize: vi.fn(() => Promise.resolve({ id: null, maybe_pmid: null })),
     openLink: vi.fn(() => Promise.resolve(null)),
+    // The map has tests of its own (map.test.tsx): here it never answers.
+    map: vi.fn(() => new Promise<never>(() => {})),
     vault: vi.fn(() => Promise.resolve(Object.keys(papers).map(row))),
     inbox: vi.fn(() => Promise.resolve([])),
     categories: vi.fn(() =>

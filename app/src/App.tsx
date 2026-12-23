@@ -1,7 +1,6 @@
 // The desktop shell (S1, D102, D140, D145): a sidebar to the window's top, and beside it the title
-// bar's band (D192) over the canvas. Until the map
-// renderer (step 1.7) the canvas is the plain dotted ground, with no Map row (D111). Vault and
-// Categories open the list pane over it (S8, D186). Tab goes sidebar → list pane → main area →
+// bar's band (D192) over the canvas. The map is one for Home, blurred behind the box, the Map page,
+// and Vault and Categories, whose list pane covers its left side (S7, S8, D123). Tab goes sidebar → list pane → main area →
 // paper view → a toast's action; F6 and Shift F6 jump between those regions; `/` goes to the
 // search box.
 
@@ -19,12 +18,13 @@ import { count } from "./lib/format";
 import { FindPapers } from "./pages/FindPapers";
 import { Home } from "./pages/Home";
 import { Inbox } from "./pages/Inbox";
-import { ListPane } from "./pages/ListPane";
+import { MapPage } from "./pages/MapPage";
 import {
   leaving,
   ShellContext,
   useMoments,
   useVault,
+  withMap,
   type Page,
   type Shell,
   type Then,
@@ -35,7 +35,8 @@ export default function App() {
   const [page, setPage] = useState<Page>("home");
   const [findRequest, setFindRequest] = useState<{ query: string; n: number } | null>(null);
   const [inboxRequest, setInboxRequest] = useState<Then | null>(null);
-  const [listRequest, setListRequest] = useState<Then | null>(null);
+  const [mapRequest, setMapRequest] = useState<Then | null>(null);
+  const [moving, setMoving] = useState<"to-map" | "to-home" | null>(null);
   const moments = useMoments();
   // One toast at a time; a new one replaces it, its number restarting the timer (D141).
   const [toast, setToast] = useState<{ toast: Toast; n: number } | null>(null);
@@ -104,14 +105,23 @@ export default function App() {
   }, []);
   const online = systemOnline && !offlineReported;
 
+  const now = useRef(page);
   const go = useCallback(async (to: Page, then?: Then) => {
     if (leaving.guard && !(await leaving.guard())) return;
+    // Home and the map are one move apart (F8, D145): both stay on screen for its length.
+    const from = now.current;
+    now.current = to;
+    const move = from === "home" && withMap(to) ? "to-map" : withMap(from) && to === "home";
+    if (move) {
+      setMoving(move === true ? "to-home" : move);
+      window.setTimeout(() => setMoving(null), duration("slow"));
+    }
     setPage(to);
     if (to === "find" && then?.query)
       setFindRequest((r) => ({ query: then.query!, n: (r?.n ?? 0) + 1 }));
     if (to === "inbox" && (then?.paper || then?.manual || then?.lead)) setInboxRequest({ ...then });
-    // Without a request the pane only opens: an old one never runs again.
-    if (to === "categories" || to === "vault") setListRequest(then ? { ...then } : null);
+    // Without a request the page only opens: an old one never runs again.
+    if (withMap(to)) setMapRequest(then ? { ...then } : null);
     setFocusKey((n) => n + 1);
   }, []);
 
@@ -123,8 +133,9 @@ export default function App() {
       online,
       reportOffline: setOfflineReported,
       emailSaved,
+      onMap: withMap(page),
     }),
-    [go, online, emailSaved],
+    [go, online, emailSaved, page],
   );
 
   // F6 and Shift F6 move between the regions; `/` goes to the search box (D140, D146).
@@ -155,6 +166,17 @@ export default function App() {
         const field = document.querySelector<HTMLInputElement>(".pane-search input");
         field?.focus();
         field?.select();
+      } else if (
+        e.key === "/" &&
+        !isTyping(e.target) &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        document.querySelector(".map-dock input") &&
+        withMap(page)
+      ) {
+        // On the map, its docked bar (D122).
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>(".map-dock input")?.focus();
       } else if (e.key === "/" && !isTyping(e.target) && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (page !== "home") void go("find");
@@ -180,12 +202,13 @@ export default function App() {
   const inbox = (state?.counts?.inbox ?? 0) + moments.heldDone.size;
   const rows: { page: Page; label: string; icon: string; count?: number }[] = [
     { page: "home", label: "Home", icon: "home" },
+    { page: "map", label: "Map", icon: "map" },
     { page: "find", label: "Find papers", icon: "find-papers" },
     { page: "inbox", label: "Inbox", icon: "inbox", count: inbox },
     { page: "vault", label: "Vault", icon: "vault" },
     { page: "categories", label: "Categories", icon: "categories" },
   ];
-  const overHome = page === "home" || page === "vault" || page === "categories";
+  const overMap = page === "home" || withMap(page);
   // The page keeps the narrow column for the whole fold either way, so the sidebar always slides
   // over it and nothing shows through beside it: the page reflows once, when a fold starts or an
   // unfold ends (D162, D178). The rail's centred layout and the labels change only at the end.
@@ -294,7 +317,7 @@ export default function App() {
           </div>
         </nav>
         <TitleBar />
-        <div className={`canvas${overHome ? "" : " page"}`}>
+        <div className={`canvas${overMap ? "" : " page"}`}>
           {state?.vault_error ? (
             <main className="home" data-region="main">
               <Empty icon="error" error title="Your vault couldn't be opened">
@@ -303,14 +326,11 @@ export default function App() {
             </main>
           ) : (
             <>
-              {/* Before Home, so Tab reaches the pane first (D140). */}
-              {(page === "vault" || page === "categories") && (
-                <ListPane view={page} request={listRequest} onClose={() => void go("home")} />
-              )}
+              <MapPage page={page} moving={moving} request={mapRequest} />
               <Home
                 counts={state?.counts ? { ...state.counts, inbox } : null}
                 active={page === "home"}
-                shown={overHome}
+                moving={moving}
                 focusKey={focusKey}
               />
               <FindPapers active={page === "find"} request={findRequest} focusKey={focusKey} />

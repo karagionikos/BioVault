@@ -14,8 +14,10 @@ import {
 } from "./bindings.gen";
 import type { Toast } from "./components/feedback";
 
-/** The pages, and the list pane's two views over Home (S8, D186): Vault and Categories. */
-export type Page = "home" | "find" | "inbox" | "vault" | "categories";
+/** The pages: Home, the map, and the list pane's two views beside it (S7, S8, D186) among them. */
+export type Page = "home" | "map" | "find" | "inbox" | "vault" | "categories";
+/** The pages the map is in front on, bare or beside a list. */
+export const withMap = (page: Page) => page === "map" || page === "vault" || page === "categories";
 
 export type Then = {
   query?: string;
@@ -29,8 +31,12 @@ export type Then = {
   category?: string;
   /** Categories: rename this row (a restored category's Rename, D181). */
   rename?: string;
-  /** Vault: search it for these words (Home's box in My vault, D99, D211). */
+  /** Vault: search it for these words (Home's box in My vault, D99, D211). Map: its docked bar's. */
   search?: string;
+  /** Vault: search within the filters that are on (the map's docked bar, D195). */
+  within?: boolean;
+  /** Map: bring this paper into view and play its moment (D136). */
+  show?: string;
 };
 
 /**
@@ -66,6 +72,8 @@ export type Shell = {
   /** A request failed with no connection; a request that succeeds clears it (D145). */
   reportOffline: (offline: boolean) => void;
   emailSaved: boolean;
+  /** The map is in front: what happens to a dot shows there, with no toast (D136). */
+  onMap?: boolean;
 };
 
 export const ShellContext = createContext<Shell | null>(null);

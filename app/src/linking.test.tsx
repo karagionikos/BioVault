@@ -196,6 +196,8 @@ const core = vi.hoisted(() => {
     ),
     categories: vi.fn(() => Promise.resolve([{ id: "s", name: "Sleep", parent: null, count: 1 }])),
     suggestCategories: vi.fn(() => Promise.resolve({ shown: [], ignored: [] })),
+    // The map has tests of its own (map.test.tsx): here it never answers.
+    map: vi.fn(() => new Promise<never>(() => {})),
     vault: vi.fn(() => Promise.resolve(Object.keys(papers).map(row))),
     inbox: vi.fn(() => Promise.resolve([row("p1")])),
     recognize: vi.fn((text: string): Promise<unknown> =>
