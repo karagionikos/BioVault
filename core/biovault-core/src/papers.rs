@@ -2,6 +2,8 @@
 //! have, the lookup's details landing in place, your label corrections, papers entered by hand,
 //! and what the Inbox and the paper view show. Every write goes through `Vault`, so each is an op.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, Row, params_from_iter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -397,17 +399,25 @@ impl Vault {
     /// The papers waiting in the Inbox, newest first by when they entered it, so one that comes
     /// back goes to the top (D149).
     pub fn inbox(&self) -> Result<Vec<PaperRow>> {
-        self.rows("WHERE deleted_at IS NULL AND status = 'inbox' ORDER BY inbox_since DESC")
+        let which = "WHERE deleted_at IS NULL AND status = 'inbox' ORDER BY inbox_since DESC";
+        self.rows(which, [])
     }
 
     /// Every live paper, Inbox and processed, newest saved first (S8, D186).
     pub fn papers(&self) -> Result<Vec<PaperRow>> {
-        self.rows("WHERE deleted_at IS NULL ORDER BY created_at DESC")
+        self.rows("WHERE deleted_at IS NULL ORDER BY created_at DESC", [])
     }
 
-    fn rows(&self, which: &str) -> Result<Vec<PaperRow>> {
+    /// These papers' rows, by their id.
+    pub(crate) fn papers_by_id(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, PaperRow>> {
+        let which = "WHERE id IN (SELECT value FROM json_each(?1))";
+        let rows = self.rows(which, [json!(ids).to_string()])?;
+        Ok(rows.into_iter().map(|row| (row.id, row)).collect())
+    }
+
+    fn rows(&self, which: &str, params: impl rusqlite::Params) -> Result<Vec<PaperRow>> {
         let mut stmt = self.conn.prepare_cached(&select(which))?;
-        let rows = stmt.query_map([], read_row)?;
+        let rows = stmt.query_map(params, read_row)?;
         let links = links::counts(&self.conn)?;
         let mut found_via = attachments::found_via(&self.conn)?;
         rows.map(|row| {

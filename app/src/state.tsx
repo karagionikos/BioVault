@@ -7,6 +7,8 @@ import {
   events,
   type ManualPaper_Deserialize,
   type Paper,
+  type Reading,
+  type RelatedItem,
   type Source,
   type SourceError,
 } from "./bindings.gen";
@@ -27,6 +29,8 @@ export type Then = {
   category?: string;
   /** Categories: rename this row (a restored category's Rename, D181). */
   rename?: string;
+  /** Vault: search it for these words (Home's box in My vault, D99, D211). */
+  search?: string;
 };
 
 /**
@@ -40,6 +44,18 @@ export function afterLeaving(go: () => void) {
   if (leaving.guard) void leaving.guard().then((ok) => ok && go());
   else go();
 }
+
+/**
+ * What the window does before it closes, in `TitleBar`: a page adds what it still has to tell the
+ * core (Related's unanswered suggestions, D66).
+ */
+export const closing = new Set<() => void>();
+
+// Where Home's box searches: the one you used last, on this device (D99). At first, new papers.
+export type Scope = "vault" | "find";
+const SCOPE = "search-scope";
+export const lastScope = (): Scope => (localStorage.getItem(SCOPE) === "vault" ? "vault" : "find");
+export const rememberScope = (scope: Scope) => localStorage.setItem(SCOPE, scope);
 
 export type Shell = {
   toast: (toast: Toast) => void;
@@ -92,6 +108,24 @@ export function useFocusAfterDelete(list: string, papers: { id: string }[]) {
     after.current = next && { gone, next: next.id };
     focus();
   };
+}
+
+/**
+ * How much of the vault the reading model has read, to say so (`ReadingProvider`). `busy`: there is
+ * still something to read, said or not.
+ */
+export const ReadingContext = createContext<{ reading: Reading | null; busy: boolean }>({
+  reading: null,
+  busy: false,
+});
+export const useReading = () => useContext(ReadingContext);
+
+/** What was still unanswered in the papers you just left: Back finds it there at once (D200). */
+export const leftRelated = new Map<string, RelatedItem[]>();
+export function leaveRelated(paper: string, items: RelatedItem[]) {
+  leftRelated.delete(paper);
+  if (items.length) leftRelated.set(paper, items);
+  if (leftRelated.size > 10) leftRelated.delete([...leftRelated.keys()][0]);
 }
 
 // The papers you opened last, for Link to…'s empty field (LinkTarget, D199): on this device only.

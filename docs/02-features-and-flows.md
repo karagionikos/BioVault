@@ -91,13 +91,15 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 
 **F-10 Vault search** *(D39, D99)*
 - Keyword search (titles, abstracts, findings, takeaways, notes, lead text) and meaning search (fingerprints).
+- Papers are found by their authors and year too: "riemann 2023" (D223). The words can be in different fields. What has all your words comes first, what only means the same after it (D225). While your vault is still being read, a line under the caption says how far it is (D223).
 - One list, best match first, at most 200 (D211): under each title, the field that matched and a snippet with your words marked ("Finding 2 · Takeaway"), or "Similar meaning". A finding's match sits on its paper's row and opens at that finding. Leads are among the results; any filter leaves them out. In a category, the search covers it and its sub-categories, with a way to search all of the vault. A retracted paper shows its badge (D216).
 - Reached through the same search box as F-01, with a scope switch (Find papers / My vault); the placeholder names the current scope (D99).
 - *Done when:* "muscle recovery" finds a saved paper about post-exercise soreness that never uses those words; results show which field matched.
 
 **F-11 "Related" prompt** *(D12, D39, D59, D66, [08](08-ml.md))*
-- On save: a short hint ("you already have 3 related papers"). While processing: the full prompt with the top related papers/findings already in your vault, each with a one-line "why" (similar meaning · same category · cites it · shared author).
+- On save: a short hint ("you already have 3 related papers"). While processing: the full prompt with the top related papers, findings and open leads (D222) already in your vault, each with a one-line "why" (similar meaning · same category · cites it · shared author).
 - Each suggestion: **Link** (choose type) or **Not related**, with Undo. Every decision is logged with a snapshot of its features (D66).
+- **Only what is close enough** (D222, [08](08-ml.md#2--the-v1-related-score-d39)): fewer than five, or none, is a good answer. "Not related" holds for that pair from either end. "Ignored" means at least half of the row was on the screen for a second and got no answer.
 - **Its place (D201):** between Findings and Categories, the top 5, open while processing and on an Inbox paper, folded once processed; after the Abstract on a paper nobody has started. Never the paper itself, its own findings, what's already linked or Trash. The hint at save is a line under the saved paper on Find papers, "3 related in your vault", only when there are some. A retracted paper shows its badge (D216).
 - *Done when:* suggestions appear in under 1 second on desktop for a 1,000-paper vault; decisions are logged even when you just close the prompt ("ignored").
 

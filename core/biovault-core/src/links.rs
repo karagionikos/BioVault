@@ -18,6 +18,7 @@ use crate::{
     leads::{self, LeadState},
     oplog::{Hlc, Kind},
     papers::{self, Status},
+    related,
     sources::Author,
     vault::{Vault, Writer},
 };
@@ -81,7 +82,7 @@ impl LinkType {
         LinkType::Related,
     ];
 
-    fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             LinkType::Supports => "supports",
             LinkType::Extends => "extends",
@@ -195,7 +196,7 @@ pub(crate) fn stored(conn: &Connection, id: Uuid) -> Result<Option<Stored>> {
 }
 
 /// The links out of Trash that touch this very node, newest first.
-fn touching(conn: &Connection, node: Uuid) -> Result<Vec<Stored>> {
+pub(crate) fn touching(conn: &Connection, node: Uuid) -> Result<Vec<Stored>> {
     let mut stmt = conn.prepare_cached(&format!(
         "{STORED} WHERE (from_id = ?1 OR to_id = ?1) AND deleted_at IS NULL ORDER BY created_at DESC"
     ))?;
@@ -406,6 +407,47 @@ fn has(text: &str, words: &[String]) -> bool {
 
 const GONE: &str = "That link isn't there any more.";
 
+/// Makes a link (`Vault::create_link`). `event`: the answer to a suggestion it came from (D66).
+pub(crate) fn make(
+    w: &mut Writer,
+    (from, to): (NodeRef, NodeRef),
+    kind: LinkType,
+    note: &str,
+    event: Option<Uuid>,
+) -> Result<LinkMade> {
+    check_node(w, from)?;
+    check_node(w, to)?;
+    if from == to {
+        return Err("A link joins two different things.".into());
+    }
+    for (a, b) in [(from, to), (to, from)] {
+        let whose = a.kind == NodeKind::Finding && b.kind == NodeKind::Paper;
+        if whose && findings::paper_of(&w.tx, a.id)? == Some(b.id) {
+            return Err("A finding is part of its paper already.".into());
+        }
+    }
+    check_free(&w.tx, (from, to), kind, None)?;
+    let (from, to) = in_order(kind, from, to);
+    let mut fields = json!({"from_kind": from.kind.kind().table(), "from_id": from.id,
+                            "to_kind": to.kind.kind().table(), "to_id": to.id,
+                            "type": kind.key(), "note": words(note)?});
+    if let Some(event) = event {
+        fields["origin"] = json!("from_suggestion");
+        fields["suggestion_event_id"] = json!(event);
+    }
+    let id = w.create(Kind::Link, fields)?;
+    let resolved = leads::resolve(w, id)?;
+    let link = link(&w.tx, id)?.ok_or(GONE)?;
+    Ok(LinkMade { link, resolved })
+}
+
+/// The answer to a suggestion that a link came from, if it did.
+fn event_of(w: &Writer, link: Uuid) -> Result<Option<Uuid>> {
+    let sql = "SELECT suggestion_event_id FROM link WHERE id = ?1";
+    let event = w.tx.query_row(sql, [link.to_string()], |row| id_at(row, 0));
+    Ok(event.optional()?.flatten())
+}
+
 impl Vault {
     /// A paper's links (its own and its findings') or a lead's, newest first (D200).
     pub fn links(&self, node: NodeRef) -> Result<Vec<Link>> {
@@ -563,30 +605,7 @@ impl Vault {
         kind: LinkType,
         note: &str,
     ) -> Result<LinkMade> {
-        self.transact(|w| {
-            check_node(w, from)?;
-            check_node(w, to)?;
-            if from == to {
-                return Err("A link joins two different things.".into());
-            }
-            for (a, b) in [(from, to), (to, from)] {
-                let whose = a.kind == NodeKind::Finding && b.kind == NodeKind::Paper;
-                if whose && findings::paper_of(&w.tx, a.id)? == Some(b.id) {
-                    return Err("A finding is part of its paper already.".into());
-                }
-            }
-            check_free(&w.tx, (from, to), kind, None)?;
-            let (from, to) = in_order(kind, from, to);
-            let id = w.create(
-                Kind::Link,
-                json!({"from_kind": from.kind.kind().table(), "from_id": from.id,
-                       "to_kind": to.kind.kind().table(), "to_id": to.id,
-                       "type": kind.key(), "note": words(note)?}),
-            )?;
-            let resolved = leads::resolve(w, id)?;
-            let link = link(&w.tx, id)?.ok_or(GONE)?;
-            Ok(LinkMade { link, resolved })
-        })
+        self.transact(|w| make(w, (from, to), kind, note, None))
     }
 
     /// Change type… and Swap direction (D200): the link keeps its id, its place and its date.
@@ -636,13 +655,29 @@ impl Vault {
         self.transact(|w| w.set_words(Kind::Link, id, "note", words(note)?, Some(base)))
     }
 
+    /// Moves a link to Trash. One made from a suggestion takes that answer back in the log too.
+    pub fn delete_link(&mut self, id: Uuid) -> Result<()> {
+        self.transact(|w| {
+            w.delete(Kind::Link, id)?;
+            match event_of(w, id)? {
+                Some(event) => related::log_again(w, event, "undone", None),
+                None => Ok(()),
+            }
+        })
+    }
+
     /// Brings a link back from Trash, unless the two got one of its type meanwhile. A lead it
-    /// resolved is resolved again, since it still names this link (src/leads.rs).
+    /// resolved is resolved again, since it still names this link (src/leads.rs), and the
+    /// suggestion it was made from is linked again in the log.
     pub fn restore_link(&mut self, id: Uuid) -> Result<()> {
         self.transact(|w| {
             let link = stored(&w.tx, id)?.ok_or(GONE)?;
             check_free(&w.tx, (link.from, link.to), link.kind, Some(id))?;
-            w.restore(Kind::Link, id)
+            w.restore(Kind::Link, id)?;
+            match event_of(w, id)? {
+                Some(event) => related::log_again(w, event, "linked", Some(link.kind)),
+                None => Ok(()),
+            }
         })
     }
 }

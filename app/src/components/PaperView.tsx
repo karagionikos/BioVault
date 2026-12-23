@@ -2,8 +2,8 @@
 // or over Home's ground beside the list pane. Its header holds the paper's verbs (Save for a
 // preview; Process, then Read, for an Inbox paper nobody has started; Read and the processing
 // checklist while processing), More and Close; under it the notices, the state line, the paper's
-// details, its labels and trial numbers, its findings and categories once processing starts, its
-// links and attachments (step 1.5, D203), and the abstract.
+// details, its labels and trial numbers, its findings and categories once processing starts, what in
+// your vault is related (step 1.6, D201), its links and attachments (step 1.5, D203), and the abstract.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -61,6 +61,7 @@ import { Frame, Section } from "./Frame";
 import { useFresh } from "./fresh";
 import { LinksSection } from "./Links";
 import { LinkTo } from "./LinkTo";
+import { RelatedSection } from "./Related";
 import { MenuButton, type MenuItem } from "./overlays";
 
 export type ViewTarget =
@@ -161,6 +162,7 @@ export function PaperView({
   target,
   focusKey,
   finding,
+  related = 0,
   back,
   scrollTo = 0,
   onScroll,
@@ -175,8 +177,13 @@ export function PaperView({
   target: ViewTarget;
   /** Changes when focus should go to the title: a paper opened by a click (D140, D156). */
   focusKey: number;
-  /** Followed here by a link to this finding (D200): it comes into view, tinted, and has the focus. */
+  /**
+   * Followed here by a link to this finding (D200), or from a search result it's in (D211): it comes
+   * into view, tinted, and takes the focus where the title would.
+   */
   finding?: string | null;
+  /** Goes up when the hint at save opens the paper: Related unfolds and takes the focus (D201). */
+  related?: number;
   /** You came by a link: the way back, and where this was scrolled. */
   back?: { to: string; go: () => void } | null;
   scrollTo?: number;
@@ -252,11 +259,15 @@ export function PaperView({
   const addFinding = useRef<HTMLButtonElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const placed = useRef<string | null>(null);
+  /** The finding shown last, and whether the next one takes the focus. */
+  const reached = useRef<string | null>(null);
+  const toFinding = useRef(false);
   // Another paper starts at its top (D156); the scroll event clears the header's hairline.
   const preview = target.kind === "preview" ? target.record : null;
   useLayoutEffect(() => {
     // Coming Back, the effect below then puts it where it was.
     placed.current = null;
+    reached.current = null;
     body.current?.scrollTo?.({ top: 0 });
   }, [id, preview]);
   // Once per request, when the title is there: the paper may still be loading.
@@ -264,7 +275,8 @@ export function PaperView({
   useLayoutEffect(() => {
     if (focusKey === focused.current || !title.current) return;
     focused.current = focusKey;
-    if (!finding) title.current.focus({ preventScroll: scrollTo > 0 });
+    if (finding) toFinding.current = true;
+    else if (!related) title.current.focus({ preventScroll: scrollTo > 0 });
   });
   // Back: scrolled where it was, once its contents are in.
   useLayoutEffect(() => {
@@ -274,19 +286,23 @@ export function PaperView({
   });
   // A finding you followed a link to: in view, focused, and tinted for a moment (D200).
   const [found, setFound] = useState<string | null>(null);
-  const reached = useRef<string | null>(null);
   useEffect(() => {
-    if (!finding || !processing || reached.current === finding) return;
+    if (!finding || !processing || (reached.current === finding && !toFinding.current)) return;
     const at = body.current?.querySelector<HTMLElement>(`[data-finding="${finding}"]`);
     if (!at) return;
     reached.current = finding;
     at.scrollIntoView?.({ block: "center" });
-    at.focus({ preventScroll: true });
+    // ↑ ↓ through the results shows it and leaves the focus in the list, as with a title.
+    if (toFinding.current) at.focus({ preventScroll: true });
+    toFinding.current = false;
     setFound(finding);
+  }, [finding, processing, focusKey]);
+  useEffect(() => {
+    if (!found) return;
     // The tint fades as its time ends (`found-out`).
     const over = window.setTimeout(() => setFound(null), 2000 + duration("base"));
     return () => window.clearTimeout(over);
-  }, [finding, processing]);
+  }, [found]);
 
   // Linking (D199): Link to… from this paper or one of its findings, under what opened it.
   const [linking, setLinking] = useState<{
@@ -413,6 +429,16 @@ export function PaperView({
     </>
   );
 
+  const relatedSection = paper && processing && (
+    <RelatedSection
+      key={`related-${paper.id}`}
+      from={end()}
+      links={links}
+      processed={!moment.editing}
+      reveal={related}
+      onOpen={(far) => onOpen?.(far, record.title)}
+    />
+  );
   const abstract = <Abstract key="abstract" record={record} waiting={!!lookup && !lookup.done} />;
   return (
     <Frame onClose={onClose} header={header} back={back} scrolled={scrolled}>
@@ -480,7 +506,7 @@ export function PaperView({
                     kind="findings"
                     label="Findings"
                     count={processing.findings.length}
-                    open={moment.started}
+                    open={moment.started || !!finding}
                     reveal={moment.focusDraft + moment.addRequest}
                     action={
                       <>
@@ -530,6 +556,7 @@ export function PaperView({
                       onWorking={moment.typing}
                     />
                   </Section>,
+                  relatedSection,
                   <Section
                     key="categories"
                     kind="categories"
@@ -545,7 +572,7 @@ export function PaperView({
                     />
                   </Section>,
                 ]
-              : []),
+              : [relatedSection]),
             ...(paper
               ? [
                   <LinksSection

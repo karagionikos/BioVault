@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App.tsx";
+import App from "./App";
+import { ReadingProvider } from "./components/Reading";
 import { keepFocus, watchInput } from "./lib/dom";
 import { css, fonts } from "./theme/theme.gen";
 import "./layout.css";
@@ -26,6 +27,8 @@ keepFocus();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ReadingProvider>
+      <App />
+    </ReadingProvider>
   </StrictMode>,
 );

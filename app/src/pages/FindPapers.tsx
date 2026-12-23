@@ -90,6 +90,10 @@ export function FindPapers({
   const [ownMarks, setOwnMarks] = useState<Record<number, Match>>({});
   /** "Add where you found it" under a result you just saved (D202): offered, asking, then its site. */
   const [foundAt, setFoundAt] = useState<Record<number, string>>({});
+  /** The hint at save (D201): how many in your vault are related to a result you just saved. */
+  const [related, setRelated] = useState<Record<number, number>>({});
+  /** Goes up when that hint opens the paper, at its Related. */
+  const [toRelated, setToRelated] = useState({ on: false, n: 0 });
   const [compare, setCompare] = useState<{
     index: number;
     mine: SourceRecord;
@@ -166,6 +170,7 @@ export function FindPapers({
     setView(null);
     setSaving({});
     setFoundAt({});
+    setRelated({});
     setOwnMarks({});
     setWaiting(false);
     loadRecent();
@@ -182,6 +187,7 @@ export function FindPapers({
     setView(null);
     setSaving({});
     setFoundAt({});
+    setRelated({});
     setOwnMarks({});
     setShown([]);
     // From now on an older search's events are ignored.
@@ -236,6 +242,7 @@ export function FindPapers({
     if (!record) return;
     const mark = marks(index);
     setSelected(index);
+    setToRelated((r) => ({ ...r, on: false }));
     setView(
       mark && mark.same === "Yes" && !mark.deleted
         ? { kind: "paper", id: mark.id }
@@ -261,7 +268,18 @@ export function FindPapers({
               setView({ kind: "preview", record: results[index], match: null });
           });
         setSaving((s) => ({ ...s, [index]: "saved" }));
-        if (!joined) setFoundAt((f) => ({ ...f, [index]: "offer" }));
+        // Its line comes whole, once your vault has answered (within a second), so nothing moves.
+        const search = number.current;
+        const offer = (n: number) => {
+          if (search !== number.current) return;
+          setRelated((r) => ({ ...r, [index]: n }));
+          setFoundAt((f) => ({ ...f, [index]: "offer" }));
+        };
+        if (!joined)
+          void commands.related(id).then(
+            (found) => offer(found.length),
+            () => offer(0),
+          );
         setOwnMarks((m) => ({
           ...m,
           [index]: { id, same: "Yes", status: "Inbox", deleted: false },
@@ -381,19 +399,37 @@ export function FindPapers({
               />
             </div>
           )}
-          {have && foundAt[index] === "offer" && (
+          {have && (related[index] > 0 || foundAt[index] === "offer") && (
             <span className="row-offers">
-              <button
-                type="button"
-                className="quiet-link"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setFoundAt((f) => ({ ...f, [index]: "asking" }));
-                }}
-              >
-                <Icon name="attachment" />
-                Add where you found it
-              </button>
+              {related[index] > 0 && (
+                <button
+                  type="button"
+                  className="quiet-link"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setRelated((r) => ({ ...r, [index]: 0 }));
+                    setSelected(index);
+                    setView({ kind: "paper", id: mark.id });
+                    setToRelated((r) => ({ on: true, n: r.n + 1 }));
+                  }}
+                >
+                  <Icon name="link-related" />
+                  {count(related[index])} related in your vault
+                </button>
+              )}
+              {foundAt[index] === "offer" && (
+                <button
+                  type="button"
+                  className="quiet-link"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFoundAt((f) => ({ ...f, [index]: "asking" }));
+                  }}
+                >
+                  <Icon name="attachment" />
+                  Add where you found it
+                </button>
+              )}
             </span>
           )}
           {have && foundAt[index] && !["asking", "offer"].includes(foundAt[index]) && (
@@ -687,6 +723,7 @@ export function FindPapers({
             onEditing={(paper) => paper && shell.go("inbox", { paper: paper.id, edit: paper })}
             target={view}
             focusKey={focusTitle}
+            related={toRelated.on ? toRelated.n : 0}
             onClose={() => {
               setView(null);
               const row = document.querySelector<HTMLElement>(

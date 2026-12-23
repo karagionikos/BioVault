@@ -5,6 +5,7 @@ import { Dialog } from "../components/overlays";
 
 const shortcuts: { keys: string[]; does: string }[] = [
   { keys: ["/"], does: "Go to the search box" },
+  { keys: ["Ctrl", "F"], does: "Search the open Vault or category" },
   { keys: ["↑", "↓"], does: "Move through a list; the paper view follows" },
   { keys: ["Home", "End"], does: "The first or last paper in a list" },
   { keys: ["Page Up", "Page Down"], does: "A screen up or down a list" },

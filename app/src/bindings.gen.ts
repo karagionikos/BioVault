@@ -186,12 +186,37 @@ export const commands = {
 	/** Not Trash (F-13): Undo is the toast's. */
 	removeAttachment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("remove_attachment", { id }, options),
 	restoreAttachment: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_attachment", { id }, options),
+	/**
+	 * What in your vault belongs with a paper (F-11, D201): at most 5, the closest first. Papers,
+	 * findings and open leads; never the paper itself, its findings, what's linked to them, what you
+	 * marked not related to it, or Trash. It answers within a second, with what has been read by then.
+	 */
+	related: (paper: string, options?: InvokeOptions) => __TAURI_INVOKE<RelatedItem_Serialize[]>("related", { paper }, options),
+	/**
+	 * Links a suggestion, as `createLink` from the paper to it (`swap`: the other way round), and logs
+	 * the answer (D66).
+	 */
+	linkRelated: (paper: string, context: SuggestedIn, shown: Shown, kind: LinkType, swap: boolean, note: string, options?: InvokeOptions) => __TAURI_INVOKE<LinkMade>("link_related", { paper, context, shown, kind, swap, note }, options),
+	/** Not related: never suggested for that paper again. Logged. */
+	dismissRelated: (paper: string, context: SuggestedIn, shown: Shown, options?: InvokeOptions) => __TAURI_INVOKE<null>("dismiss_related", { paper, context, shown }, options),
+	/** Not related's Undo. */
+	restoreRelated: (paper: string, node: NodeRef, options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_related", { paper, node }, options),
+	/** Logs the suggestions that were on the screen and got no answer, when you leave the paper. */
+	ignoreRelated: (paper: string, context: SuggestedIn, shown: Shown[], options?: InvokeOptions) => __TAURI_INVOKE<null>("ignore_related", { paper, context, shown }, options),
+	/** How far the reading model has come. `ReadingEvent` says when it moves on. */
+	reading: (options?: InvokeOptions) => __TAURI_INVOKE<Reading>("reading", undefined, options),
+	/**
+	 * Vault search (F-10, D211): every word, by its stem and without its accents, or the meaning. In
+	 * `category`, only what's filed there, and with `sub` in its sub-categories; leads stay out then.
+	 */
+	searchVault: (query: string, category: string | null, sub: boolean, options?: InvokeOptions) => __TAURI_INVOKE<VaultFound_Serialize>("search_vault", { query, category, sub }, options),
 };
 
 /** Events */
 export const events = {
 	detailsEvent: makeEvent<DetailsEvent, DetailsEvent>("details-event"),
 	lookupEvent: makeEvent<LookupEvent, LookupEvent>("lookup-event"),
+	readingEvent: makeEvent<ReadingEvent, ReadingEvent>("reading-event"),
 	searchEvent: makeEvent<SearchEvent_Serialize, SearchEvent_Deserialize>("search-event"),
 	vaultChanged: makeEvent<VaultChanged, VaultChanged>("vault-changed"),
 };
@@ -587,6 +612,9 @@ export type Match = {
 	deleted: boolean,
 };
 
+/**  Where the words were found. `Meaning`: none of them is in it. */
+export type MatchedIn = "Title" | "Abstract" | "KeyResult" | "Takeaway" | "Note" | "Claim" | "Authors" | "Year" | "Meaning";
+
 /**
  *  A MeSH heading. `major`: a major topic of the paper (the descriptor or one of its qualifiers),
  *  which category suggestions use (docs/06, step 1.4).
@@ -731,6 +759,12 @@ export type Paper_Serialize = {
 
 export type PeerReview = "peer_reviewed" | "preprint" | "unknown";
 
+/**  Text with the words that matched marked. */
+export type Piece = {
+	text: string,
+	hit: boolean,
+};
+
 /**  A paper's findings and categories (S5, S6): what processing reads (D184). */
 export type Processing = {
 	findings: Finding[],
@@ -749,6 +783,29 @@ export type ReadLink = {
 	kind: ReadKind,
 	url: string,
 };
+
+/**  How much of your vault the reading model has read, for search by meaning and Related. */
+export type Reading = {
+	/**  `false`: the model's files are missing or don't match, so nothing is compared by meaning. */
+	model: boolean,
+	/**  Papers read, of all your papers. */
+	read: number,
+	total: number,
+};
+
+/**  The reading model moved on (at most about once a second), finished, or found its files missing. */
+export type ReadingEvent = Reading;
+
+/**  Why something is suggested (D201), from docs/08's features. */
+export type Reason = "SimilarMeaning" | 
+/**  It cites this paper. */
+"CitesThis" | 
+/**  This paper cites it. */
+"CitedByThis" | 
+/**  `name`: the category. */
+"SameCategory" | 
+/**  `name`: the author, as the sources name them. */
+"SharedAuthor";
 
 /**  A search you ran, for the Find papers page before a query (D146). */
 export type RecentSearch = {
@@ -781,6 +838,31 @@ export type Recognized_Deserialize = {
 export type Recognized_Serialize = {
 	id: Identifier | null,
 	maybe_pmid: string | null,
+};
+
+/**  One suggestion: a paper, a finding or an open lead. */
+export type RelatedItem = RelatedItem_Serialize | RelatedItem_Deserialize;
+
+/**  One suggestion: a paper, a finding or an open lead. */
+export type RelatedItem_Deserialize = {
+	end: End,
+	/**  The paper, or the finding's; `null` for a lead. */
+	paper: PaperRow_Deserialize | null,
+	/**  The lead itself; `null` for a paper or a finding. */
+	lead: Lead | null,
+	/**  The strongest first, never empty. */
+	why: Why[],
+};
+
+/**  One suggestion: a paper, a finding or an open lead. */
+export type RelatedItem_Serialize = {
+	end: End,
+	/**  The paper, or the finding's; `null` for a lead. */
+	paper: PaperRow_Serialize | null,
+	/**  The lead itself; `null` for a paper or a finding. */
+	lead: Lead | null,
+	/**  The strongest first, never empty. */
+	why: Why[],
 };
 
 export type Retraction = "retracted" | "withdrawn_preprint" | "expression_of_concern" | "correction" | "none" | "unknown";
@@ -876,6 +958,12 @@ export type Settings_Serialize = {
 	email: string | null,
 	openalex_api_key: string | null,
 	ncbi_api_key: string | null,
+};
+
+/**  A suggestion as it was shown: which, and its place, from 1. */
+export type Shown = {
+	node: NodeRef,
+	rank: number,
 };
 
 /**
@@ -1032,6 +1120,11 @@ export type Status = "Inbox" | "Processed";
 
 export type StudyType = "meta_analysis" | "systematic_review" | "rct" | "clinical_trial" | "observational" | "case_report" | "review" | "other" | "preprint_other" | "unknown";
 
+/**  Where a suggestion was shown, for the log (docs/03, Suggestion event). */
+export type SuggestedIn = "Processing" | 
+/**  Opened from the hint at save. */
+"OnSave";
+
 /**
  *  A category suggestion (D175): learned, with `category` (yours, chosen `uses` times for this
  *  topic or heading); or new, to go under `parent` (the top level when `null`).
@@ -1065,6 +1158,58 @@ export type Topic = {
 
 /**  The vault changed: the interface queries again what it shows (docs/04). */
 export type VaultChanged = null;
+
+export type VaultFound = VaultFound_Serialize | VaultFound_Deserialize;
+
+export type VaultFound_Deserialize = {
+	/**  The best match first, at most 200. */
+	hits: VaultHit_Deserialize[],
+	/**  More matched than the 200 shown. */
+	more: boolean,
+};
+
+export type VaultFound_Serialize = {
+	/**  The best match first, at most 200. */
+	hits: VaultHit_Serialize[],
+	/**  More matched than the 200 shown. */
+	more: boolean,
+};
+
+/**  A result: a paper (its findings' matches are its own) or a lead. */
+export type VaultHit = VaultHit_Serialize | VaultHit_Deserialize;
+
+/**  A result: a paper (its findings' matches are its own) or a lead. */
+export type VaultHit_Deserialize = {
+	paper: PaperRow_Deserialize | null,
+	lead: Lead | null,
+	/**  The title, or the claim, whole. */
+	title: Piece[],
+	matched: MatchedIn,
+	/**  The finding it's in, and its place among the paper's, from 1. */
+	finding: string | null,
+	number: number | null,
+	/**  Up to about 160 characters around the words, "…" where it's cut. Empty for `Claim`, `Year` and `Meaning`. */
+	snippet: Piece[],
+};
+
+/**  A result: a paper (its findings' matches are its own) or a lead. */
+export type VaultHit_Serialize = {
+	paper: PaperRow_Serialize | null,
+	lead: Lead | null,
+	/**  The title, or the claim, whole. */
+	title: Piece[],
+	matched: MatchedIn,
+	/**  The finding it's in, and its place among the paper's, from 1. */
+	finding: string | null,
+	number: number | null,
+	/**  Up to about 160 characters around the words, "…" where it's cut. Empty for `Claim`, `Year` and `Meaning`. */
+	snippet: Piece[],
+};
+
+export type Why = {
+	reason: Reason,
+	name: string | null,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

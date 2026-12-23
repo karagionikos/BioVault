@@ -1483,6 +1483,59 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D199, D200, D202, D207, D213, D214, D220.
 
+### P1 step 1.6: its interface patch (2026-12-23)
+- ✅ D222 **Related suggests open leads too.** Nikos chose it over papers and findings only (D201), since docs/08 compares leads as well. A lead takes one of the five places, says why like the rest, and linking it resolves it (D208): its row stays and says "Linked · Supports · resolved this lead".
+
+  🟡 (my calls)
+  - **Only what is close enough,** five at most: fewer, or none, is a good answer. How close is the coding side's to set with docs/08's evaluation set; the hint at save counts the same way.
+  - **"Not related" holds for good** for that pair, from either end, unless you Undo.
+  - **"Ignored" (D66) means you had it on the screen:** at least half of the row, for a second, with no answer when you leave the paper or close the window. What you never scrolled to isn't logged.
+  - **Nothing moves under you.** The rows never re-rank; what arrives later joins the end; and if your pointer or caret is further down the paper, the paper scrolls by as much as Related grew. After Back from a suggestion, the rest are there at once.
+  - **The hint at save** comes with "Add where you found it" as one line, once your vault has answered, and goes once you've used it.
+
+  Card: RelatedPrompt. Canvas: C12-02, C12-06, C12-08. Refines D12, D66, D201, D208.
+- ✅ D223 **What search and Related say while your vault is being read, and search by author and year.** Nikos chose both:
+  - **A line in place,** over a card in the sidebar: "Still reading your vault for meaning: 40 of 66 papers", under a search's caption and under Related's rows. 🟡 It shows only once the reading has gone on for 1.5 s, so saving one paper doesn't blink it. When it ends, new results join the end, and in search the line says "Your whole vault has been read for meaning." until the next search, so the rows under it stay where they are. Without the model's files: "Search by meaning is off: its model isn't installed."
+  - **Vault search finds papers by their authors and year too:** "riemann 2023" finds the guideline. F-10 had left them out, and Link to… already finds by them. The row says "Authors" with the names, or "Year".
+
+  🟡 When your words are in several places, the row names the first of: title, takeaway, key result, note, abstract, authors, year.
+
+  Cards: VaultSearch, RelatedPrompt. Canvas: C12-09, S8-L-Search-9, -10, -11. Refines D39, D201, D211.
+- ✅ D224 **Step 1.6's interface patch.** 🟡 (my calls) Built from the cards and boards of D99, D201 and D211, against `command-contract.md`: seven commands and one event.
+  - **Home's switch** (D99) starts on the one you used last on this device; the very first time, Find papers.
+  - **`/` goes to the nearest search:** the open Vault pane's, Home's box on Home, otherwise Find papers'. **Ctrl F** is the open pane's, and is in the shortcuts dialog.
+  - **Esc** clears the words, and again leaves the field for the list; ↓ goes to the first result and ↑ comes back.
+  - **Found on the way, and mended:** following a link to a finding while Findings was folded showed nothing (step 1.5); the button of a compact empty state stands under its words, as S8's boards draw it, not centred; a button's words inside an empty state are `text-primary`, not grey; seven boards still drew the category + with its circle (D193).
+
+  Cards: SearchField, ShortcutsDialog, VaultFilterBar, EmptyState. Canvas: S1-L-Shortcuts, C12-01 to -06, S6-L-Related. Refines D99, D140, D178, D193, D198.
+
+**The patch adds no token** (193, Export 4).
+
+### P1 step 1.6: the handover (2026-12-23)
+- 🟡 D225 (my calls; the parts marked **human-owned** wait for Nikos's review) **Step 1.6's patch is in and the core's commands are built to its contract.** `cargo test` writes the same bindings, byte for byte. The build was tried in the real window on a test vault: search, Related, Link, Not related, their Undos, and what each leaves in the log. **The contract's four questions:**
+  - **1. How close is close enough: the cosine itself, 0.91 for a paper, 0.90 for a finding or a lead,** or a direct citation either way for a paper. The score only orders. The contract proposed a score of 0.5, but docs/08 makes `sim` a percentile, which says who is closest *here*, and someone always is: 18 papers on 18 topics still got 2.7 suggestions each, over half of them unrelated.
+    - **Measured on a stand-in,** since Nikos's vault is still empty: 248 PubMed abstracts on 18 topics, 255 pairs with a citation between them, 20 leads and 18 findings written for it, read by the app's own model. At 0.91, 96% of the citing pairs pass, 83% of those on one topic, 14% of neighbouring topics and 0.7% of unrelated ones. **Provisional:** check it again on docs/08's 50 papers of his own.
+    - **`sim` is ranked within its kind.** A claim or a takeaway scores lower for being short, so ranked with whole abstracts a topic's lead reached the top five for 2% of its papers; ranked among leads, for 60%.
+    - **A paper not read yet, or no model:** only papers, when their details alone reach 0.20, half of what details can score.
+    - The hint at save counts the same way, as it asks the same command.
+  - **2. An Undo is a fourth decision, `undone`,** a copy of the answer it takes back. **The last event of a pair counts,** not of each showing: that needs no id for a showing, and it covers an `ignored` answered later. **Human-owned:** how training reads the log.
+  - **3. `deleteLink` logs `undone` itself,** whenever the link came from a suggestion. So `restoreLink` logs `linked` again, or a link brought back would read as undone.
+  - **4. Nothing is wasted by not asking again while you type.** A paper's own findings are never its suggestions, and reading them again serves other papers and search. Only a category you add would change its own list, at the next opening.
+
+  **Search:**
+  - **What has all your words comes first,** what only means the same after it: at least 0.76 to the query, the closest 20. Among those with your words, words and meaning rank together. This floor lets some strangers in: "football results" found one finding out of a handful.
+  - **The word you're typing is also found by its start,** while it matches nothing whole ("insom"), which the contract doesn't have: without it the list would empty at every pause. **Known limit:** the index holds stems, so "sorenes" finds nothing until "soreness".
+  - At 1,000 papers and 2,000 findings, search takes 48 ms and Related 31 ms.
+
+  **The model:**
+  - **Its files are read from `models/` in the app data folder,** each checked against the repository's `SHA256SUMS` before it's loaded, and looked for every 5 seconds while they're missing. A paper saved in the test window was read and had its suggestions within 47 ms.
+  - Findings and leads are read once nothing has changed for 3 seconds.
+  - A fingerprint is kept with the checksum of the model that made it, which says the variant too, so [03](03-data-model.md#fingerprint-d39-d52-d61)'s `variant` and `node_kind` aren't stored.
+
+  **Human-owned, for review:** the `not_related` set and the `append` action in `src/oplog.rs`, which [05](05-sync-spec.md#operation) doesn't have yet.
+
+  Refines D39, D66, D176, D201, D211, D222–D224.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

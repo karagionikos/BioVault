@@ -100,10 +100,12 @@ pub enum Kind {
     Lead,
     Attachment,
     Category,
+    /// Append-only: what you answered to a suggestion (D66).
+    SuggestionEvent,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [
+    pub const ALL: [Kind; 8] = [
         Kind::Paper,
         Kind::Finding,
         Kind::Block,
@@ -111,6 +113,7 @@ impl Kind {
         Kind::Lead,
         Kind::Attachment,
         Kind::Category,
+        Kind::SuggestionEvent,
     ];
 
     pub fn table(self) -> &'static str {
@@ -122,6 +125,7 @@ impl Kind {
             Kind::Lead => "lead",
             Kind::Attachment => "attachment",
             Kind::Category => "category",
+            Kind::SuggestionEvent => "suggestion_event",
         }
     }
 }
@@ -137,7 +141,7 @@ impl FromStr for Kind {
     }
 }
 
-/// The actions of docs/05 that P1 needs so far. `append` arrives with decision logging (1.6).
+/// The actions of docs/05.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Create,
@@ -147,16 +151,19 @@ pub enum Action {
     /// Adds to one of a paper's sets (`apply_member`).
     AddMember,
     RemoveMember,
+    /// Creates an entry of an append-only log, which no other op touches.
+    Append,
 }
 
 impl Action {
-    const ALL: [Action; 6] = [
+    const ALL: [Action; 7] = [
         Action::Create,
         Action::SetField,
         Action::Delete,
         Action::Restore,
         Action::AddMember,
         Action::RemoveMember,
+        Action::Append,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -167,6 +174,7 @@ impl Action {
             Action::Restore => "restore",
             Action::AddMember => "add_member",
             Action::RemoveMember => "remove_member",
+            Action::Append => "append",
         }
     }
 }
@@ -191,7 +199,7 @@ pub struct Op {
     pub action: Action,
     /// The field `set_field` writes, or the set `add_member` and `remove_member` change.
     pub field: Option<String>,
-    /// `create`: the new entity's fields, as a JSON object. `set_field`: the new value.
+    /// `create`, `append`: the new entity's fields, as a JSON object. `set_field`: the new value.
     /// `add_member`, `remove_member`: the member (`apply_member`).
     pub value: Value,
     /// Text edits: the version the edit started from, so P2 can spot concurrent edits.
@@ -231,12 +239,15 @@ const BASE: [&str; 6] = [
 pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
     let table = op.kind.table();
     let id = op.entity.to_string();
+    if (op.kind == Kind::SuggestionEvent) != (op.action == Action::Append) {
+        return Err(format!("{table} takes no {}", op.action.as_str()).into());
+    }
     let changed = match op.action {
-        Action::Create => {
+        Action::Create | Action::Append => {
             let fields = op
                 .value
                 .as_object()
-                .ok_or("create: the value must be a JSON object")?;
+                .ok_or("the value must be a JSON object")?;
             let mut columns = vec!["id", "created_at", "updated_at", "created_by_device"];
             let stamp = op.id.to_string();
             let mut values = vec![
@@ -283,8 +294,9 @@ pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
     derive_status(tx, op)
 }
 
-/// Adds to or removes from a paper's `categories` or `ignored_suggestions`, the observed-remove
-/// sets of docs/05. The value names the member: `{"category"}`, or `{"source", "key"}`. A category
+/// Adds to or removes from a paper's `categories`, `ignored_suggestions` or `not_related`, the
+/// observed-remove sets of docs/05. The value names the member: `{"category"}`, `{"source", "key"}`,
+/// or `{"kind", "id"}`, what the paper isn't related to. A category
 /// added from a suggestion carries the suggestion too, which is how it's learned (D31). A remove
 /// lists in `adds` the adds it had seen, and takes only those away.
 fn apply_member(tx: &Transaction, op: &Op) -> Result<usize> {
@@ -292,12 +304,24 @@ fn apply_member(tx: &Transaction, op: &Op) -> Result<usize> {
     let need = |name: &str| text(name).ok_or_else(|| format!("{}: no {name}", op.action.as_str()));
     let paper = op.entity.to_string();
     let (table, columns, member) = match (op.kind, op.field.as_deref()) {
-        (Kind::Paper, Some("categories")) => ("membership", "category_id", vec![need("category")?]),
+        (Kind::Paper, Some("categories")) => (
+            "membership",
+            "paper_id, category_id",
+            vec![paper.as_str(), need("category")?],
+        ),
         (Kind::Paper, Some("ignored_suggestions")) => (
             "ignored_suggestion",
-            "source, source_key",
-            vec![need("source")?, need("key")?],
+            "paper_id, source, source_key",
+            vec![paper.as_str(), need("source")?, need("key")?],
         ),
+        // Once per pair, the lower id first, as a two-way link is (docs/03).
+        (Kind::Paper, Some("not_related")) => {
+            let mut ends = [(paper.as_str(), "paper"), (need("id")?, need("kind")?)];
+            ends.sort();
+            let [(a, a_kind), (b, b_kind)] = ends;
+            let columns = "a_id, a_kind, b_id, b_kind";
+            ("not_related", columns, vec![a, a_kind, b, b_kind])
+        }
         (kind, field) => return Err(format!("{} has no set {field:?}", kind.table()).into()),
     };
     // A set belongs to a paper that exists, as a field does.
@@ -307,15 +331,13 @@ fn apply_member(tx: &Transaction, op: &Op) -> Result<usize> {
         |row| row.get(0),
     )?;
     let values = |added: String| {
-        let mut values = vec![paper.clone()];
-        values.extend(member.iter().map(|m| (*m).to_owned()));
-        values.push(added);
-        rusqlite::params_from_iter(values)
+        let member = member.iter().map(|m| (*m).to_owned());
+        rusqlite::params_from_iter(member.chain([added]))
     };
     let marks = vec!["?"; member.len()].join(", ");
     if op.action == Action::AddMember {
         tx.execute(
-            &format!("INSERT INTO {table} (paper_id, {columns}, added) VALUES (?, {marks}, ?)"),
+            &format!("INSERT INTO {table} ({columns}, added) VALUES ({marks}, ?)"),
             values(op.id.to_string()),
         )?;
         if let (Some(category), Some(source), Some(key)) =
@@ -333,9 +355,7 @@ fn apply_member(tx: &Transaction, op: &Op) -> Result<usize> {
             .ok_or("remove_member: no adds")?;
         for add in seen.iter().filter_map(Value::as_str) {
             tx.execute(
-                &format!(
-                    "DELETE FROM {table} WHERE (paper_id, {columns}, added) = (?, {marks}, ?)"
-                ),
+                &format!("DELETE FROM {table} WHERE ({columns}, added) = ({marks}, ?)"),
                 values(add.to_owned()),
             )?;
         }

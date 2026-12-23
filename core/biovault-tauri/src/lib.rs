@@ -5,7 +5,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError, mpsc},
     thread,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -15,18 +15,21 @@ use biovault_core::{
     attachments::Attachment,
     categories::{CategoryDeleted, CategoryNode, CategoryRestored},
     db::SCHEMA_VERSION,
+    find::VaultFound,
     findings::{Block, BlockKind, Finding, Processing},
     identity::{self, Identifier, Input, Recognized, Same},
     leads::Lead,
     links::{Link, LinkMade, LinkTarget, LinkType, NodeRef},
     local::{RecentSearch, Settings},
+    ml::reader::{Reader, Shared},
     oplog::Kind,
     papers::{Counts, FieldError, LabelKind, ManualPaper, Match, Paper, PaperRow},
+    related::{Reading, RelatedItem, Shown, SuggestedIn},
     sources::{Record, Search, SearchUpdate, Source, SourceError, Sources, Web},
     suggest::{SuggestionSource, Suggestions},
     vault::Vault,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -36,7 +39,7 @@ use uuid::Uuid;
 /// What the commands share: the vault (or why it couldn't be opened), the source clients built
 /// from the device's settings, and the search on the Find papers page.
 pub struct Core {
-    vault: Mutex<std::result::Result<Vault, String>>,
+    vault: Shared,
     /// `vault.db`, which `Sources` opens too for its cache.
     path: PathBuf,
     /// One `Sources` for the whole app: the rate limits and the cache lock live in it. Opened
@@ -45,6 +48,8 @@ pub struct Core {
     /// The current search, by the number the interface gave it; an older search's events are
     /// ignored there.
     search: Mutex<Option<(u32, Arc<Mutex<Search>>)>>,
+    /// SPECTER2, reading the vault on a thread of its own.
+    reader: Reader,
 }
 
 type Answer<T> = std::result::Result<T, String>;
@@ -87,6 +92,18 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
                 path,
                 sources: Mutex::new(None),
                 search: Mutex::new(None),
+                reader: Reader::new(dir.join("models")),
+            });
+            let (wake, woken) = mpsc::channel();
+            VaultChanged::listen(app, move |_| {
+                let _ = wake.send(());
+            });
+            let app = app.handle().clone();
+            thread::spawn(move || {
+                let core = app.state::<Core>();
+                core.reader.run(&core.vault, woken, |reading| {
+                    let _ = ReadingEvent(reading).emit(&app);
+                });
             });
             Ok(())
         })
@@ -166,17 +183,25 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             set_caption,
             remove_attachment,
             restore_attachment,
+            related,
+            link_related,
+            dismiss_related,
+            restore_related,
+            ignore_related,
+            reading,
+            search_vault,
         ])
         .events(tauri_specta::collect_events![
             VaultChanged,
             SearchEvent,
             DetailsEvent,
-            LookupEvent
+            LookupEvent,
+            ReadingEvent
         ])
 }
 
 /// The vault changed: the interface queries again what it shows (docs/04).
-#[derive(Clone, Debug, Serialize, Type, Event)]
+#[derive(Clone, Debug, Serialize, Deserialize, Type, Event)]
 pub struct VaultChanged;
 
 /// A search moved on: a source answered or failed, or more pages were asked for.
@@ -204,6 +229,10 @@ pub struct LookupEvent {
     pub lookup: u32,
     pub pending: Vec<Source>,
 }
+
+/// The reading model moved on (at most about once a second), finished, or found its files missing.
+#[derive(Clone, Copy, Debug, Serialize, Type, Event)]
+pub struct ReadingEvent(pub Reading);
 
 /// What the shell needs at launch.
 #[derive(Clone, Debug, Serialize, Type)]
@@ -947,7 +976,7 @@ fn set_link_note(
 /// To Trash. A lead it resolved is open again (D208); restoring it resolves that lead again.
 #[tauri::command]
 fn delete_link(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
-    write(&app, &core, |vault| vault.delete(Kind::Link, id))
+    write(&app, &core, |vault| vault.delete_link(id))
 }
 
 #[tauri::command]
@@ -1032,6 +1061,87 @@ fn remove_attachment(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<
 #[tauri::command]
 fn restore_attachment(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> {
     write(&app, &core, |vault| vault.restore_attachment(id))
+}
+
+/// What in your vault belongs with a paper (F-11, D201): at most 5, the closest first. Papers,
+/// findings and open leads; never the paper itself, its findings, what's linked to them, what you
+/// marked not related to it, or Trash. It answers within a second, with what has been read by then.
+#[tauri::command(async)]
+fn related(core: State<'_, Core>, paper: Uuid) -> Answer<Vec<RelatedItem>> {
+    core.reader.wait_for(&core.vault, paper);
+    core.with(|vault| vault.related(paper, core.reader.model()))
+}
+
+/// Links a suggestion, as `createLink` from the paper to it (`swap`: the other way round), and logs
+/// the answer (D66).
+#[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the interface sends each by name"
+)]
+fn link_related(
+    app: AppHandle,
+    core: State<'_, Core>,
+    paper: Uuid,
+    context: SuggestedIn,
+    shown: Shown,
+    kind: LinkType,
+    swap: bool,
+    note: String,
+) -> Answer<LinkMade> {
+    write(&app, &core, |vault| {
+        vault.link_related(paper, context, shown, kind, swap, &note)
+    })
+}
+
+// These three tell nobody: nothing else on the screen shows them.
+
+/// Not related: never suggested for that paper again. Logged.
+#[tauri::command]
+fn dismiss_related(
+    core: State<'_, Core>,
+    paper: Uuid,
+    context: SuggestedIn,
+    shown: Shown,
+) -> Answer<()> {
+    core.with(|vault| vault.dismiss_related(paper, context, shown))
+}
+
+/// Not related's Undo.
+#[tauri::command]
+fn restore_related(core: State<'_, Core>, paper: Uuid, node: NodeRef) -> Answer<()> {
+    core.with(|vault| vault.restore_related(paper, node))
+}
+
+/// Logs the suggestions that were on the screen and got no answer, when you leave the paper.
+#[tauri::command]
+fn ignore_related(
+    core: State<'_, Core>,
+    paper: Uuid,
+    context: SuggestedIn,
+    shown: Vec<Shown>,
+) -> Answer<()> {
+    core.with(|vault| vault.ignore_related(paper, context, &shown))
+}
+
+/// How far the reading model has come. `ReadingEvent` says when it moves on.
+#[tauri::command]
+fn reading(core: State<'_, Core>) -> Answer<Reading> {
+    Ok(core.reader.now())
+}
+
+/// Vault search (F-10, D211): every word, by its stem and without its accents, or the meaning. In
+/// `category`, only what's filed there, and with `sub` in its sub-categories; leads stay out then.
+#[tauri::command(async)]
+fn search_vault(
+    core: State<'_, Core>,
+    query: String,
+    category: Option<Uuid>,
+    sub: bool,
+) -> Answer<VaultFound> {
+    let vector = core.reader.query(&query);
+    let meaning = core.reader.model().zip(vector.as_deref());
+    core.with(|vault| vault.search(&query, meaning, category, sub))
 }
 
 fn now_ms() -> f64 {

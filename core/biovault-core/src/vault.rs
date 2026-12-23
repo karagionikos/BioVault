@@ -3,6 +3,7 @@
 //! written before sync existed (docs/05 § Operation).
 
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -13,7 +14,9 @@ use uuid::Uuid;
 
 use crate::{
     Result, db,
+    links::NodeRef,
     oplog::{self, Action, Hlc, Kind, Op},
+    related::Scored,
 };
 
 pub struct Vault {
@@ -22,6 +25,9 @@ pub struct Vault {
     pub(crate) files: PathBuf,
     /// This device's id: in every stamp it makes and in `created_by_device`.
     device: Uuid,
+    /// What `related` last answered, by paper and suggestion: an answer is logged with what the
+    /// score saw then (src/related.rs).
+    pub(crate) suggested: HashMap<(Uuid, NodeRef), Scored>,
 }
 
 impl Vault {
@@ -43,6 +49,7 @@ impl Vault {
             conn,
             files: path.with_file_name("attachments"),
             device: device.parse()?,
+            suggested: HashMap::new(),
         })
     }
 
@@ -101,6 +108,13 @@ impl Writer<'_> {
     pub fn create(&mut self, kind: Kind, fields: Value) -> Result<Uuid> {
         let id = Uuid::now_v7();
         self.op(kind, id, Action::Create, None, fields, None)?;
+        Ok(id)
+    }
+
+    /// Adds an entry to an append-only log.
+    pub fn append(&mut self, kind: Kind, fields: Value) -> Result<Uuid> {
+        let id = Uuid::now_v7();
+        self.op(kind, id, Action::Append, None, fields, None)?;
         Ok(id)
     }
 
@@ -185,6 +199,7 @@ mod tests {
     use crate::{
         links::{LinkType, NodeKind, NodeRef},
         papers::Status,
+        related::{Shown, SuggestedIn},
         suggest::SuggestionSource,
     };
 
@@ -442,6 +457,24 @@ mod tests {
         vault.ignore_suggestion(paper, source, "Sleep").unwrap();
         let shown = vault.paper(paper).unwrap();
         assert_eq!(shown.status, Status::Processed);
+        // Suggestions answered: one linked and undone, one set aside, brought back and set aside.
+        let refs = json!("[\"W1\", \"W2\"]");
+        vault
+            .set_field(Kind::Paper, paper, "referenced_works", refs)
+            .unwrap();
+        let [one, two] = ["W1", "W2"].map(|id| {
+            let cited = fields(json!({"title": id, "openalex_id": id}));
+            let id = vault.create(Kind::Paper, cited).unwrap();
+            let node = node(NodeKind::Paper, id);
+            Shown { node, rank: 1 }
+        });
+        assert_eq!(vault.related(paper, None).unwrap().len(), 2);
+        let on = SuggestedIn::Processing;
+        let made = vault.link_related(paper, on, one, LinkType::Related, false, "");
+        vault.delete_link(made.unwrap().link.id).unwrap();
+        vault.dismiss_related(paper, on, two).unwrap();
+        vault.restore_related(paper, two.node).unwrap();
+        vault.dismiss_related(paper, on, two).unwrap();
 
         let mut copy = memory();
         let tx = copy.conn.transaction().unwrap();
@@ -458,7 +491,14 @@ mod tests {
             );
             assert_eq!(rows(&copy.conn, table), rows(&vault.conn, table), "{table}");
         }
-        for set in ["membership", "ignored_suggestion", "topic_mapping"] {
+        // The search table last: triggers keep it, on every device.
+        for set in [
+            "membership",
+            "ignored_suggestion",
+            "topic_mapping",
+            "not_related",
+            "words",
+        ] {
             assert!(!rows(&vault.conn, set).is_empty(), "{set}: nothing written");
             assert_eq!(rows(&copy.conn, set), rows(&vault.conn, set), "{set}");
         }

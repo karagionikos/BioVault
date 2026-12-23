@@ -1,6 +1,6 @@
 # models/: model files (never committed)
 
-On your machine this folder holds the model files the app runs. In the repository it holds only this README and the checksum list (since Spike 0); a fetch script follows in P1 step 1.6. Weights never go into git (D63, D75). The root `.gitignore` blocks everything here except `README.md`, `fetch.*` and `SHA256SUMS`, and blocks `*.onnx` and other weight formats anywhere in the repository.
+On your machine this folder holds the model files the app runs. In the repository it holds only this README and the checksum list (since Spike 0); a fetch script is still to come. Weights never go into git (D63, D75). The root `.gitignore` blocks everything here except `README.md`, `fetch.*` and `SHA256SUMS`, and blocks `*.onnx` and other weight formats anywhere in the repository.
 
 ## What lands here
 
@@ -15,8 +15,9 @@ On your machine this folder holds the model files the app runs. In the repositor
 
 ## How files get here
 
-- `fetch.*` (planned: P1 step 1.6) places the files and verifies them against `SHA256SUMS`. The int8 files come from your own export, so where the script fetches them from is still open: rerun the export from `ml/`, or download a copy you store somewhere.
-- The app accepts a model only when its checksum matches (planned: P1 step 1.6). The Spike 0 app loads whatever is in the folder.
+- **The app reads them from `models/` in its own data folder** (on Windows `%APPDATA%\com.karagionikos.biovault\models`), not from here: copy the two `.onnx` files and `tokenizer.json` there. It finds them within 5 seconds, also while it's open.
+- `fetch.*` (planned) places the files and verifies them against `SHA256SUMS`. The int8 files come from your own export, so where the script fetches them from is still open: rerun the export from `ml/`, or download a copy you store somewhere.
+- The app accepts a model only when its checksum matches the `SHA256SUMS` it was built with (D225). Without the files, or with others, search and Related work by words and details, and say that meaning is off.
 - On the phone, Spike 0 copied the files in by hand (`adb push`, then `run-as` into the app's data folder). P2 step 2.4 needs a real path: the blob transfer or a download, checksum-verified.
 
 ## Rules

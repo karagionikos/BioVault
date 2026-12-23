@@ -16,6 +16,7 @@ import {
   commands,
   type End,
   type Link,
+  type LinkMade,
   type LinkTarget,
   type LinkType,
   type NodeRef,
@@ -32,7 +33,7 @@ import {
   startsBack,
   typeOf,
 } from "../lib/links";
-import { openedLately, useShell } from "../state";
+import { openedLately, useShell, type Shell } from "../state";
 import { RetractionBadge, StatusDot } from "./badges";
 import { Empty } from "./feedback";
 import { Icon } from "./Icon";
@@ -71,15 +72,7 @@ export function LinkTo({
     const made = await commands.createLink(ref(a), ref(b), kind, note);
     close();
     onLinked(made.link);
-    // Undo takes the link away again, and a lead it resolved is open again (D208).
-    shell.toast({
-      text: made.resolved ? "Resolved" : "Linked",
-      action: {
-        label: "Undo",
-        undo: true,
-        run: () => void commands.deleteLink(made.link.id),
-      },
-    });
+    linkedToast(shell, made);
   };
   return (
     <Popover
@@ -104,6 +97,56 @@ export function LinkTo({
       ) : (
         <Find from={from} header={header} query={query} setQuery={setQuery} onPick={setTarget} />
       )}
+    </Popover>
+  );
+}
+
+/** Undo takes the link away again, and a lead it resolved is open again (D208). */
+function linkedToast(shell: Shell, made: LinkMade) {
+  shell.toast({
+    text: made.resolved ? "Resolved" : "Linked",
+    action: {
+      label: "Undo",
+      undo: true,
+      run: () => void commands.deleteLink(made.link.id),
+    },
+  });
+}
+
+/** A Related row's Link (C12, D201): the picker alone, both ends known. */
+export function LinkSuggested({
+  anchor,
+  from,
+  to,
+  onClose,
+  onLink,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  from: End;
+  to: End;
+  onClose: () => void;
+  onLink: (kind: LinkType, swap: boolean, note: string) => Promise<LinkMade>;
+}) {
+  const shell = useShell();
+  const close = () => {
+    onClose();
+    anchor.current?.focus();
+  };
+  return (
+    <Popover label="Link to" anchor={anchor} onClose={onClose} wide flush align="end">
+      <TypePicker
+        title="Link to"
+        from={from}
+        to={to}
+        taken={[]}
+        action="Link"
+        onCancel={close}
+        onDone={async (kind, swap, note) => {
+          const made = await onLink(kind, swap, note);
+          close();
+          linkedToast(shell, made);
+        }}
+      />
     </Popover>
   );
 }
