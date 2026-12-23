@@ -10,8 +10,8 @@ use tokenizers::NormalizedString;
 use uuid::Uuid;
 
 use crate::{
-    Nullable, Result, db::id_at, findings, leads::Lead, ml::reader::cosines, papers::PaperRow,
-    vault::Vault,
+    Nullable, Result, db::id_at, findings, leads::Lead, ml::reader::cosines, oplog::filled,
+    papers::PaperRow, vault::Vault,
 };
 
 /// Text with the words that matched marked.
@@ -61,6 +61,7 @@ pub struct VaultHit {
     pub finding: Nullable<Uuid>,
     pub number: Nullable<u32>,
     /// Up to about 160 characters around the words, "…" where it's cut. Empty for `Claim`, `Year` and `Meaning`.
+    /// `Authors`: every author, a piece each.
     pub snippet: Vec<Piece>,
 }
 
@@ -94,18 +95,20 @@ struct Place {
 }
 
 /// Every live text's place by the id the search table and the fingerprints use: a paper, a lead, a
-/// block (its words), a finding (its meaning). `within`: only these papers', and no leads.
+/// block (its words), a finding with words in it (its meaning). `within`: only these papers', and no
+/// leads.
 fn places(conn: &Connection, within: Option<&HashSet<Uuid>>) -> Result<HashMap<Uuid, Place>> {
-    let mut stmt = conn.prepare_cached(
+    let mut stmt = conn.prepare_cached(concat!(
         "SELECT id, id, NULL, 0 FROM paper WHERE deleted_at IS NULL
          UNION ALL SELECT id, id, NULL, 1 FROM lead WHERE deleted_at IS NULL
          UNION ALL SELECT * FROM (
              SELECT b.id, p.id, f.id, 0 FROM block b
              JOIN finding f ON f.id = b.finding_id JOIN paper p ON p.id = f.paper_id
-             WHERE b.deleted_at IS NULL AND f.deleted_at IS NULL AND p.deleted_at IS NULL
-             ORDER BY f.\"order\", f.id, b.\"order\", b.id
+             WHERE b.deleted_at IS NULL AND f.deleted_at IS NULL AND p.deleted_at IS NULL AND ",
+        filled!(),
+        " ORDER BY f.\"order\", f.id, b.\"order\", b.id
          )",
-    )?;
+    ))?;
     let mut rows = stmt.query([])?;
     let mut places = HashMap::new();
     while let Some(row) = rows.next()? {
@@ -146,14 +149,14 @@ pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
         .filter(|word| word.contains(char::is_alphanumeric))
 }
 
-/// A word without its case and accents.
+/// A word without its case and accents, and with one Greek sigma: "ΥΠΝΟΣ" is "ύπνος".
 pub(crate) fn plain(word: &str) -> String {
     if word.is_ascii() {
         return word.to_ascii_lowercase();
     }
     let mut word = NormalizedString::from(word);
     word.nfd().filter(|c| !is_accent(c)).lowercase();
-    word.get().to_owned()
+    word.get().replace('ς', "σ")
 }
 
 /// A word quoted for SQLite, or it would read some as its own (OR, NOT).
@@ -181,8 +184,9 @@ fn matching(
     Ok(found)
 }
 
-/// A half-typed word for SQLite: its start, and the words it starts whose stem is shorter than it
-/// is ("sorenes" of "sore"), which the index can't find by their start (D226).
+/// A word the index doesn't have, for SQLite: its start, and the words it starts as the texts spell
+/// them, which the index can't find by it: their stem is shorter than it is ("sorenes" of "sore",
+/// D226), or SQLite keeps their accents, as in Greek (D227).
 fn started(conn: &Connection, places: &HashMap<Uuid, Place>, typed: &str) -> Result<String> {
     let start = format!("{}*", quoted(typed));
     let found = matching(conn, places, &start)?;
@@ -194,8 +198,8 @@ fn started(conn: &Connection, places: &HashMap<Uuid, Place>, typed: &str) -> Res
         let place = places.get(&id_at(row, 0)?.unwrap_or_default());
         if place.is_some_and(|place| !found.contains_key(&place.item)) {
             let text = row.get_ref(1)?.as_str().unwrap_or_default(); // a paper without an abstract
-            let of = words(text).map(plain).filter(|w| w.starts_with(&typed));
-            any.extend(of.map(|word| quoted(&word)));
+            let of = words(text).filter(|word| plain(word).starts_with(&typed));
+            any.extend(of.map(quoted));
         }
     }
     Ok(any.into_iter().collect::<Vec<_>>().join(" OR "))
@@ -271,79 +275,16 @@ fn snippet(text: &str) -> Vec<Piece> {
     )
 }
 
-/// The authors, one per line, as a row writes them: all of them, the matching ones' surnames marked.
+/// The authors, one per line: a piece each, whole. The interface shortens them, as in its rows.
 fn names(text: &str) -> Vec<Piece> {
-    let mut all = Vec::new();
-    for (i, line) in text.lines().enumerate() {
-        if i > 0 {
-            all.extend([(',', false), (' ', false)]);
-        }
+    let name = |line| {
         let marked = marked(line);
-        let hit = marked.iter().any(|(_, hit)| *hit);
-        let name: String = marked.into_iter().map(|(c, _)| c).collect();
-        let short = short_name(&name);
-        let surname = match short == name {
-            true => short.len(),
-            false => short.rfind(' ').unwrap_or(short.len()),
-        };
-        all.extend(short.char_indices().map(|(at, c)| (c, hit && at < surname)));
-    }
-    pieces(all)
-}
-
-/// "Michael H. Bloch" as "Bloch MH": `shortName` of app/src/lib/format.ts, whose tests this passes.
-fn short_name(name: &str) -> String {
-    const PARTICLES: [&str; 14] = [
-        "van", "von", "der", "den", "de", "da", "di", "du", "le", "la", "dos", "del", "ten", "ter",
-    ];
-    const GROUP: [&str; 17] = [
-        "group",
-        "consortium",
-        "collaboration",
-        "investigators",
-        "society",
-        "committee",
-        "network",
-        "team",
-        "association",
-        "working",
-        "study",
-        "and",
-        "of",
-        "for",
-        "on",
-        "the",
-        "&",
-    ];
-    let words: Vec<&str> = name.split_whitespace().collect();
-    let group = |word: &&str| {
-        let mut parts = word.split(|c: char| !c.is_alphanumeric());
-        parts.any(|part| GROUP.contains(&part.to_lowercase().as_str()))
-    };
-    if words.len() < 2 || words.len() > 5 || words.iter().any(group) {
-        return words.join(" ");
-    }
-    let mut split = words.len() - 1;
-    while split > 0 && PARTICLES.contains(&words[split - 1]) {
-        split -= 1;
-    }
-    // "Franco De Crescenzo", but "Di Wang": a capitalised one needs a given name before it.
-    while split > 1 && PARTICLES.contains(&words[split - 1].to_lowercase().as_str()) {
-        split -= 1;
-    }
-    let (given, surname) = words.split_at(split);
-    let mut initials = String::new();
-    for part in given.iter().flat_map(|w| w.split('-')) {
-        let part = part.replace('.', "");
-        match part.chars().count() <= 3 && part.chars().all(char::is_uppercase) {
-            true => initials.push_str(&part),
-            false => initials.extend(part.chars().next().into_iter().flat_map(char::to_uppercase)),
+        Piece {
+            hit: marked.iter().any(|(_, hit)| *hit),
+            text: marked.into_iter().map(|(c, _)| c).collect(),
         }
-    }
-    match initials.is_empty() {
-        true => surname.join(" "),
-        false => format!("{} {initials}", surname.join(" ")),
-    }
+    };
+    text.lines().map(name).collect()
 }
 
 /// The best field of an item that has any of the words.
@@ -358,8 +299,8 @@ struct Best {
 
 impl Vault {
     /// Vault search (F-10, D211). An item matches when it has every word of the query, by its stem
-    /// and without its accents, in any of its fields; the last one, still being typed, also by its
-    /// start while it matches nothing whole. Those come first, then what only means the same.
+    /// and without its accents, in any of its fields; a word that matches nothing whole, as one
+    /// still being typed, by its start (D227). Those come first, then what only means the same.
     /// `meaning`: the query as the query model read it, and the model it's compared with.
     /// `category`: only papers filed there, and with `sub` under it.
     pub fn search(
@@ -369,36 +310,38 @@ impl Vault {
         category: Option<Uuid>,
         sub: bool,
     ) -> Result<VaultFound> {
-        let mut typed: Vec<&str> = words(query).collect();
-        let Some(last) = typed.pop() else {
-            return Ok(VaultFound {
-                hits: Vec::new(),
-                more: false,
-            });
-        };
         let conn = &self.conn;
         let within = category
             .map(|category| filed(conn, category, sub))
             .transpose()?;
         let places = places(conn, within.as_ref())?;
 
-        let mut terms: Vec<String> = typed.into_iter().map(quoted).collect();
-        let mut before = None;
-        for term in &terms {
-            let found = matching(conn, &places, term)?;
-            before = Some(before.map_or_else(|| found.clone(), |before| both(&before, &found)));
+        let mut terms = Vec::new();
+        let mut found: Option<HashMap<Uuid, f64>> = None;
+        for word in words(query) {
+            let with_before = |term: &str| -> Result<HashMap<Uuid, f64>> {
+                let these = matching(conn, &places, term)?;
+                Ok(match &found {
+                    Some(before) => both(before, &these),
+                    None => these,
+                })
+            };
+            terms.push(quoted(word));
+            let mut now = with_before(&quoted(word))?;
+            // Once a word is nowhere, the rest can't bring anything back.
+            if now.is_empty() && found.as_ref().is_none_or(|f| !f.is_empty()) {
+                let start = started(conn, &places, word)?;
+                now = with_before(&start)?;
+                terms.push(start);
+            }
+            found = Some(now);
         }
-        let with_before = |found: HashMap<Uuid, f64>| match &before {
-            Some(before) => both(before, &found),
-            None => found,
+        let Some(words) = found else {
+            return Ok(VaultFound {
+                hits: Vec::new(),
+                more: false,
+            });
         };
-        terms.push(quoted(last));
-        let mut words = with_before(matching(conn, &places, &quoted(last))?);
-        if words.is_empty() {
-            let start = started(conn, &places, last)?;
-            words = with_before(matching(conn, &places, &start)?);
-            terms.push(start);
-        }
 
         let mut nearest: HashMap<Uuid, (f64, Option<Uuid>)> = HashMap::new();
         if let Some((model, vector)) = meaning {
@@ -607,7 +550,8 @@ mod tests {
             one("CAFE visit"),
             (riemann, MatchedIn::Title, None, title.clone(), title)
         );
-        let names = "[Riemann] D, Espie CA".to_owned();
+        // Whole, one piece each: the interface shortens them as in its rows.
+        let names = "[Dieter Riemann]Colin A. Espie".to_owned();
         assert_eq!(
             one("riemann 2023"),
             (riemann, MatchedIn::Authors, None, whole.clone(), names)
@@ -664,6 +608,48 @@ mod tests {
         assert_eq!(ids(&search(&vault, "insulin")), [other]);
         vault.delete(Kind::Paper, other).unwrap();
         assert!(search(&vault, "insulin").is_empty());
+    }
+
+    /// SQLite takes the accents off Latin letters alone (D227).
+    #[test]
+    fn greek_is_found_without_its_accents_too() {
+        let mut vault = vault();
+        paper(&mut vault, json!({"title": "Ο ύπνος και η μνήμη"}));
+        for (query, title) in [
+            ("υπνος", "Ο [ύπνος] και η μνήμη"),
+            ("υπν", "Ο [ύπνος] και η μνήμη"),
+            ("ΥΠΝΟΣ", "Ο [ύπνος] και η μνήμη"),
+            ("υπνος μνημη", "Ο [ύπνος] και η [μνήμη]"),
+            ("μνήμη υπνος", "Ο [ύπνος] και η [μνήμη]"),
+        ] {
+            let hits = search(&vault, query);
+            assert_eq!(hits.len(), 1, "{query}");
+            assert_eq!(line(&hits[0].title), title, "{query}");
+        }
+        assert!(search(&vault, "υπνος ονειρα").is_empty());
+    }
+
+    #[test]
+    fn a_finding_you_emptied_is_not_found_by_what_it_said() {
+        let mut vault = vault();
+        let host = paper(&mut vault, json!({"title": "Host"}));
+        let finding = vault
+            .create_finding(host, None, "", "Melatonin helps")
+            .unwrap();
+        vault.keep_for_test(finding.id, MODEL, &[1.0, 0.0]);
+        let near = |vault: &Vault| {
+            let found = vault.search("zzz", Some((MODEL, &[1.0, 0.0])), None, false);
+            found.unwrap().hits.len()
+        };
+        assert_eq!(near(&vault), 1);
+        let is_it = |b: &&crate::findings::Block| b.text == "Melatonin helps";
+        let mut block = finding.blocks.iter().find(is_it).unwrap().clone();
+        for blank in ["", "\n"] {
+            block = vault
+                .set_block_text(block.id, blank, &block.version)
+                .unwrap();
+            assert_eq!(near(&vault), 0, "{blank:?}");
+        }
     }
 
     /// Its stem is "sore": from "soren" on, only the word as it's spelled starts so (D226).
@@ -784,28 +770,6 @@ mod tests {
     }
 
     /// The cases of `shortName` in app/src/lib/format.test.ts: a row and a snippet say one name.
-    #[test]
-    fn names_read_as_the_interface_writes_them() {
-        for (name, short) in [
-            ("Eduardo Ferracioli-Oda", "Ferracioli-Oda E"),
-            ("E Ferracioli-Oda", "Ferracioli-Oda E"),
-            ("Michael H. Bloch", "Bloch MH"),
-            ("J.A. van der Berg", "van der Berg JA"),
-            ("Franco De Crescenzo", "De Crescenzo F"),
-            ("Eus J.W. Van Someren", "Van Someren EJW"),
-            ("Di Wang", "Wang D"),
-            ("Jean-Pierre Dupont", "Dupont JP"),
-            (
-                "European Sleep Research Society",
-                "European Sleep Research Society",
-            ),
-            ("Cochrane", "Cochrane"),
-            ("ΑΒ Παπαδόπουλος", "Παπαδόπουλος ΑΒ"),
-        ] {
-            assert_eq!(short_name(name), short);
-        }
-    }
-
     /// The contract's limits at docs/03's target size: search under 300 ms, Related under a second.
     #[test]
     #[ignore = "a speed check: cargo test --release -- --ignored a_thousand"]

@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use super::specter::{self, PROXIMITY, QUERY, Specter};
-use crate::{Result, db::id_at, related::Reading, vault::Vault};
+use crate::{Result, db::id_at, oplog::filled, related::Reading, vault::Vault};
 
 /// How long nothing changes before findings and leads are read: you've stopped typing.
 const SETTLE: Duration = Duration::from_secs(3);
@@ -26,6 +26,8 @@ const SETTLE: Duration = Duration::from_secs(3);
 const RETRY: Duration = Duration::from_secs(5);
 /// Progress is said at most this often.
 const SAY: Duration = Duration::from_secs(1);
+/// How long nothing changes before the model that reads papers is let go. Both take 300 MB on a phone.
+const IDLE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 60 });
 /// How long Related waits for the paper you've just saved to be read: it answers within a second.
 const WAIT: Duration = Duration::from_millis(800);
 
@@ -52,7 +54,8 @@ const PAPERS: &str = "SELECT id, title || '[SEP]' || abstract FROM paper
      WHERE deleted_at IS NULL AND title || abstract != '' ORDER BY created_at DESC";
 
 /// Each live finding with words in it (key result, then takeaway and notes), and each lead's claim.
-const THE_REST: &str = "SELECT id, key_result || '[SEP]' || yours FROM (
+const THE_REST: &str = concat!(
+    "SELECT id, key_result || '[SEP]' || yours FROM (
          SELECT f.id AS id,
              coalesce(group_concat(b.text, ' ') FILTER (WHERE b.kind = 'key_result'), '')
                  AS key_result,
@@ -60,11 +63,12 @@ const THE_REST: &str = "SELECT id, key_result || '[SEP]' || yours FROM (
                  FILTER (WHERE b.kind IN ('takeaway', 'note')), '') AS yours
          FROM finding f JOIN paper p ON p.id = f.paper_id
          JOIN block b ON b.finding_id = f.id
-         WHERE f.deleted_at IS NULL AND p.deleted_at IS NULL AND b.deleted_at IS NULL
-             AND trim(b.text) != ''
-         GROUP BY f.id
+         WHERE f.deleted_at IS NULL AND p.deleted_at IS NULL AND b.deleted_at IS NULL AND ",
+    filled!(),
+    "    GROUP BY f.id
      )
-     UNION ALL SELECT id, text FROM lead WHERE deleted_at IS NULL";
+     UNION ALL SELECT id, text FROM lead WHERE deleted_at IS NULL"
+);
 
 impl Vault {
     /// Of the texts `sql` gives, those `model` hasn't read as they are now, and how many there are.
@@ -184,7 +188,7 @@ impl Reader {
     /// What you search for, read. `None`: the query model isn't there, or not yet.
     pub fn query(&self, text: &str) -> Option<Vec<f32>> {
         let mut query = locked(&self.query);
-        query.as_mut()?.fingerprint(text).ok().map(|(v, _)| v)
+        query.as_mut()?.fingerprint(text).ok()
     }
 
     /// Waits a moment for a paper that's still to be read, as right after its save.
@@ -216,7 +220,7 @@ impl Reader {
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            let Some(model) = &mut model else {
+            let Some(reads) = &mut model else {
                 continue;
             };
             let (rest, _) =
@@ -224,17 +228,38 @@ impl Reader {
             let mut changed = false;
             for text in rest {
                 changed = woken.try_recv().is_ok();
-                if changed || read(model, vault, &text).is_err() {
+                if changed || read(reads, vault, &text).is_err() {
                     break;
                 }
             }
-            if !changed && woken.recv().is_err() {
+            if !changed && !Self::rest(&mut model, vault, &woken) {
                 return;
             }
         }
     }
 
-    /// Loads both models, if their files are there and right, and says so when that changed.
+    /// Waits until something changes. After a quiet while `model` goes, until there's something for
+    /// it to read. `false`: the app closes.
+    fn rest(model: &mut Option<Specter>, vault: &Shared, woken: &Receiver<()>) -> bool {
+        match woken.recv_timeout(IDLE) {
+            Err(RecvTimeoutError::Timeout) => *model = None,
+            woken => return woken.is_ok(),
+        }
+        let any = |sql| {
+            with(vault, |v| {
+                Ok(!v.unread(sql, specter::model())?.0.is_empty())
+            })
+        };
+        while woken.recv().is_ok() {
+            if any(PAPERS).unwrap_or(false) || any(THE_REST).unwrap_or(false) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Loads the model that reads papers, and the query model the first time, if their files are
+    /// there and right, and says so when that changed.
     fn load(
         &self,
         refused: &mut Option<Vec<Option<(u64, SystemTime)>>>,
@@ -244,9 +269,15 @@ impl Reader {
         if refused.as_ref() == Some(&files) {
             return None;
         }
-        let load = |file| Specter::load(&self.dir, file);
+        let load = || -> Result<Specter> {
+            let model = Specter::load(&self.dir, PROXIMITY)?;
+            if locked(&self.query).is_none() {
+                *locked(&self.query) = Some(Specter::load(&self.dir, QUERY)?);
+            }
+            Ok(model)
+        };
         let model = specter::installed(&self.dir)
-            .then(|| load(PROXIMITY).and_then(|model| Ok((model, load(QUERY)?))))
+            .then(load)
             .and_then(Result::ok);
         *refused = model.is_none().then_some(files);
         let found = Reading {
@@ -256,9 +287,7 @@ impl Reader {
         if found != self.now() {
             self.say(found, tell);
         }
-        let (model, query) = model?;
-        *locked(&self.query) = Some(query);
-        Some(model)
+        model
     }
 
     /// Reads the papers that are new or changed, starting over when something changes meanwhile:
@@ -308,7 +337,7 @@ impl Reader {
 
 /// Reads one text, without holding the vault meanwhile, and keeps what the model made of it.
 fn read(model: &mut Specter, vault: &Shared, text: &Unread) -> Result<()> {
-    let (vector, _) = model.fingerprint(&text.text)?;
+    let vector = model.fingerprint(&text.text)?;
     with(vault, |v| {
         v.keep(text.node, specter::model(), &text.hash, &vector)
     })
@@ -371,7 +400,7 @@ mod tests {
         let finding = vault.create_finding(old, None, "Result", "Mine").unwrap();
         let note = vault.add_block(finding.id, BlockKind::Note, None, None, "A note");
         vault
-            .create_finding(old, Some(finding.id), "", " ")
+            .create_finding(old, Some(finding.id), "", " \n")
             .unwrap();
         vault.create_lead("A claim", None).unwrap();
         let mut rest = texts(&vault, THE_REST);
@@ -394,6 +423,30 @@ mod tests {
         let at = Instant::now();
         reader.wait_for(&vault, id);
         assert!(at.elapsed() < WAIT / 2);
+    }
+
+    #[test]
+    #[ignore = "needs the exported models in models/ (run ml/src/export_specter2.py)"]
+    fn the_real_models_are_let_go_until_something_is_unread() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
+        let mut model = Some(Specter::load(&dir, PROXIMITY).unwrap());
+        let vault: Shared = Mutex::new(Ok(vault()));
+        let (wake, woken) = mpsc::channel();
+        // Something changed meanwhile: it stays.
+        wake.send(()).unwrap();
+        assert!(Reader::rest(&mut model, &vault, &woken) && model.is_some());
+        std::thread::scope(|scope| {
+            let (model, vault) = (&mut model, &vault);
+            let resting = scope.spawn(move || Reader::rest(model, vault, &woken));
+            sleep(IDLE + Duration::from_millis(300));
+            wake.send(()).unwrap(); // a change with nothing to read
+            sleep(Duration::from_millis(300));
+            assert!(!resting.is_finished());
+            paper(locked(vault).as_mut().unwrap(), "New", "");
+            wake.send(()).unwrap();
+            assert!(resting.join().unwrap());
+        });
+        assert!(model.is_none());
     }
 
     #[test]
@@ -459,6 +512,21 @@ mod tests {
                         total: 3,
                     }
             });
+
+            // After a quiet while its model is gone (D227), and back in time for what you save next.
+            sleep(SETTLE + IDLE + Duration::from_millis(500));
+            let rested = change(&|v| {
+                paper(
+                    v,
+                    "Monetary policy in interwar France",
+                    "Gold and exchange rates.",
+                )
+            });
+            wake.send(()).unwrap();
+            let at = Instant::now();
+            reader.wait_for(vault, rested);
+            println!("read {:?} after a rest", at.elapsed());
+            assert!(has(rested) && at.elapsed() < WAIT);
 
             let query = reader.query("muscle recovery").unwrap();
             let near = with(vault, |v| cosines(&v.conn, specter::model(), &query)).unwrap();

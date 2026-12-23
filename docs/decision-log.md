@@ -1562,6 +1562,19 @@ A personal research vault for life-science and health research, running on deskt
   **Tried for the first time in the window:** the hint at save (0.4 s after Save), and closing with unanswered suggestions, by × and by what Alt F4 sends: both logged them as ignored. **Not tried:** running the installer itself, and Android.
 
   Refines D66, D84, D211, D222, D223, D225.
+- ✅ D227 (my calls but the first; Nikos asked for a review and an audit of the step, then for all nine fixes) **Search says only what is there, and in Greek too.**
+  - **Human-owned, Nikos's: a link made by hand is an answer too,** given when it was made. A pair set aside and linked by hand later is a positive ([08](08-ml.md#4--your-own-link-model-p3-d66-d70)).
+  - **A finding you emptied is no longer found by what it said.** Its fingerprint stays, so search by meaning, Related and the reader skip a finding with nothing in it. An empty line is nothing, by the rule that decides whether a takeaway is there.
+  - **Vault search ignores Greek accents** ("υπνος" finds "ύπνος"), also in capitals. SQLite takes them off Latin letters only. A word that matches nothing whole is looked for in the texts, by its start; until now only the last word was. So "insom melatonin" finds insomnia too, as Link to… does.
+  - **Link… works while Related asks again** after Back: the picker had lost its row and said "Couldn't save the link".
+  - **An open dialog keeps the focus:** Ctrl F, `/`, `?` and F6 went to the page behind it.
+  - **Authors are shortened in one place,** the interface. For a match in the authors, `searchVault` sends every author whole, a piece each. This departs from step 1.6's contract.
+  - **The tests that need the model files are a step before an installer** ([09](09-testing-and-release.md#building--installing)): nothing else runs the reader's loop.
+  - **The model that reads papers is let go after a quiet minute,** and loaded again when something is unread. The query model stays, so search never waits. On the phone (A069, debug build) the app takes 200 MB without the models, 493 MB with both and 380 MB after that minute. The first save after it is read in 0.64 s on the desktop, inside the 0.8 s Related waits. The phone needs 1.4 s for the load alone, so there Related asks again when the reading is done.
+
+  **Found on the phone, not fixed:** the Android app closes at start since step 1.3 ([roadmap](10-roadmap.md#carried-over-from-the-step-16-handover)).
+
+  Refines D66, D200, D211, D225, D226.
 
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).

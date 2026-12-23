@@ -2,7 +2,7 @@
 // your words were found, and how far the reading model has come. Pure functions: the screens use them,
 // and lib/related.test.ts checks them.
 
-import type { End, Link, MatchedIn, NodeRef, Reading, VaultHit, Why } from "../bindings.gen";
+import type { End, Link, MatchedIn, NodeRef, Piece, Reading, VaultHit, Why } from "../bindings.gen";
 import { count, shortName } from "./format";
 import { capital, isNear } from "./links";
 
@@ -55,6 +55,17 @@ const places: Record<MatchedIn, string> = {
 /** "Finding 2 · Takeaway", "Title", "Similar meaning": where a result matched. */
 export const placeOf = ({ matched, number }: Pick<VaultHit, "matched" | "number">) =>
   [number && `Finding ${number}`, places[matched]].filter(Boolean).join(" · ");
+
+/** The authors, whole, as a row writes them: "Riemann D, Espie CA", the matching ones' surnames marked. */
+export const authorPieces = (names: Piece[]): Piece[] =>
+  names.flatMap(({ text, hit }, i) => {
+    const name = surname(text);
+    return [
+      { text: i ? ", " : "", hit: false },
+      { text: name, hit },
+      { text: shortName(text).slice(name.length), hit: false },
+    ];
+  });
 
 /** Your own words, which read in the reading face's italic; a key result is the paper's. */
 export const isYours = (matched: MatchedIn) => ["Takeaway", "Note", "Claim"].includes(matched);

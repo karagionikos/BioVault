@@ -130,6 +130,8 @@ export default function App() {
   // F6 and Shift F6 move between the regions; `/` goes to the search box (D140, D146).
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      // An open dialog keeps the focus: these all go to the page behind it (D227).
+      if (document.querySelector("[aria-modal=true]")) return;
       if (e.key === "F6") {
         e.preventDefault();
         // The pane's paper view comes before Home in the page, and after it here.

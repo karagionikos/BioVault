@@ -70,8 +70,8 @@ impl Specter {
         Ok(Self { tokenizer, session })
     }
 
-    /// The text's fingerprint (768 floats, unit length) and how many tokens it used.
-    pub fn fingerprint(&mut self, text: &str) -> Result<(Vec<f32>, usize)> {
+    /// The text's fingerprint: 768 floats, unit length.
+    pub fn fingerprint(&mut self, text: &str) -> Result<Vec<f32>> {
         let encoding = self.tokenizer.encode(text, true)?;
         let n = encoding.len();
         let ids: Vec<i64> = encoding.get_ids().iter().map(|&id| id.into()).collect();
@@ -87,7 +87,7 @@ impl Specter {
         let mut v = outputs["embedding"].try_extract_tensor::<f32>()?.1.to_vec();
         let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
         v.iter_mut().for_each(|x| *x /= norm);
-        Ok((v, n))
+        Ok(v)
     }
 }
 
@@ -122,7 +122,7 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../models");
         let (text, reference) = sample().unwrap();
         let mut specter = Specter::load(&dir, PROXIMITY).unwrap();
-        let (fingerprint, _) = specter.fingerprint(&text).unwrap();
+        let fingerprint = specter.fingerprint(&text).unwrap();
         let cosine: f32 = fingerprint.iter().zip(&reference).map(|(a, b)| a * b).sum();
         assert_eq!(fingerprint.len(), 768);
         assert!(cosine >= 0.99, "cosine {cosine}");

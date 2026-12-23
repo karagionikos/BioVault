@@ -57,6 +57,7 @@ export function RelatedSection({
   const [folding, setFolding] = useState<ReadonlySet<string>>(new Set());
   const [linking, setLinking] = useState<{
     item: RelatedItem;
+    shown: Shown;
     at: { current: HTMLElement | null };
   } | null>(null);
   const context: SuggestedIn = reveal ? "OnSave" : "Processing";
@@ -325,7 +326,9 @@ export function RelatedSection({
                   paper={paper}
                   leaving={folding.has(row.key)}
                   onOpen={() => onOpen(row.item.end)}
-                  onLink={(button) => setLinking({ item: row.item, at: { current: button } })}
+                  onLink={(button) =>
+                    setLinking({ item: row.item, shown: shownOf(row), at: { current: button } })
+                  }
                   onAside={() => notRelated(row)}
                 />
               ))}
@@ -340,10 +343,9 @@ export function RelatedSection({
           from={from}
           to={linking.item.end}
           onClose={() => setLinking(null)}
-          onLink={async (kind: LinkType, swap, note) => {
-            const row = all.find((r) => r.item === linking.item)!;
-            return commands.linkRelated(paper, context, shownOf(row), kind, swap, note);
-          }}
+          onLink={(kind: LinkType, swap, note) =>
+            commands.linkRelated(paper, context, linking.shown, kind, swap, note)
+          }
         />
       )}
     </Section>

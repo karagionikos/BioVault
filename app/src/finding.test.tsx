@@ -367,6 +367,20 @@ describe("Related (C12, D201)", () => {
     expect(await within(row).findByRole("button", { name: "Link" })).toBeTruthy();
   });
 
+  it("Link keeps its row when your vault answers under the open picker", async () => {
+    leftRelated.set("p1", ["p2", "l1"].map(suggest) as never);
+    let answer: (found: unknown) => void = () => {};
+    commands.related.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    await openPaper();
+    const row = await related().findByRole("row", { name: /^Lead/ });
+    fireEvent.click(within(row).getByRole("button", { name: "Link" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Link to" }));
+    await act(async () => answer(["p2", "l1"].map(suggest)));
+    fireEvent.click(dialog.getByRole("radio", { name: /Supports/ }));
+    fireEvent.click(dialog.getByRole("button", { name: "Link" }));
+    await waitFor(() => expect(lastToast()?.text).toBe("Resolved"));
+  });
+
   it("Not related folds the row away, moves the focus on, and Undo puts it back in its place", async () => {
     state.related = ["p2", "l1"].map(suggest);
     await openPaper();
@@ -638,6 +652,33 @@ describe("vault search (S8, D211)", () => {
     fireEvent.keyDown(row, { key: "Enter" });
     await waitFor(() => expect((document.activeElement as HTMLElement).dataset.finding).toBe("f2"));
     expect(document.activeElement!.className).toContain("found");
+  });
+
+  it("Ctrl F stays in an open dialog", async () => {
+    await openApp();
+    await field();
+    fireEvent.keyDown(document.body, { key: "?" });
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(document.activeElement!, { key: "f", ctrlKey: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("an author's match reads as in the row, the surname marked", async () => {
+    state.hits = [
+      hit("p3", {
+        matched: "Authors",
+        snippet: [
+          { text: "Dieter Riemann", hit: true },
+          { text: "Colin A. Espie", hit: false },
+        ],
+      }),
+    ];
+    await openApp();
+    await type("riemann");
+    await waitFor(() => expect(results()).toHaveLength(1));
+    const line = document.querySelector(".match-line")!;
+    expect(line.textContent).toBe("Authors · Riemann D, Espie CA");
+    expect([...line.querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["Riemann"]);
   });
 
   it("↑ ↓ through the results show the paper and keep the focus in the list", async () => {

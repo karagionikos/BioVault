@@ -382,13 +382,24 @@ fn check_cycle(tx: &Transaction, id: &str, parent: Option<&str>) -> Result<()> {
     }
 }
 
+/// SQL: block `b` has more in it than spaces and empty lines. A macro, for `concat!`.
+macro_rules! filled {
+    () => {
+        "trim(b.text, char(9, 10, 11, 12, 13, 32, 160, 8232, 8233, 65279)) <> ''"
+    };
+}
+pub(crate) use filled;
+
 /// What a paper needs to be processed (docs/03 § Derived status): a live finding with a takeaway
 /// that isn't blank, and a live category.
-pub(crate) const TAKEAWAY: &str = "EXISTS (
+pub(crate) const TAKEAWAY: &str = concat!(
+    "EXISTS (
     SELECT 1 FROM finding f JOIN block b ON b.finding_id = f.id
     WHERE f.paper_id = paper.id AND f.deleted_at IS NULL AND b.deleted_at IS NULL
-      AND b.kind = 'takeaway'
-      AND trim(b.text, char(9, 10, 11, 12, 13, 32, 160, 8232, 8233, 65279)) <> '')";
+      AND b.kind = 'takeaway' AND ",
+    filled!(),
+    ")"
+);
 const CATEGORY: &str = "EXISTS (
     SELECT 1 FROM membership m JOIN category c ON c.id = m.category_id
     WHERE m.paper_id = paper.id AND c.deleted_at IS NULL)";

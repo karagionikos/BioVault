@@ -49,6 +49,7 @@ The plan was the Post-Sitting 9 audit's (its report, §4), set to run once step 
 | Windows | NSIS `-setup.exe` (Tauri also supports `.msi` via WiX), with SPECTER2's files inside (D226): `npm run installer` in `app/` | Run the installer |
 | Android | Signed release APK | Copy to phone or `adb install -r` over USB |
 
+- **Before an installer, run the tests CI can't:** they need the model files, and nothing else runs the background reader's loop (D227). At the repository root: `cargo test -p biovault-core --lib -- --ignored the_real_models int8_matches`.
 - **No auto-updater in v1** (D75). Tauri's updater only covers desktop and needs a hosted update location.
 - **Release builds** can run locally; optionally on GitHub Actions (free minutes for public repositories). Signing secrets would then live in encrypted repository secrets, never in files.
 

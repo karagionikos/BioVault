@@ -1188,7 +1188,10 @@ export type VaultHit_Deserialize = {
 	/**  The finding it's in, and its place among the paper's, from 1. */
 	finding: string | null,
 	number: number | null,
-	/**  Up to about 160 characters around the words, "…" where it's cut. Empty for `Claim`, `Year` and `Meaning`. */
+	/**
+	 *  Up to about 160 characters around the words, "…" where it's cut. Empty for `Claim`, `Year` and `Meaning`.
+	 *  `Authors`: every author, a piece each.
+	 */
 	snippet: Piece[],
 };
 
@@ -1202,7 +1205,10 @@ export type VaultHit_Serialize = {
 	/**  The finding it's in, and its place among the paper's, from 1. */
 	finding: string | null,
 	number: number | null,
-	/**  Up to about 160 characters around the words, "…" where it's cut. Empty for `Claim`, `Year` and `Meaning`. */
+	/**
+	 *  Up to about 160 characters around the words, "…" where it's cut. Empty for `Claim`, `Year` and `Meaning`.
+	 *  `Authors`: every author, a piece each.
+	 */
 	snippet: Piece[],
 };
 

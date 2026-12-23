@@ -15,7 +15,7 @@ use crate::{
     leads::Lead,
     links::{self, End, LinkMade, LinkType, NodeKind, NodeRef},
     ml::reader::{cosines, fingerprint},
-    oplog::{Action, Kind},
+    oplog::{Action, Kind, filled},
     papers::PaperRow,
     sources::{Author, Mesh, Topic},
     vault::{Vault, Writer},
@@ -309,15 +309,16 @@ fn compare(this: &Details, it: &Details, tree: &Tree) -> Compared {
 /// Everything that could be suggested, each with the paper whose details it has: live papers, live
 /// findings with words in them, and leads (open or not: the resolved leave later).
 fn candidates(conn: &Connection) -> Result<Vec<(NodeRef, Option<Uuid>)>> {
-    let mut stmt = conn.prepare_cached(
+    let mut stmt = conn.prepare_cached(concat!(
         "SELECT 'paper', id, id FROM paper WHERE deleted_at IS NULL
          UNION ALL SELECT 'finding', f.id, p.id FROM finding f JOIN paper p ON p.id = f.paper_id
              WHERE f.deleted_at IS NULL AND p.deleted_at IS NULL AND EXISTS (
                  SELECT 1 FROM block b
-                 WHERE b.finding_id = f.id AND b.deleted_at IS NULL AND trim(b.text) != ''
-             )
+                 WHERE b.finding_id = f.id AND b.deleted_at IS NULL AND ",
+        filled!(),
+        ")
          UNION ALL SELECT 'lead', id, NULL FROM lead WHERE deleted_at IS NULL",
-    )?;
+    ))?;
     let nodes = stmt.query_map([], |row| {
         let kind = NodeKind::from_key(row.get_ref(0)?.as_str()?).unwrap_or(NodeKind::Lead);
         let id = id_at(row, 1)?.unwrap_or_default();
@@ -697,6 +698,8 @@ mod tests {
         // A finding and a lead need a little less than a paper.
         let of_far = vault.create_finding(far, None, "", "Mine").unwrap().id;
         read(&vault, of_far, 0.905);
+        let blank = vault.create_finding(far, None, "", "\n").unwrap().id;
+        read(&vault, blank, 0.99);
         let own = vault.create_finding(here, None, "", "Its own").unwrap().id;
         read(&vault, own, 0.99);
         let open = vault.create_lead("Open", None).unwrap().id;

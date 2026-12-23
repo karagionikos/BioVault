@@ -3,7 +3,7 @@
 
 import type { RefObject } from "react";
 import type { Piece, VaultHit } from "../bindings.gen";
-import { isYours, placeOf } from "../lib/related";
+import { authorPieces, isYours, placeOf } from "../lib/related";
 import { Icon } from "./Icon";
 
 /** The pane's field (SearchField): × and Esc clear it; ↓, or Esc again, goes on to the list. */
@@ -79,7 +79,7 @@ export function MatchLine({ hit }: { hit: VaultHit }) {
         <span className="match-snippet">
           {" · "}
           <span className={isYours(matched) ? "yours" : undefined}>
-            <Marked pieces={snippet} />
+            <Marked pieces={matched === "Authors" ? authorPieces(snippet) : snippet} />
           </span>
         </span>
       )}
