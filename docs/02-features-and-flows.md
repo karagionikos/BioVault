@@ -111,14 +111,23 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Faint dots = Inbox papers; full dots = processed.
 - *Done when:* 1,000 dots + 3,000 links pan and zoom smoothly on desktop; positions survive restart; Tidy up keeps pinned dots in place.
 
-**F-13 Trash** *(D53)*
+**F-13 Trash** *(D53, D241)*
 - Deleted papers, findings, links, leads, categories go to Trash for 30 days, restorable.
-- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Deleting shows the toast "Moved to Trash · Undo", and Ctrl Z undoes it while the toast is up (D141). Only an action that can't be undone (emptying Trash) gets a crimson-filled button (D142).
+- **One list, in Settings → Trash** (D241): last deleted first, no filter, and nothing opens. A row says what it is, what comes back with it and the days left. A deleted paper is one row: its findings and links come back with it and aren't listed. Notes and attachments aren't listed either; they have Undo only (D214).
+- **Restore** works at once, with Undo in the toast; that Undo is a new delete, so its 30 days start again. Restoring something whose paper is in Trash too brings the paper back; a link brings back both its ends, and is refused when the two got one of its type meanwhile; a category's parents come back as D181 says.
+- **Only the 30 days delete for good:** there is no Empty Trash in Phase 1 (D241), since emptying by hand needs a sync rule ([05](05-sync-spec.md#merge-rules-per-data-type)). What has run out goes when BioVault starts and once an hour after.
+- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Deleting shows the toast "Moved to Trash · Undo", and Ctrl Z undoes it while the toast is up (D141). Only an action that can't be undone gets a crimson-filled button (D142); emptying Trash would be one, and waits for Phase 2 (D241).
 - *Done when:* restore brings back the item with its links; items are purged automatically after 30 days.
 
-**F-14 Manual export** *(D53)*
-- **JSON** (complete; can rebuild a vault), **Markdown** with `[[links]]` (one file per paper, Obsidian-friendly), **BibTeX/RIS** (papers only, Zotero-friendly).
-- *Done when:* a JSON export imported into an empty vault reproduces it exactly (round-trip test).
+**F-14 Manual export** *(D53, D242–D245)*
+- A button for each format in Settings → Export and import; Windows asks where to save. [12 · Export formats](12-export-formats.md) has what each file holds, field by field. Your API keys are in none of them.
+  - **Your whole vault** (complete; can rebuild a vault): one zip with `vault.json`, the operation log and the images. It has your name, your email and Trash too and, in the log, the text of what the 30 days deleted (D245).
+  - **Markdown** with `[[links]]` (one note for each paper and lead, Obsidian-friendly), all papers in one folder, categories as nested tags (D244).
+  - **BibTeX/RIS** (papers only, Zotero-friendly).
+- Markdown, BibTeX and RIS take every paper that isn't in Trash, processed or not.
+- One export at a time: it says how far, can be cancelled, and goes on if you close Settings. Nothing half-written is left.
+- **Import** (D243) takes a whole vault's zip, and only into an empty vault: no papers, leads or categories (what is in Trash doesn't count). The file is read and checked, then a box says what is in it; nothing is written until Import, and then all of it or nothing.
+- *Done when:* a whole vault's export imported into an empty vault reproduces it exactly, images included (round-trip test).
 
 **F-15 Stats** *(D78, D240)*
 - Settings → Stats: three plain figures, each with the counts behind it; no charts, goals, streaks or history. (Sync health added in P2.)

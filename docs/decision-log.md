@@ -1722,6 +1722,60 @@ A personal research vault for life-science and health research, running on deskt
 
 **Tokens (🟡, with D234 and D238):** `size-dialog-xl` 800, `size-dialog-xl-height` 720, `size-list-pane-max` 480. 196 in all; they reach the repo with step 1.8's patch and the final export.
 
+### Design sitting 17 (2026-12-23)
+- ✅ D241 **Trash is one list in Settings, and only the 30 days delete for good** (Nikos: no Empty Trash for now). Emptying by hand needs a sync rule, since the phone could still hold what you emptied or bring it back; it is looked at again in Phase 2, with D164's true undo.
+  - 🟡 Last deleted first, no filter, and nothing opens: a row says what it is, what comes back with it and the days left.
+  - 🟡 A deleted paper is one row; its findings and links come back with it and aren't listed. Restoring something whose paper is in Trash too brings the paper back; a link brings back both its ends. A category's parents come back as D181 says.
+  - 🟡 Notes and attachments aren't listed (D214): they have Undo only.
+  - 🟡 Restore works at once. The toast says where it went, "Restored to your vault · Undo", and the focus goes to the next row (D218). Undo is a new delete, so its 30 days start again.
+  - 🟡 A link is refused when the two got one of its type meanwhile; its row says so.
+  - 🟡 "Less than a day left" replaces "0 days left: goes tonight". What has run out goes when BioVault starts and once an hour after.
+  - 🟡 The row's marks (dot, ◇, glyphs) sit in one 16 wide column, so every row's words line up.
+
+  Cards: Trash (new), TrashRow, Settings, DestructiveDialog (not used in Phase 1), Toast, EmptyState. Canvas: S12-L-1 to S12-L-8, S12-S-Worst, C6-Trash-rows. Refines D53, D139, D142, D156, D181, D214, D218.
+- ✅ D242 **Export: your whole vault is one zip** (Nikos), with `vault.json` and the images; Markdown, BibTeX and RIS beside it.
+  - 🟡 A button for each format; Windows asks where to save, with a dated name ready.
+  - 🟡 Your API keys are never in an export. The whole vault's has your name, your email and Trash.
+  - 🟡 Markdown, BibTeX and RIS take every paper out of Trash, processed or not.
+  - 🟡 One export at a time; it says how far, can be cancelled, and goes on if you close Settings. Nothing half-written is left.
+  - 🟡 "Last exported 3 Dec 2026" shows under your whole vault, kept on this device. There is no reminder.
+
+  Cards: ExportImport (new), Toast. Canvas: S13-L-1 to S13-L-4, S13-S-Export. Refines D47, D53, D202.
+- 🟡 D243 **Import: only into an empty vault, and you see what the file holds first**
+  - Empty means no papers, leads or categories; what is in Trash doesn't count. Otherwise the button is off and says why, so the dialog that would have refused it (D142) isn't needed.
+  - The file is read and checked, then a box says what is in it. Nothing is written until Import, and then all of it or nothing.
+  - A name or an email you already typed stays; the file fills in what is empty.
+  - Settings can't be closed while it runs.
+  - It is only in Settings, not in the first run.
+
+  Cards: ExportImport, Settings, Dialog. Canvas: S13-L-5 to S13-L-9. Refines D53, D142, D223, D235.
+- ✅ D244 **In Markdown, categories are nested tags** (Nikos), with all papers in one folder, so a paper in several categories keeps them all.
+  - 🟡 What each file holds, field by field, is in `export-formats.md`: one note for each paper and lead, its findings first, your takeaway set apart, links both ways in the app's words, images beside them.
+  - 🟡 BibTeX and RIS have no volume, issue or pages, since the core doesn't keep them; Zotero can fill them in from the DOI.
+
+  Canvas: S13-Files. Refines D53, D144.
+
+**No new tokens** (196).
+
+### The coding side's answers to sitting 17 (2026-12-23)
+- ✅ D245 **The whole vault's zip carries the operation log, and an import replays it** (Nikos; **human-owned**, D77). He chose it knowing that the log also keeps the text of what the 30 days deleted, so the zip holds that too. This answers question 1 of sitting 17's `export-formats.md`, now [12](12-export-formats.md).
+  - **Why not new operations with the old stamps, as proposed:** a `create` takes its date and its device from its own stamp, so each entity would get a second operation under an id the old device already used for other content. Once devices sync, one could pass for the other and edits could be lost. Also set aside: a new `import` operation that carries the old stamps. It leaves deleted text out, but it is one more rule for sync and the simulator.
+  - **What it keeps:** every date, the device, the Inbox's order, each text's version and, for the timelapse, when each paper was processed. A new device's first sync in Phase 2 needs the same replay.
+  - **Tried** on a made-up vault of 1,000 papers and 21,070 operations: the tables came out identical, and the next edit was stamped after all of them, by the new device. It took 3 s with the search index built once at the end, and 14 s with each text change updating it. The log was about 9 MB before compression.
+
+  🟡 (my calls; the first two are **human-owned**, approved by Nikos on 2026-12-23)
+  - **What is in this vault's Trash and also in the file becomes the file's (D243) by new operations,** stamped now, after the replay: its delete here is later than what the file has for it.
+  - **A name or an email you already have is written again after the replay,** so it stays (D243).
+  - **The log is `log.jsonl`,** one operation a line. `vault.json` stays: it is the copy other programs can read, and what the box counts.
+  - **A lost or damaged image doesn't spoil a backup.** BioVault keeps an attachment's row without its image (D214), so the export names such images in `missing_images` and an import accepts them. Any other missing image still means a damaged file.
+  - **References aren't checked,** since suggestion events outlive the papers they name. An operation that can't be applied refuses the file instead.
+  - **A file from a newer schema is refused** as one from a newer BioVault: its log can name fields this one doesn't have.
+  - **Question 2, the zip:** `zip` 9.10.1 (MIT) in the core, with Deflate only; the JSON is compressed, the images are stored as they are. It caught a changed byte, a cut-off file and a file that isn't a zip, and it passes the licence policy. Windows' save dialog needs `tauri-plugin-dialog` 2.9 (MIT or Apache-2.0) in `biovault-tauri`, not tried yet. Both come with step 1.8.
+  - **Question 3, Undo of a Restore: a new delete, as proposed.** The old date put back would lose to the Restore when devices sync. Restore answers everything it brought back (a paper, parent categories, a link's ends), so Undo deletes exactly that.
+  - **For sitting 18:** the words under "Your whole vault" say that the file also holds what was deleted for good, and S13-Files shows `log.jsonl`.
+
+  Refines D53, D63, D181, D214, D241, D242, D243.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

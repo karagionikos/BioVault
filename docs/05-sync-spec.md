@@ -51,6 +51,10 @@ Ops are stored in `op_log` and applied to tables in HLC order. Applying the same
 
 **Ops are recorded from the very first build of Phase 1**, even though sync arrives in Phase 2 — so the vault you build on desktop syncs without any migration.
 
+**An import replays the log (D245, decided by Nikos on 2026-12-23).** The zip of your whole vault carries `op_log` whole ([12](12-export-formats.md)), and an import records and applies its ops in HLC order, as a new device's first sync would. Each op keeps its id, and so its stamp and its device; one this vault already has is skipped. So there is no import action, and nothing writes an entity's dates by hand. This device's clock goes past the newest stamp it took in. The log also keeps the text of purged entities, so the zip does too.
+
+Two things an import then writes itself, as new ops of this device, stamped now (approved by Nikos on 2026-12-23): an entity in this vault's Trash that the file also has is brought back to the file's version, since its delete here is later; and a name or an email you already have is set again, so it stays (D243).
+
 ### Version vector
 For each known device: the highest HLC seen from it. Comparing vectors tells each side exactly which ops the other is missing.
 
@@ -71,6 +75,8 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 | Derived paper status | Recomputed locally after applying ops | Never synced as a decision |
 
 **Open for Phase 2 (D164): a true undo of a fresh save.** D161 asks that Undo right after a save remove the paper for good, not move it to Trash. That would be a delete followed at once by a purge. With one device it leaves nothing behind; once devices pair, a device that already received the paper keeps it in Trash for its own 30 days, so it changes the purge rule above. Nikos decides it with sync in Phase 2. Until then Undo after a save moves the paper to Trash (D149), and the rule above stands.
+
+**Open for Phase 2 (D241): emptying Trash by hand.** In Phase 1 only the 30 days delete for good. Emptying by hand would be a purge of one device's own: the other could still hold what you emptied, or bring it back. Nikos decides it with sync in Phase 2, beside the true undo above.
 
 **Open for Phase 2 (D174): two categories with one name.** The core keeps names unique under a parent on each device, but two devices can each create "Sleep" under the same parent, or move one there, before they sync. After the merge both are live. What happens then is a merge rule Nikos decides with sync in Phase 2.
 

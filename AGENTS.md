@@ -18,6 +18,7 @@ Before writing code, read the feature in 02, the blueprint sections it links, an
 | Source clients, identity merge, evidence labels, categories | [06 · Sources & search](docs/06-sources-and-search.md) |
 | Map, screens, theme, phone layout | [07 · Map & interface](docs/07-map-and-interface.md) |
 | SPECTER2, "related" score, decision logging, `ml/`, `models/` | [08 · ML](docs/08-ml.md) |
+| Exports and import (F-14) | [12 · Export formats](docs/12-export-formats.md) |
 | Tests, versions, builds, signing | [09 · Testing & release](docs/09-testing-and-release.md) |
 | Why something is the way it is | [Decision log](docs/decision-log.md) (D-numbers), [ADRs](docs/decisions/) |
 

@@ -129,7 +129,7 @@ Sitting 13's interface patch is applied and the core's commands are built to its
 | 1.8 | The list pane's right edge can't be dragged, as the ResizeHandle and ListPane cards have it (320 to 480, D238) | `ResizeHandle` in `app/src/components/PaperView.tsx`, `app/src/layout.css` | Add it with Settings' width preference (D161, D189, D238) |
 | ✅ Design side | Step 1.4's command contract still lists `unignoreSuggestion`, which nothing called | `command-contract.md` | Take it out (D190) **Done 2026-12-21 (D205)** |
 | ✅ Design side | The PaperRow card lists Process among an Inbox row's actions; sitting 13's boards and the build show More only | PaperRow card | Say which (D189) **Done 2026-12-21 (D205):** More only |
-| 1.8 | Restore exists as Undo only | `restore_category`, `restore_block`, `restore_finding` | Trash calls the same functions, so a category restored there follows D181's rules too |
+| 1.8 | Restore exists as Undo only | `restore_category`, `restore_block`, `restore_finding` | Trash calls the same functions, so a category restored there follows D181's rules too. Each answers everything it brought back, so Undo deletes exactly that (D245) |
 | ✅ Any | A list row is read with the whole paper, its abstract included: 0.07 s for 1,000 papers, 0.37 s for 5,000 | `Vault::rows` in `src/papers.rs` | Read only what a row shows, if a large vault feels slow. The map asks for all of them after every change, and they are more than half of its 0.1 s (D231) **Done 2026-12-23 (D232):** `map` takes 40 ms at most with 1,000 papers |
 
 ### Carried over from the step 1.5 handover
@@ -185,7 +185,7 @@ Step 1.7's interface patch is applied, the core's commands are built to its cont
 
 **How design reaches development (D180, D198):** once all of a step's design is done, at the last sitting before development continues on it, the design side hands over one tested patch of the interface, built from the boards and cards, with its export inside. New core commands are written by hand into the patch's `bindings.gen.ts` and listed with their rules in a `command-contract.md`. The coding side applies the patch, builds the core to the contract, and runs `cargo test`: the regenerated bindings should match the patch's, and any difference is a question about the contract.
 
-**The order from here (D228):** step 1.7's development (done), sitting 16 (first run, Settings and Stats; done 2026-12-23, D234–D240), next sitting 17, then sitting 18 with step 1.8's patch, so each step finds its design ready. Then M1's two-week test.
+**The order from here (D228):** step 1.7's development (done), sitting 16 (first run, Settings and Stats; done 2026-12-23, D234–D240), sitting 17 (Trash, Export and import; done 2026-12-23, D241–D244), next sitting 18 with step 1.8's patch, so each step finds its design ready. Then M1's two-week test.
 
 Suggested build order (each step usable on its own):
 
@@ -199,7 +199,7 @@ Suggested build order (each step usable on its own):
 | 1.5 | Typed links, leads, attachments; the app's own title bar and its icon. Its design is sittings 11 (the shell's part), 14 and 15 (D191–D193, D199–D209, D212; G3 confirmed 2026-12-22), handed over as `step-1.5-interface.patch` with `command-contract.md` and Export 4 (D204, D213). **Built 2026-12-23 (D214, D220):** the patch and the core's commands, then CP-2's patch (D215–D219) and what was missing against the cards; what's left for later steps is in the [handover's rows](#carried-over-from-the-step-15-handover) | F-07, F-08 |
 | 1.6 | SPECTER2 on desktop, keyword + meaning vault search, "related" prompt, **decision logging**. Its design is D201, D211 and D222–D224, handed over as `step-1.6-interface.patch` with `command-contract.md`. **Built 2026-12-23 (D225–D227):** the patch and the core's commands, then the [handover's rows](#carried-over-from-the-step-16-handover) and SPECTER2's files in the installer, then the fixes of a review | F-10, F-11 |
 | 1.7 | Map renderer: layout worker, stable positions, layers, focus mode, Tidy up. Its design is D169–D172, D194–D196, D210 and D228–D230, handed over as `step-1.7-interface.patch` with `command-contract.md`. **Built 2026-12-23 (D231, D232):** the patch and the core's commands, then what was missing against the cards; what's left for later steps is in the [handover's rows](#carried-over-from-the-step-17-handover) | F-12 |
-| 1.8 | Trash, export (JSON/Markdown/BibTeX-RIS) + JSON import, Stats, settings & first run | F-13…F-16 |
+| 1.8 | Trash, with the purge when BioVault starts and once an hour after (D241); export (your whole vault as one zip, Markdown, BibTeX/RIS) + import (D242–D245, [12](12-export-formats.md)); Stats, settings & first run | F-13…F-16 |
 
 **M1 test:** for two weeks, every paper you read goes through BioVault instead of phone notes or paper. Stats show what share got processed.
 

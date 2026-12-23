@@ -72,7 +72,7 @@ flowchart TB
 | `ml` | Load SPECTER2 variants; compute fingerprints; run the related score (hand-tuned v1, later your model) | `fingerprint(text, variant)`, `related(node, k)` |
 | `suggest` | Category suggestions (topics/MeSH + learned mappings); related suggestions; log decisions | `suggest_categories(paper)`, `suggest_related(node)`, `log_decision` |
 | `sync` | Discovery, pairing, sessions, protocol, blob transfer, version checks | see [05](05-sync-spec.md) |
-| `export` | JSON (full), Markdown, BibTeX/RIS; JSON import | `export(format, path)`, `import_json(path)` |
+| `export` | Your whole vault as a zip with `vault.json`, the op log and `images/`; Markdown, BibTeX/RIS. Import checks the zip first, then replays its log, all of it or nothing (D242, D243, D245, [12](12-export-formats.md)) | `export(format, path)`, `import_json(path)` |
 
 The interfaces are the plan's names. What is built, file by file, is in [`core/biovault-core/README.md`](../core/biovault-core/README.md): `vault`'s feature functions, for one, are split into `papers`, `findings`, `categories`, `links`, `leads`, `attachments` and `map`.
 
