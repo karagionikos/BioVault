@@ -175,9 +175,9 @@ export const commands = {
 	attachLink: (owner: NodeRef, url: string, foundVia: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Attachment>("attach_link", { owner, url, foundVia }, options),
 	/**
 	 * Keeps an image (PNG, JPEG, WebP or GIF, checked by its content) by its SHA-256 (docs/03).
-	 * `data`: the file, base64. Refused when it isn't one of those.
+	 * `data`: the file, base64. `null`: it isn't one of those.
 	 */
-	attachImage: (owner: NodeRef, name: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<Attachment>("attach_image", { owner, name, data }, options),
+	attachImage: (owner: NodeRef, name: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<Attachment | null>("attach_image", { owner, name, data }, options),
 	/** What an `<img>` shows an attached image from; refused when the file is missing or damaged. */
 	attachmentImage: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("attachment_image", { id }, options),
 	/** A link in your browser, an image in your image viewer. */
@@ -418,9 +418,9 @@ export type End = {
 	/**  Its paper's authors and year, for "Ferracioli-Oda 2013". */
 	authors: string[],
 	year: number | null,
-	/**  Its paper's status and whether it's retracted, for the dot. */
+	/**  Its paper's status and retraction label, for the dot and the badge; `none` for a lead (D216). */
 	status: Status | null,
-	retracted: boolean,
+	retraction: Retraction,
 	/**  A lead's state, and the link that resolved it. */
 	lead: LeadState | null,
 	resolved_by: string | null,

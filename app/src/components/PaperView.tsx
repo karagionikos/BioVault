@@ -23,6 +23,7 @@ import {
   allOffline,
   couldntReach,
   day,
+  isRetracted,
   list,
   needsYou,
   noticeLink,
@@ -33,7 +34,7 @@ import {
   sourceNames,
   trialLink,
 } from "../lib/format";
-import { duration } from "../lib/dom";
+import { duration, shortcut } from "../lib/dom";
 import { needs, shownStatus } from "../lib/processing";
 import {
   forgetMoment,
@@ -195,11 +196,12 @@ export function PaperView({
   const [loaded, setPaper] = useState<Paper | null>(null);
   const [work, setWork] = useState<{ id: string; processing: Processing } | null>(null);
   const [nodes, setNodes] = useState<CategoryNode[]>([]);
-  const [links, setLinks] = useState<Link[]>([]);
+  const [linked, setLinked] = useState<{ id: string; links: Link[] } | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const id = target.kind === "paper" ? target.id : null;
   // The paper shown is the one asked for: one loaded for an earlier target counts for nothing.
   const paper = loaded && loaded.id === id ? loaded : null;
+  const links = linked && linked.id === id ? linked.links : [];
   // The page passes a new onClose on every redraw: kept in a ref, so the paper loads once per
   // paper and again only when the vault changes.
   const close = useRef(onClose);
@@ -217,12 +219,26 @@ export function PaperView({
       () => setWork(null),
     );
     void commands.categories().then(setNodes, () => {});
-    void commands.links({ kind: "Paper", id }).then(setLinks, () => {});
+    void commands.links({ kind: "Paper", id }).then(
+      (links) => setLinked({ id, links }),
+      () => {},
+    );
     void commands.attachments({ kind: "Paper", id }).then(setAttachments, () => {});
   }, [id]);
   useVault(load);
   const processing = work && work.id === id ? work.processing : null;
   const moment = useMoment(id, paper, processing);
+  // P is the Process button's own key (D217): from the list or the paper, on the page that shows.
+  const process = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (!process.current || process.current.closest("[hidden]") || !shortcut(e, "p")) return;
+      e.preventDefault();
+      process.current.click();
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, []);
   const lookup = useLookup(id);
   // Link to… offers the papers you opened last first (LinkTarget).
   const known = paper?.id;
@@ -267,7 +283,8 @@ export function PaperView({
     at.scrollIntoView?.({ block: "center" });
     at.focus({ preventScroll: true });
     setFound(finding);
-    const over = window.setTimeout(() => setFound(null), 2000);
+    // The tint fades as its time ends (`found-out`).
+    const over = window.setTimeout(() => setFound(null), 2000 + duration("base"));
     return () => window.clearTimeout(over);
   }, [finding, processing]);
 
@@ -301,7 +318,7 @@ export function PaperView({
     authors: record.authors.map((a) => a.name),
     year: record.year ?? null,
     status: paper?.status ?? null,
-    retracted: ["retracted", "withdrawn_preprint"].includes(paper?.labels.retraction ?? ""),
+    retraction: paper?.labels.retraction ?? "none",
     lead: null,
     resolved_by: null,
     ...over,
@@ -358,7 +375,13 @@ export function PaperView({
       <div className="paper-verbs">
         {save}
         {moment.process && (
-          <button type="button" className="button primary" onClick={moment.start}>
+          <button
+            ref={process}
+            type="button"
+            className="button primary"
+            aria-keyshortcuts="P"
+            onClick={moment.start}
+          >
             Process
           </button>
         )}
@@ -585,7 +608,7 @@ function Notices({
       ? "Open on PubMed"
       : "Open on Europe PMC";
   const notices: ReactNode[] = [];
-  if (retraction === "retracted" || retraction === "withdrawn_preprint") {
+  if (isRetracted(retraction)) {
     notices.push(
       <div key="banner" className="retraction-banner" role="region" aria-label="Retraction">
         <Icon name="error" />

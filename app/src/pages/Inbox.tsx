@@ -14,7 +14,7 @@ import {
   type Paper,
   type PaperRow,
 } from "../bindings.gen";
-import { StatusDot, Unverified } from "../components/badges";
+import { RetractionBadge, StatusDot, Unverified } from "../components/badges";
 import { Empty } from "../components/feedback";
 import { Icon } from "../components/Icon";
 import { deleteLead, leadMenu, reopen, type LeadAsk } from "../components/leads";
@@ -24,8 +24,8 @@ import { PaperPanel, type PanelTarget } from "../components/PaperPanel";
 import { RowMore } from "../components/PaperView";
 import { MenuButton } from "../components/overlays";
 import { duration } from "../lib/dom";
-import { count, day } from "../lib/format";
-import { leadLine } from "../lib/links";
+import { count, day, isRetracted } from "../lib/format";
+import { leadLine, resolver } from "../lib/links";
 import { needs, shownStatus } from "../lib/processing";
 import {
   afterLeaving,
@@ -99,7 +99,9 @@ export function Inbox({
   );
   const openId = panel?.kind === "paper" ? panel.id : null;
   const openAt = openId ? inOrder.findIndex((p) => p.id === openId) : -1;
-  if (openId && openAt >= 0 && (kept?.row !== inOrder[openAt] || kept.at !== openAt))
+  // The row you just left is kept until it has folded away.
+  const folded = folding !== kept?.row.id;
+  if (openId && openAt >= 0 && folded && (kept?.row !== inOrder[openAt] || kept.at !== openAt))
     setKept({ row: inOrder[openAt], at: openAt });
   // Leaving the page moves on from a processed row (D148).
   const [shown, setShown] = useState(active);
@@ -137,7 +139,13 @@ export function Inbox({
   const byNoted = [...leads].sort((a, b) => (b.noted_at ?? 0) - (a.noted_at ?? 0));
   const leadId = panel?.kind === "lead" ? panel.id : null;
   const leadAt = leadId ? byNoted.findIndex((l) => l.id === leadId) : -1;
-  if (leadId && leadAt >= 0 && (keptLead?.lead !== byNoted[leadAt] || keptLead.at !== leadAt))
+  const leadFolded = folding !== keptLead?.lead.id;
+  if (
+    leadId &&
+    leadAt >= 0 &&
+    leadFolded &&
+    (keptLead?.lead !== byNoted[leadAt] || keptLead.at !== leadAt)
+  )
     setKeptLead({ lead: byNoted[leadAt], at: leadAt });
   const resolved = !!keptLead && !leads.some((l) => l.id === keptLead.lead.id);
   // How it was resolved, and by what: the open leads no longer have it.
@@ -240,7 +248,12 @@ export function Inbox({
         authors: [],
         tone: folding === l.id ? "leaving" : undefined,
         mark: <LeadMark resolved={done} />,
-        lines: <span className="caption">{leadLine(l, true)}</span>,
+        lines: (
+          <span className="caption">
+            {leadLine(l, true)}
+            <RetractionBadge value={resolver(l)?.retraction} />
+          </span>
+        ),
         actions: (
           <MenuButton
             label="More"
@@ -315,10 +328,7 @@ export function Inbox({
         tone: folding === p.id ? "leaving" : p.back && !gone ? "back" : undefined,
         mark: (
           <span className={done ? "filling" : undefined}>
-            <StatusDot
-              status={status}
-              retracted={["retracted", "withdrawn_preprint"].includes(p.labels.retraction)}
-            />
+            <StatusDot status={status} retracted={isRetracted(p.labels.retraction)} />
           </span>
         ),
         before: p.details_verified ? undefined : <Unverified />,

@@ -1419,6 +1419,70 @@ A personal research vault for life-science and health research, running on deskt
 
   Closes D213's handover. Refines D53, D192, D199, D202, D208.
 
+### CP-2, the Priority 1 checkpoint (2026-12-23)
+- ✅ D215 **CP-2 is done, and G3 is confirmed (Nikos, 2026-12-22).** "I confirm G3: this list, the patch and the contract." CP-2 then checked the merged build against the hard accessibility rules, the usability test and the boards.
+  - **What it found:** everything of Priority 1 is designed but first run (S9, sitting 16). Reading text is at 4.5:1 or more. The core flow didn't work by keyboard alone, and a retracted paper wasn't named everywhere; both are fixed (D216–D218). Of the usability test's 72 findings, 64 are fixed, 3 partly, and 5 were kept as designed.
+  - **What comes next (Nikos):** step 1.6's interface patch first, then sitting 16, step 1.7's patch, sitting 17, and sitting 18 with step 1.8's patch. So each step of development finds its design ready. He chose it over starting with sitting 16, which nothing needs before 1.8.
+  - **The next usability test is the M1 test (Nikos):** two weeks of daily use, once all of Phase 1 is built. None in between.
+
+  Refines D165, D198. Closes D213's and D214's rows for the design side.
+- ✅ D216 **A retracted paper's badge shows wherever the paper does.** Nikos chose the badge itself, as on the paper's own row, over its words alone: in a paper's Links, on a finding's card, in Link to… and the type picker, and on a lead it resolved.
+
+  🟡 (my calls)
+  - **All four retraction labels show**, as on a row: Retracted, Withdrawn preprint, Expression of concern, Correction issued. None and Unknown don't. It is the label the row shows, so your own correction comes first (D144).
+  - **Where:** in Links, Link to… and the type picker's header, it leads the line under the title; on a finding's card, it stands before the other end's words; on a lead, it ends the line that says how it was resolved. A lead at the other end has none.
+  - **The core sends the label, not yes or no:** `End.retraction: Retraction` replaces `End.retracted: boolean`, which couldn't tell a withdrawn preprint from a retracted paper. The patch has this change in `core/biovault-core/src/links.rs`, with its test.
+  - **The same rule for what comes next:** Related and vault search (step 1.6), the map's link popover (1.7).
+
+  Cards: StatusMark, LinkList, FindingCard, LinkTarget, LinkTypePicker, LeadCard, RelatedPrompt, VaultSearch, LinkPopover. Canvas: C11-18, C11-19, S10-L-18. Refines D107, D158, D200, D208.
+- ✅ D217 **P starts processing.** Nikos chose the key over keeping the button's six presses. With an Inbox paper open, P does what its Process button does, from the list or from the paper.
+
+  🟡 (my calls) Never while you type, in a menu or a dialog, or in the category tree, where letters find a name. On a Greek keyboard, Π (the same key) works too. It is in the shortcuts dialog as "Process the open Inbox paper".
+
+  Cards: PaperViewFrame, ShortcutsDialog. Canvas: S6-L-Keyboard, S1-L-Shortcuts. Refines D178, D184.
+- ✅ D218 **The keyboard keeps its place.** 🟡 (my calls) Two rules, for everything in the app and everything still to come:
+  - **When the control you're on goes away, focus stays put:** on the same row if it is still there, else on the nearest thing that is. So ↓ goes on after Save, and Esc in a row's More lands back on More. Of 54 actions tried by keyboard, 18 lost the place before; none does now. A click on empty ground still lets go of focus.
+  - **F6 and Shift F6 reach every area that shows:** sidebar, list, page, paper view, a message with an action. With a paper open on the Inbox or Find papers, the list was skipped; and a message with nothing to press held F6 for its 5 seconds.
+
+  Cards: the README's keyboard rules, AttachmentRow, LinkList. Refines D140, D156, D178.
+- ✅ D219 **The title bar under a dialog, and what the build sent back.** 🟡 (my calls)
+  - **The title bar under a dialog:** it dims with the page and keeps working. You can move, minimise, maximise and close the window while "Before you search" or any other dialog is open; focus stays in the dialog. At rest it looks as before.
+  - **Three things off the cards, fixed:** placeholders in every field are `text-tertiary` (some had the browser's own grey, 4.49:1); keycaps are `text-secondary`; the words of an empty Link to… sit 12 lower, where the board has them.
+  - **From D214, into the design:** a block dropped on another takes its place (FindingEditor); after a drop the view scrolls to Attachments (AttachmentRow); each edit of a note, a claim or a caption carries the version it started from (the command contract).
+  - **For Phase 2's design:** two versions of a note, a claim or a caption, side by side: pick one or merge them. Sync brings that case.
+
+  Cards: TitleBar, ShortcutsDialog, LinkTarget, FindingEditor, AttachmentRow. Canvas: T11-Windowed-Dialog. Refines D130, D192, D199, D214.
+
+**CP-2 adds no token** (193, Export 4).
+
+### P1 step 1.5: its development (2026-12-23)
+- 🟡 D220 (my calls) **CP-2's patch is in, with what the cards and Windows still asked for.** `cp-2-fixes.patch` is applied, and `cargo test` writes the same bindings, byte for byte. The build was then compared with the step's cards and tried in the real window.
+  - **Found in the real window, all fixed:**
+    - **× lost the words you were typing.** With D219's patch a press on the title bar never took the focus, so the window closed before a link's note was saved. Now only an open dialog keeps the focus; otherwise the press leaves your field, which saves it.
+    - **A press beside a dialog's controls let the focus out:** Esc did nothing, and Tab went on in the page behind. A press on the scrim now changes nothing, and one on the dialog's own words keeps the focus in it.
+    - **A row you moved on from vanished instead of folding away** (D148, D206) when the next row was of the same kind: a processed paper, then another paper (since step 1.4), or a resolved lead, then another lead.
+    - **The viewer's Close tooltip** stayed where Close had been before the image loaded. A tooltip or menu now follows its control when its dialog changes size.
+  - **From the cards, where the patch and the build lacked it:** a letter jumps to a menu's next item starting with it (Menu); a deleted link's row folds away (LinkList); link and attachment rows are 4 apart, as LinkList and AttachmentRow say, though the board draws them touching; Link to… and the picker sit 8 from their button (LinkTarget); the drop target's icon is 24; a resolved lead's claim in Links is `text-secondary`; the tint on a finding a link led to fades after its 2 s.
+  - **For the keyboard and screen readers:** F6 lands on a lead's claim, as it does on a paper's title. A link row's name ends with whichever of the four labels its badge shows, not only Retracted and Withdrawn preprint.
+  - **"Franco De Crescenzo" reads "De Crescenzo F"**, not "Crescenzo FD": a capitalised particle belongs to the surname when a given name stands before it, so "Di Wang" is still "Wang D". **Known limit:** a middle name spelled like one ("Hung Van Nguyen") now joins the surname. Keeping the family name the sources send would settle both.
+  - **Kept as it is:** the picker's Link button is `disabled` until you choose a type, like every other button in the app, where its card says `aria-disabled`. Change type's one line with both ends has no badge.
+
+  Refines D148, D149, D199, D200, D206, D216, D218, D219.
+
+### P1 step 1.5: the review of its branch (2026-12-23)
+- 🟡 D221 (my calls; Nikos asked for a review of the whole branch, then for all ten of its fixes) **Your words are safe however the window closes, and refusals say what they are.**
+  - **Closing the window leaves your field first,** which saves it: Alt F4 and the taskbar's Close lost the link's note, the lead's claim or the caption you were writing. × already did (D220).
+  - **A note's or a caption's field stays open while another window is in front,** as a claim's and a finding's do.
+  - **Link to…: Enter waits for the rows of what you typed,** never picking one of the search before.
+  - **A paper or a lead shows only its own links.** The last one's stayed until its own arrived, and for good if they failed to load.
+  - **An image that couldn't be kept says so:** "Couldn't add figure.png. Nothing changed." "… isn't an image" is only for a file whose content isn't one, so `attachImage` answers `null` for it and fails for anything else. This departs from D213's contract.
+  - **An Undo the core refuses says why:** the same link was made or attached again meanwhile (D214).
+  - **A link typed "Https://…" opens,** as attaching it already allowed.
+  - **Text fields grow by CSS** (`field-sizing: content`), in place of four copies of a script. It needs WebView 123 or later (2024).
+  - **Left for step 1.8,** in the [roadmap](10-roadmap.md#carried-over-from-the-step-15-handover): the purge also removes an image file no row names.
+
+  Refines D199, D200, D202, D207, D213, D214, D220.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

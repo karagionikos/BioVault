@@ -25,7 +25,7 @@ import { LinkField } from "../components/Attachments";
 import { PaperPanel } from "../components/PaperPanel";
 import type { ViewTarget } from "../components/PaperView";
 import { MenuButton, Tip } from "../components/overlays";
-import { duration } from "../lib/dom";
+import { byKeyboard, duration } from "../lib/dom";
 import { Switch, YearRange } from "../components/forms";
 import { CompareDialog } from "../dialogs/CompareDialog";
 import {
@@ -245,7 +245,7 @@ export function FindPapers({
   };
 
   /** `joined`: it became one with a paper you had, so there's no save to undo. */
-  const finishSave = (index: number, saved: Promise<string>, joined = false) =>
+  const finishSave = (index: number, saved: Promise<string>, joined = false, inPanel = false) =>
     saved.then(
       (id) => {
         // The same toasts as adding by identifier, so every save can be undone (D178).
@@ -271,12 +271,14 @@ export function FindPapers({
           duration("toast"),
         );
         if (selected === index) setView({ kind: "paper", id });
+        // Its button is gone: from the keyboard, the paper's title is next to Process.
+        if (inPanel && byKeyboard()) setFocusTitle((n) => n + 1);
       },
       () => setSaving((s) => ({ ...s, [index]: "failed" })),
     );
 
   // Saving: a look-alike in the result, or a likely match in your vault, asks first (D142).
-  const save = async (index: number) => {
+  const save = async (index: number, inPanel = false) => {
     const record = results[index];
     if (record.likely.length) return setCompare({ index, mine: record.likely[0] });
     const found = await commands.check(record).catch(() => null);
@@ -293,7 +295,7 @@ export function FindPapers({
       return shell.toast({ text: "Already in your vault" });
     }
     setSaving((s) => ({ ...s, [index]: "saving" }));
-    void finishSave(index, commands.saveResult(record, false));
+    void finishSave(index, commands.saveResult(record, false), false, inPanel);
   };
 
   /** A row's Save (S, secondary), or the paper view's (M, primary: the view's first verb). */
@@ -320,7 +322,7 @@ export function FindPapers({
         type="button"
         className={inPanel ? "button primary" : "button secondary small"}
         disabled={state === "saving"}
-        onClick={() => void save(index)}
+        onClick={() => void save(index, inPanel)}
       >
         {state === "saving" ? <Spinner /> : <Icon name="add" />}
         Save

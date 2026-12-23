@@ -36,6 +36,14 @@ export function TitleBar() {
     const off = [
       win.onResized(look),
       win.onFocusChanged(({ payload: focused }) => setBehind(!focused)),
+      // Alt F4 and the taskbar's Close leave no field on their own: this does, which saves it (D221).
+      win.onCloseRequested(() => {
+        const field = document.activeElement as HTMLElement | null;
+        field?.blur();
+        // Behind another window, Chromium leaves it without the event.
+        if (!document.hasFocus())
+          field?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      }),
     ];
     return () => off.forEach((o) => void o.then((unlisten) => unlisten()));
   }, []);
@@ -44,7 +52,13 @@ export function TitleBar() {
   };
   // No Tab stops, as in Windows' own apps; Alt Space opens the system menu.
   return (
-    <div className={`titlebar${behind ? " behind" : ""}`} {...movesWindow}>
+    <div
+      className={`titlebar${behind ? " behind" : ""}`}
+      {...movesWindow}
+      // An open dialog keeps the focus (D219). Without one a press leaves the field you're in, which
+      // saves it before Close closes the window.
+      onMouseDown={(e) => document.querySelector(".scrim") && e.preventDefault()}
+    >
       <button
         type="button"
         tabIndex={-1}

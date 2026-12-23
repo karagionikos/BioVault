@@ -112,6 +112,10 @@ button {
   width: var(--size-icon-m);
   height: var(--size-icon-m);
 }
+.icon-l {
+  width: var(--size-icon-l);
+  height: var(--size-icon-l);
+}
 .icon-empty {
   width: var(--size-icon-empty);
   height: var(--size-icon-empty);
@@ -254,6 +258,9 @@ button {
 }
 
 /* ---- Text inputs and forms (C2, D130) ----------------------------------------------------- */
+::placeholder {
+  color: var(--text-tertiary);
+}
 .text-field {
   width: 100%;
   min-height: var(--size-control-m);
@@ -437,6 +444,16 @@ input::-ms-clear {
 }
 .titlebar.behind .window-button:not(:hover) {
   color: var(--text-disabled);
+}
+/* Under an open dialog the band dims with the page, and still moves and closes the window (D219). */
+:root:has(.scrim) .titlebar {
+  z-index: calc(var(--z-dialog) + 1);
+  border-color: transparent;
+  background: none;
+}
+/* Its hairline, drawn under the scrim meanwhile. */
+:root:has(.scrim) .shell > .canvas {
+  box-shadow: 0 calc(var(--border-width-hairline) * -1) var(--border-subtle);
 }
 /* 10 × 10, as Windows draws them. */
 .window-glyph {
@@ -1207,6 +1224,7 @@ input::-ms-clear {
 }
 .quiet-actions:hover .row-actions,
 .quiet-actions:focus-within .row-actions,
+.quiet-actions .row-actions:has([aria-expanded="true"]),
 .quiet-actions.selected .row-actions {
   visibility: visible;
 }
@@ -1728,6 +1746,7 @@ input::-ms-clear {
   font-size: var(--type-keycap-size);
   line-height: var(--type-keycap-line-height);
   font-weight: var(--type-keycap-weight);
+  color: var(--text-secondary);
 }
 .menu {
   position: fixed;
@@ -2104,6 +2123,12 @@ input::-ms-clear {
   font-weight: var(--type-button-weight);
   color: var(--text-secondary);
 }
+/* Your words' fields are as tall as what's in them (D221). */
+:is(.block, .claim-editor) textarea,
+.words-field,
+textarea.note-field {
+  field-sizing: content;
+}
 .block textarea {
   display: block;
   width: 100%;
@@ -2454,14 +2479,10 @@ input::-ms-clear {
     transform: scale(var(--map-swell-scale));
   }
 }
-/* A paper back in the Inbox (D148): its row a little faint. A processed row folding away. */
+/* A paper back in the Inbox (D148): its row a little faint. */
 .paper-row.back .row-title,
 .paper-row.back .row-meta {
   color: var(--text-secondary);
-}
-.paper-row.leaving {
-  opacity: 0;
-  transition: opacity var(--duration-base-exit) var(--easing-exit);
 }
 
 /* The list pane over Home's ground (ListPane, D111, D186). */
@@ -2801,8 +2822,7 @@ input::-ms-clear {
 
 /* ---- Links, leads and attachments (step 1.5: C11, C13, C14; D199–D209) -------------------- */
 /* Your words where a row has a title: the same 16/22, in the reading face's italic. */
-.row-words,
-.claim-row {
+.row-words {
   font-family: var(--type-paper-title-row-family);
   font-size: var(--type-paper-title-row-size);
   line-height: var(--type-paper-title-row-line-height);
@@ -2816,6 +2836,15 @@ input::-ms-clear {
   line-height: var(--type-metadata-line-height);
   font-weight: var(--type-metadata-weight);
   color: var(--text-tertiary);
+}
+/* A retracted paper says so wherever it shows, as in its own row (D216). */
+.link-meta:has(> .badge),
+.row-lines .caption:has(> .badge) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-top: calc(var(--space-1) / 2);
 }
 .link-meta .stronger,
 .link-meta.stronger {
@@ -2890,7 +2919,7 @@ h2.link-header {
   padding: var(--space-2) var(--space-4) var(--space-1);
 }
 .link-none {
-  padding: 0 var(--space-4) var(--space-2);
+  padding: var(--space-1) var(--space-4) var(--space-2);
 }
 .link-list {
   display: flex;
@@ -3059,6 +3088,7 @@ h2.link-header {
 /* Your words in a field: two lines, up to four. */
 textarea.note-field {
   display: block;
+  min-height: calc(2 * var(--type-abstract-line-height) + 2 * var(--space-1) + 2px);
   max-height: calc(4 * var(--type-abstract-line-height) + 2 * var(--space-1) + 2px);
   padding: var(--space-1) var(--space-3);
   overflow-y: auto;
@@ -3137,6 +3167,28 @@ textarea.note-field {
 .attachment-row .row-actions:has([aria-expanded="true"]) {
   visibility: visible;
 }
+.link-row + .link-row,
+.attachment-row + .attachment-row {
+  margin-top: var(--space-1);
+}
+/* One you deleted folds away; so does a processed paper's or a resolved lead's row. */
+.link-row.leaving,
+.paper-row.leaving {
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+  animation: fold-away var(--duration-base) var(--easing-exit) forwards;
+}
+.paper-row.leaving {
+  animation-duration: var(--duration-base-exit);
+}
+@keyframes fold-away {
+  to {
+    height: 0;
+    margin-top: 0;
+    padding-block: 0;
+    opacity: 0;
+  }
+}
 /* The link you just made (D199). */
 .link-row.fresh {
   background: var(--selection);
@@ -3160,6 +3212,9 @@ textarea.note-field {
 .link-row .row-words {
   display: flex;
   gap: var(--space-2);
+}
+.link-row .row-words.resolved {
+  color: var(--text-secondary);
 }
 .clamp,
 .link-note,
@@ -3250,9 +3305,16 @@ textarea.note-field {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A finding a link led to (D200): the selection's tint for a moment. */
+/* A finding a link led to (D200): the selection's tint for 2 s, then it fades. */
+@keyframes found-out {
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 var(--space-2) transparent;
+  }
+}
 .finding.found {
   border-radius: 0;
+  animation: found-out var(--duration-base) var(--easing-exit) 2s forwards;
   background: var(--selection);
   box-shadow: 0 0 0 var(--space-2) var(--selection);
 }
@@ -3454,10 +3516,10 @@ textarea.note-field {
 .row-group-none {
   padding: var(--space-1) var(--space-4);
 }
-.lead-state .icon {
+.lead-state > .icon {
   color: var(--map-lead-stroke);
 }
-.lead-state.resolved .icon {
+.lead-state.resolved > .icon {
   opacity: var(--map-lead-resolved-alpha);
 }
 /* The claim, or its field, sits a step further under its state line than two blocks do (LeadCard). */
@@ -3538,7 +3600,12 @@ h2.claim:hover {
   color: var(--text-secondary);
 }
 @media (prefers-reduced-motion: reduce) {
-  .link-row.fresh {
+  .link-row.fresh,
+  .finding.found {
     animation: none;
+  }
+  .link-row.leaving,
+  .paper-row.leaving {
+    display: none;
   }
 }

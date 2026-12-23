@@ -38,6 +38,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 **F-04 Save → Inbox → Process** *(D59)*
 - Saving puts a paper in the Inbox (status `inbox`).
 - Processing = adding ≥1 finding with a non-empty takeaway + choosing ≥1 category → status `processed`.
+- **P** starts processing the open Inbox paper, from the list or from the paper, as its Process button does (D217).
 - Optional at save: where you found it (the Reddit thread, the podcast's page). On Find papers, "Add where you found it" opens a link field under the row you just saved; the link becomes the paper's first attachment, and its Inbox row reads "found via reddit.com" (D202).
 - Your open leads stand in a group of their own above the papers on the Inbox page (F-08, D206). The Inbox count stays papers only: a lead never makes the Inbox look unfinished.
 - On the desktop the Inbox is a page of its own; selecting a paper opens the paper view on the right, where you process it (D135). When a paper becomes processed there, its row's dot fills and a toast offers "See it on the map" (D136).
@@ -69,13 +70,14 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - **Link to…** finds the other end in your vault: papers by title, author and year, each with its findings that match under it, then leads by their claim; every word you type has to match the start of a word. An empty field lists the 5 papers you opened last. Where you started stays out, with its paper and that paper's findings.
 - **The picker:** the five types with keys 1 to 5, the link read as a sentence ("Ferracioli-Oda 2013 supports Auld 2017"), Swap for the two one-way types, and an optional note in your words (up to 1,000 characters). A pair can share several links, one of each type: a type they share already can't be chosen, whichever way it points. Nothing links to itself, and no finding to its own paper.
 - **On the paper (D200):** its links and its findings' in one section, grouped by type and direction ("Supports", "Supported by"); a finding shows its own on its card too. A row opens the other end, and Back (Alt ←) returns to where you were. More: Change type…, Edit note (F2), Swap direction, Delete. A link is hidden while either end is in Trash, and comes back with it.
+- **A retracted paper says so** in Links, on a finding's card, in Link to… and in the picker, with the badge its own row shows: Retracted, Withdrawn preprint, Expression of concern or Correction issued (D216).
 - *Done when:* a link can be created from the paper page, from the "related" prompt, and on the map by Shift-dragging from one dot to another or with "Link to…" from the keyboard (D98); a link between findings is visible on both papers' pages.
 
 **F-08 Leads & attachments** *(D20, D27)*
 - **Attachments (D202):** links and images (PNG, JPEG, WebP, GIF), attached to a paper, finding or lead. BioVault fetches nothing from a link's page: the row shows its site, its address and your caption. The same owner takes a link once. An image is chosen, pasted or dropped on the paper view, asks first over 20 MB, and opens in a viewer, or in your own image viewer. Removing one isn't Trash: "Removed … · Undo".
 - **Lead:** a standalone claim or link ("podcast: X affects Y — find the source"). Its claim is 1 to 1,000 characters, edited in place; a new lead is a draft until its claim has text (D206, D207). It starts from "+ Lead" on the Inbox page, or from Add link with a link that isn't a paper's, which becomes its first attachment (D209).
 - **Where they are:** the Inbox page's Leads group, newest noted first, the five newest and then "Show 7 more" (D206). A lead opens in the paper view: its state, its claim, its links and its attachments, never evidence labels, categories or findings (D207).
-- **Resolving (D208):** linking a paper or a finding to an open lead resolves it, from either end and with any type; a link between two leads resolves neither, and a link added to a resolved lead changes nothing. The lead says how and by what: "supported by your finding 3 of Ferracioli-Oda 2013". Deleting that link opens the lead again, and so does Trash for the paper or finding at its other end; bringing it back resolves it again (D214). **Re-open** opens it yourself and keeps its links.
+- **Resolving (D208):** linking a paper or a finding to an open lead resolves it, from either end and with any type; a link between two leads resolves neither, and a link added to a resolved lead changes nothing. The lead says how and by what: "supported by your finding 3 of Ferracioli-Oda 2013". Deleting that link opens the lead again, and so does Trash for the paper or finding at its other end; bringing it back resolves it again (D214). **Re-open** opens it yourself and keeps its links. If the paper that resolved it is retracted, the lead shows its badge (D216).
 - *Done when:* leads appear on the map with their own shape and no evidence labels; resolving fades them (D36).
 
 **F-09 Nested categories with suggestions** *(D30, D31)*
@@ -89,14 +91,14 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 
 **F-10 Vault search** *(D39, D99)*
 - Keyword search (titles, abstracts, findings, takeaways, notes, lead text) and meaning search (fingerprints).
-- One list, best match first, at most 200 (D211): under each title, the field that matched and a snippet with your words marked ("Finding 2 · Takeaway"), or "Similar meaning". A finding's match sits on its paper's row and opens at that finding. Leads are among the results; any filter leaves them out. In a category, the search covers it and its sub-categories, with a way to search all of the vault.
+- One list, best match first, at most 200 (D211): under each title, the field that matched and a snippet with your words marked ("Finding 2 · Takeaway"), or "Similar meaning". A finding's match sits on its paper's row and opens at that finding. Leads are among the results; any filter leaves them out. In a category, the search covers it and its sub-categories, with a way to search all of the vault. A retracted paper shows its badge (D216).
 - Reached through the same search box as F-01, with a scope switch (Find papers / My vault); the placeholder names the current scope (D99).
 - *Done when:* "muscle recovery" finds a saved paper about post-exercise soreness that never uses those words; results show which field matched.
 
 **F-11 "Related" prompt** *(D12, D39, D59, D66, [08](08-ml.md))*
 - On save: a short hint ("you already have 3 related papers"). While processing: the full prompt with the top related papers/findings already in your vault, each with a one-line "why" (similar meaning · same category · cites it · shared author).
 - Each suggestion: **Link** (choose type) or **Not related**, with Undo. Every decision is logged with a snapshot of its features (D66).
-- **Its place (D201):** between Findings and Categories, the top 5, open while processing and on an Inbox paper, folded once processed; after the Abstract on a paper nobody has started. Never the paper itself, its own findings, what's already linked or Trash. The hint at save is a line under the saved paper on Find papers, "3 related in your vault", only when there are some.
+- **Its place (D201):** between Findings and Categories, the top 5, open while processing and on an Inbox paper, folded once processed; after the Abstract on a paper nobody has started. Never the paper itself, its own findings, what's already linked or Trash. The hint at save is a line under the saved paper on Find papers, "3 related in your vault", only when there are some. A retracted paper shows its badge (D216).
 - *Done when:* suggestions appear in under 1 second on desktop for a 1,000-paper vault; decisions are logged even when you just close the prompt ("ignored").
 
 **F-12 The map** *(D32, D33, D58, D72, D73, D94, D96, [07](07-map-and-interface.md))*

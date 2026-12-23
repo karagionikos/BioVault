@@ -26,9 +26,15 @@ type Align = "start" | "end" | "center";
  * control (or beside it, for a submenu), aligned to it, flipped above (or to the other side) when
  * there's no room, and shifted to stay `space-2` inside the window.
  */
-function place(anchor: DOMRect, size: { width: number; height: number }, side: Side, align: Align) {
+function place(
+  anchor: DOMRect,
+  size: { width: number; height: number },
+  side: Side,
+  align: Align,
+  apart: string,
+) {
   const margin = gap("space-2");
-  const space = side === "beside" ? 0 : gap("space-1");
+  const space = side === "beside" ? 0 : gap(apart);
   const W = window.innerWidth;
   const H = window.innerHeight;
   let top: number;
@@ -62,6 +68,7 @@ function useAnchored(
   floating: RefObject<HTMLElement | null>,
   side: Side,
   align: Align,
+  apart = "space-1",
 ) {
   useLayoutEffect(() => {
     const update = () => {
@@ -70,7 +77,7 @@ function useAnchored(
       if (!a || !f) return;
       // Its layout size: while it opens it's drawn scaled down (open-from-trigger).
       const size = { width: f.offsetWidth, height: f.offsetHeight };
-      const { top, left } = place(a.getBoundingClientRect(), size, side, align);
+      const { top, left } = place(a.getBoundingClientRect(), size, side, align, apart);
       f.style.setProperty("top", `${Math.round(top)}px`);
       f.style.setProperty("left", `${Math.round(left)}px`);
     };
@@ -79,12 +86,15 @@ function useAnchored(
     window.addEventListener("scroll", update, true);
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
     if (floating.current) watch?.observe(floating.current);
+    // A dialog that grows moves its controls: the viewer's, once its image is there.
+    const dialog = anchor.current?.closest("[role=dialog]");
+    if (dialog) watch?.observe(dialog);
     return () => {
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
       watch?.disconnect();
     };
-  }, [anchor, floating, side, align]);
+  }, [anchor, floating, side, align, apart]);
 }
 
 /** The top layer: overlays render at the end of the page, not inside their control. */
@@ -349,12 +359,22 @@ function Menu({
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
   }, [onClose, submenu, anchor]);
+  const entries = () => {
+    const found = root.current?.querySelectorAll<HTMLElement>(
+      ":scope > .menu-entry > [role^=menuitem]",
+    );
+    const all = [...(found ?? [])];
+    return { all, at: all.indexOf(document.activeElement as HTMLElement) };
+  };
+  /** To the next item that starts with this letter (Menu). */
+  const find = (letter: string) => {
+    const { all, at } = entries();
+    const starts = (el: HTMLElement) =>
+      el.querySelector(".menu-label")?.textContent?.toLowerCase().startsWith(letter.toLowerCase());
+    [...all.slice(at + 1), ...all.slice(0, at + 1)].find(starts)?.focus();
+  };
   const move = (by: number | "first" | "last") => {
-    const all = [
-      ...(root.current?.querySelectorAll<HTMLElement>(":scope > .menu-entry > [role^=menuitem]") ??
-        []),
-    ];
-    const at = all.indexOf(document.activeElement as HTMLElement);
+    const { all, at } = entries();
     const next =
       by === "first" ? 0 : by === "last" ? all.length - 1 : (at + by + all.length) % all.length;
     all[next]?.focus();
@@ -386,7 +406,7 @@ function Menu({
           if (e.key !== "Tab") e.preventDefault();
           e.stopPropagation();
           run();
-        }
+        } else if (/^\p{L}$/u.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) find(e.key);
       }}
     >
       {note && <p className="menu-note">{note}</p>}
@@ -474,7 +494,8 @@ function PopoverBody({
   children,
 }: PopoverProps) {
   const root = useRef<HTMLDivElement>(null);
-  useAnchored(anchor, root, "below", align);
+  // The linking popovers sit a step further away (LinkTarget).
+  useAnchored(anchor, root, "below", align, flush ? "space-2" : "space-1");
   useLayoutEffect(() => {
     if (!flush) focusables(root.current)[0]?.focus();
   }, [flush]);
@@ -491,6 +512,8 @@ function PopoverBody({
       ref={root}
       role="dialog"
       aria-label={label}
+      // Pressed beside its controls, it keeps the focus: Esc still closes it.
+      tabIndex={-1}
       className={`popover${wide ? " wide" : ""}${flush ? " flush" : ""} popover-${align}`}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -545,12 +568,14 @@ export function Dialog({
     return () => opener?.focus?.();
   }, []);
   return (
-    <div className="scrim">
+    // A press beside the controls leaves the focus in the dialog, so Esc still closes it (D219).
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
       <div
         ref={root}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
         className={`dialog${wide ? " wide" : ""}`}
         onKeyDown={(e) => {
           trapTab(e, root.current);

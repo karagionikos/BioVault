@@ -13,7 +13,7 @@ import { Icon, Spinner } from "./Icon";
 import { addItems, type AddRequest } from "./attachmentMenu";
 import { WordsField } from "./Links";
 import { MenuButton, Tip, type MenuItem } from "./overlays";
-import { useRowGrid } from "./rowGrid";
+import { ADD, useRowGrid } from "./rowGrid";
 
 const notALink = "That isn't a link. A link starts with http:// or https://.";
 const takes = Object.keys(imageTypes).join(",");
@@ -62,7 +62,7 @@ export function AttachmentsSection({
       >
         {over && (
           <div className="drop-target">
-            <Icon name="image" size="m" />
+            <Icon name="image" size="l" />
             <strong>Drop to attach to this {thing}</strong>
             <span>PNG, JPEG, WebP or GIF</span>
           </div>
@@ -168,14 +168,15 @@ export function AttachmentRows({
       const key = ++next.current;
       setComing((c) => [...c, { key, name: file.name }]);
       try {
-        await commands.attachImage({ kind, id }, file.name, await base64(file));
-      } catch {
+        const kept = await commands.attachImage({ kind, id }, file.name, await base64(file));
         // Its content isn't an image it can keep, whatever its name says.
-        setNotices((n) => [...n, { key, file, large: false }]);
+        if (!kept) setNotices((n) => [...n, { key, file, large: false }]);
+      } catch {
+        shell.toast({ text: `Couldn't add ${file.name}. Nothing changed.`, icon: "error" });
       }
       setComing((c) => c.filter((x) => x.key !== key));
     },
-    [kind, id],
+    [kind, id, shell],
   );
   const take = useCallback(
     (list: File[]) => {
@@ -208,10 +209,9 @@ export function AttachmentRows({
     take(files.files);
   }, [files, take]);
 
-  const attachLink = async (url: string) => {
-    await commands.attachLink({ kind, id }, url, false);
-    setLinking(false);
-  };
+  // The link just added in the field has the focus once its row shows.
+  const [added, setAdded] = useState<string | null>(null);
+  const attachLink = (url: string) => commands.attachLink({ kind, id }, url, false);
   // Ctrl V anywhere in its section, or on its finding, but not in a field (D202).
   const root = useRef<HTMLDivElement>(null);
   const paste = useRef<(e: ClipboardEvent) => void>(() => {});
@@ -247,7 +247,11 @@ export function AttachmentRows({
           action: {
             label: "Undo",
             undo: true,
-            run: () => void commands.restoreAttachment(a.id),
+            // Refused when the same link was added again meanwhile: the core says so.
+            run: () =>
+              void commands
+                .restoreAttachment(a.id)
+                .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
           },
         }),
       () => shell.toast({ text: `Couldn't remove ${nameOf(a)}. Nothing changed.`, icon: "error" }),
@@ -257,6 +261,12 @@ export function AttachmentRows({
     edit: setEditing,
     remove: (a) => byId(a) && remove(byId(a)!),
   });
+  useEffect(() => {
+    const row = added && root.current?.querySelector<HTMLElement>(`[data-key="${added}"]`);
+    if (!row) return;
+    row.focus();
+    setAdded(null);
+  }, [added, attachments]);
   const dismiss = (key: number) => setNotices((n) => n.filter((x) => x.key !== key));
   const quiet = !linking && !coming.length && !notices.length;
 
@@ -273,7 +283,7 @@ export function AttachmentRows({
     >
       {!attachments.length && quiet && empty}
       {attachments.length > 0 && (
-        <div role="grid" aria-label="Attachments" className="attachment-rows" {...grid}>
+        <div role="grid" aria-label="Attachments" className="attachment-rows" {...grid.props}>
           {attachments.map((a) => (
             <AttachmentRow
               key={a.id}
@@ -282,7 +292,7 @@ export function AttachmentRows({
               editing={editing === a.id}
               onEdit={(on) => setEditing(on ? a.id : null)}
               onOpen={() => open(a)}
-              onRemove={() => remove(a)}
+              onRemove={() => grid.remove(a.id)}
             />
           ))}
         </div>
@@ -298,7 +308,19 @@ export function AttachmentRows({
           </div>
         </div>
       ))}
-      {linking && <LinkField onAdd={attachLink} onCancel={() => setLinking(false)} />}
+      {linking && (
+        <LinkField
+          onAdd={async (url) => {
+            const { id } = await attachLink(url);
+            setLinking(false);
+            setAdded(id);
+          }}
+          onCancel={() => {
+            root.current?.closest(".paper-section")?.querySelector<HTMLElement>(ADD)?.focus();
+            setLinking(false);
+          }}
+        />
+      )}
       {notices.map((n) =>
         n.large ? (
           <Notice

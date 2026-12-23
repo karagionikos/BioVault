@@ -9,6 +9,7 @@ const shortcuts: { keys: string[]; does: string }[] = [
   { keys: ["Home", "End"], does: "The first or last paper in a list" },
   { keys: ["Page Up", "Page Down"], does: "A screen up or down a list" },
   { keys: ["Enter"], does: "Open the selected paper, and go to it" },
+  { keys: ["P"], does: "Process the open Inbox paper" },
   { keys: ["Esc"], does: "Close a menu, then the paper view; clear the search box" },
   { keys: ["F6"], does: "The next area: sidebar, page, paper view (Shift F6 goes back)" },
   { keys: ["←", "→"], does: "On the paper view's edge: wider or narrower" },

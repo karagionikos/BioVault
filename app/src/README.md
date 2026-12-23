@@ -26,7 +26,7 @@ Home screens (D58, D93, D102): the desktop opens on Home, the map blurred behind
 | `components/` | Icons, overlays (tooltip, menu, popover, dialog; the first three drawn in the top layer and kept inside the window, D178), feedback (toast, notice, empty state), badges, the paper grid, the paper view (`PaperPanel.tsx` adds a hand-entered paper's Edit details and Add a DOI or PMID), its findings (`Findings.tsx`) and category picker (`Picker.tsx`), the checklist and category chips; the title bar (`TitleBar.tsx`, D192), links and Link to… (`Links.tsx`, `LinkTo.tsx`), attachments and their viewer (`Attachments.tsx`), a lead's view (`LeadView.tsx`); form fields (the year range both filter bars use among them) |
 | `adder.tsx`, `adding.tsx` | Adding by identifier: the lookup and its outcomes; the search box and the Add by DOI or PMID popover |
 | `dialogs/` | Step 1.3's form, the keyboard shortcuts, "Is this the same paper?", "Discard this paper?" |
-| `lib/` | Wording, links, filters, Read's timing, the category tree and its name rules (pure, tested without a DOM), and small page helpers. `window.ts` moves the window; use it, not `data-tauri-drag-region` (D214) |
+| `lib/` | Wording, links, filters, Read's timing, the category tree and its name rules (pure, tested without a DOM), and small page helpers. `dom.ts` holds the focus rules every screen shares: where F6 lands, the focus kept when its control goes, and letters as shortcuts (D217, D218). `window.ts` moves the window; use it, not `data-tauri-drag-region` (D214) |
 | `app.css` | Every style, from the theme file's variables |
 
 ## Map rules to know before writing code

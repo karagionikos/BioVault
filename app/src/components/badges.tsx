@@ -56,12 +56,18 @@ function Badge<K extends Key>({
   );
 }
 
-/** A row's labels: the retraction tier first, when there is one; none and unknown aren't shown. */
+/** The retraction tier, wherever a paper shows without its other labels; none and unknown aren't shown. */
+export function RetractionBadge({ value }: { value: Labels["retraction"] | undefined }) {
+  return !value || ["none", "unknown"].includes(value) ? null : (
+    <Badge label="retraction" value={value} />
+  );
+}
+
+/** A row's labels, the retraction tier first. */
 export function RowLabels({ labels }: { labels: Labels }) {
-  const notice = !["none", "unknown"].includes(labels.retraction);
   return (
     <span className="labels">
-      {notice && <Badge label="retraction" value={labels.retraction} />}
+      <RetractionBadge value={labels.retraction} />
       <Badge label="study_type" value={labels.study_type} />
       <Badge label="species" value={labels.species} />
       <Badge label="peer_review" value={labels.peer_review} />

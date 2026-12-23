@@ -53,6 +53,9 @@ const core = vi.hoisted(() => {
     p2: ["Efficacy of melatonin", "F Auld", 2017],
     p3: ["Insomnia guideline", "D Riemann", 2023],
   };
+  // Papers a source lists as retracted.
+  const retracted = new Set<string>();
+  const concern = new Set<string>();
   // p1's findings, by takeaway.
   const findings: Record<string, string[]> = { f1: ["p1", "Seven minutes faster"], f2: ["p1", ""] };
   const db: { links: FakeLink[]; leads: FakeLead[]; files: FakeFile[] } = {
@@ -79,7 +82,12 @@ const core = vi.hoisted(() => {
       authors: author ? [author, "Another One"] : [],
       year,
       status: paper ? "Processed" : null,
-      retracted: false,
+      retraction:
+        paper && retracted.has(paper)
+          ? "retracted"
+          : paper && concern.has(paper)
+            ? "expression_of_concern"
+            : "none",
       lead: lead?.state ?? null,
       resolved_by: lead?.by ?? null,
     };
@@ -290,13 +298,15 @@ const core = vi.hoisted(() => {
     attachLink: vi.fn((owner: Ref, url: string, found_via: boolean) => {
       if (db.files.some((f) => f.url === url && !f.gone))
         return Promise.reject("This link is already attached.");
-      db.files.push({ ...blank, id: `a${++n}`, owner, url, found_via });
-      return done(null);
+      const made = { ...blank, id: `a${++n}`, owner, url, found_via };
+      db.files.push(made);
+      return done(made);
     }),
     attachImage: vi.fn((owner: Ref, name: string, data: string) => {
-      if (!data) return Promise.reject("not an image");
-      db.files.push({ ...blank, id: `a${++n}`, owner, kind: "Image", name });
-      return done(null);
+      if (!data) return Promise.resolve(null);
+      const made: FakeFile = { ...blank, id: `a${++n}`, owner, kind: "Image", name };
+      db.files.push(made);
+      return done<FakeFile | null>(made);
     }),
     attachmentImage: vi.fn((id: string) =>
       id === "broken" ? Promise.reject("damaged") : Promise.resolve("data:image/png;base64,AA"),
@@ -325,6 +335,8 @@ const core = vi.hoisted(() => {
   };
   return {
     db,
+    retracted,
+    concern,
     blank,
     changed,
     commands,
@@ -342,6 +354,9 @@ const win = vi.hoisted(() => ({
   isMaximized: vi.fn(() => Promise.resolve(false)),
   onResized: vi.fn(() => Promise.resolve(() => {})),
   onFocusChanged: vi.fn(() => Promise.resolve(() => {})),
+  onCloseRequested: vi.fn<(leave: () => void) => Promise<() => void>>(() =>
+    Promise.resolve(() => {}),
+  ),
   minimize: vi.fn(),
   startDragging: vi.fn(),
   toggleMaximize: vi.fn(),
@@ -355,7 +370,7 @@ import { TitleBar } from "./components/TitleBar";
 import { Inbox } from "./pages/Inbox";
 import { leaving, ShellContext, type Shell, type Then } from "./state";
 
-const { db, changed, commands } = core;
+const { db, changed, commands, retracted, concern } = core;
 const shell: Shell = {
   toast: vi.fn(),
   go: vi.fn(),
@@ -382,6 +397,8 @@ beforeEach(() => {
   db.links = [];
   db.leads = [];
   db.files = [];
+  retracted.clear();
+  concern.clear();
   Object.values(commands).forEach((f) => f.mockClear());
   (shell.toast as ReturnType<typeof vi.fn>).mockClear();
   (shell.go as ReturnType<typeof vi.fn>).mockClear();
@@ -504,6 +521,20 @@ describe("Link to… (C11, D199)", () => {
     expect(related.getAttribute("aria-checked")).toBe("false");
   });
 
+  it("Enter waits for what you typed: never a row of the search before (D221)", async () => {
+    await openPaper();
+    fireEvent.click(section("Links").getByRole("button", { name: "Link" }));
+    const field = await screen.findByRole("combobox");
+    fireEvent.change(field, { target: { value: "efficacy" } });
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+    fireEvent.change(field, { target: { value: "insomnia" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    await screen.findByRole("option", { name: /Insomnia guideline/ });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(dialog().getByText("Insomnia guideline")).toBeTruthy();
+  });
+
   it("a refused link keeps the picker and your note", async () => {
     commands.createLink.mockImplementationOnce(() => Promise.reject("refused"));
     await openPaper();
@@ -555,7 +586,7 @@ describe("a paper's links (C11, D200)", () => {
     expect(commands.setLinkNote).not.toHaveBeenCalled();
     fireEvent.keyDown(rows[0], { key: "F2" });
     fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "After" } });
-    fireEvent.blur(screen.getByRole("textbox", { name: "Note" }));
+    act(() => screen.getByRole("textbox", { name: "Note" }).blur());
     expect(commands.setLinkNote).toHaveBeenCalledWith("k1", "After", "v1");
     await section("Links").findByText("After");
     const first = section("Links").getAllByRole("row")[0];
@@ -604,14 +635,14 @@ describe("a paper's links (C11, D200)", () => {
     const field = () => screen.getByRole("textbox", { name: "Note" });
     await arrives("Theirs", "w1");
     fireEvent.change(field(), { target: { value: "Mine, edited" } });
-    fireEvent.blur(field());
+    act(() => field().blur());
     expect(commands.setLinkNote).toHaveBeenLastCalledWith("k1", "Mine, edited", "v1");
     // Opened and left as it was, it isn't an edit.
     await section("Links").findByText("Mine, edited");
     act(() => row().focus());
     fireEvent.keyDown(row(), { key: "F2" });
     await arrives("Theirs again", "w2");
-    fireEvent.blur(field());
+    act(() => field().blur());
     await section("Links").findByText("Theirs again");
     expect(commands.setLinkNote).toHaveBeenCalledTimes(1);
     // In Change type….
@@ -629,6 +660,51 @@ describe("a paper's links (C11, D200)", () => {
     );
   });
 
+  it("the note's field stays while another window is in front (D221)", async () => {
+    addLink("k1", "Supports", P("p1"), P("p2"));
+    await openPaper();
+    fireEvent.keyDown(await screen.findByRole("row", { name: /Efficacy/ }), { key: "F2" });
+    const field = screen.getByRole("textbox", { name: "Note" });
+    fireEvent.change(field, { target: { value: "half a thought" } });
+    fireEvent.blur(field); // the window's own: the field is still the active element
+    expect(commands.setLinkNote).not.toHaveBeenCalled();
+    act(() => field.blur());
+    expect(commands.setLinkNote).toHaveBeenCalledWith("k1", "half a thought", "v1");
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Note" })).toBeNull());
+  });
+
+  it("another paper never shows the links of the one before (D221)", async () => {
+    addLink("k1", "Supports", P("p1"), P("p2"), "p1's note");
+    const view = (id: string) => (
+      <ShellContext.Provider value={shell}>
+        <PaperPanel
+          target={{ kind: "paper", id }}
+          editing={null}
+          onEditing={() => {}}
+          focusKey={1}
+          onClose={() => {}}
+        />
+      </ShellContext.Provider>
+    );
+    const { rerender } = render(view("p1"));
+    await screen.findByText("p1's note");
+    commands.links.mockImplementationOnce(() => Promise.reject("busy"));
+    rerender(view("p3"));
+    await screen.findByRole("heading", { name: "Insomnia guideline" });
+    expect(screen.queryByText("p1's note")).toBeNull();
+  });
+
+  it("an Undo the core refuses says why (D221)", async () => {
+    addLink("k1", "Supports", P("p1"), P("p2"));
+    await openPaper();
+    fireEvent.keyDown(await screen.findByRole("row", { name: /Efficacy/ }), { key: "Delete" });
+    await waitFor(() => expect(lastToast()?.text).toBe("Moved the link to Trash"));
+    const why = "These two already share a link of that type.";
+    commands.restoreLink.mockImplementationOnce(() => Promise.reject(why));
+    await undo();
+    expect(lastToast().text).toBe(why);
+  });
+
   it("following a link opens its other end; Back and Alt ← return to where you were", async () => {
     addLink("k1", "Supports", P("p1"), P("p2"));
     addLead("l1", "Early beats high.");
@@ -639,6 +715,8 @@ describe("a paper's links (C11, D200)", () => {
     fireEvent.click(await screen.findByRole("row", { name: /Efficacy/ }));
     await screen.findByRole("heading", { level: 2, name: "Efficacy of melatonin" });
     expect(screen.getByRole("button", { name: "Back to Melatonin for sleep" })).toBeTruthy();
+    // A resolved lead's claim steps back (LeadCard).
+    await screen.findByText("Early beats high.", { selector: ".row-words.resolved *" });
     fireEvent.click(await screen.findByRole("row", { name: /Early beats high/ }));
     await screen.findByRole("heading", { level: 2, name: "Early beats high." });
     fireEvent.keyDown(screen.getByRole("complementary", { name: "Lead" }), {
@@ -692,13 +770,13 @@ describe("attachments (C14, D202)", () => {
     act(() => row().focus());
     fireEvent.keyDown(row(), { key: "F2" });
     await arrives("Theirs", "w1");
-    fireEvent.blur(field());
+    act(() => field().blur());
     await section("Attachments").findByText("Theirs");
     expect(commands.setCaption).not.toHaveBeenCalled();
     fireEvent.keyDown(row(), { key: "F2" });
     await arrives("Theirs again", "w2");
     fireEvent.change(field(), { target: { value: "Mine" } });
-    fireEvent.blur(field());
+    act(() => field().blur());
     await section("Attachments").findByText("Mine");
     expect(commands.setCaption).toHaveBeenLastCalledWith("a1", "Mine", "w1");
   });
@@ -754,6 +832,22 @@ describe("attachments (C14, D202)", () => {
     expect(screen.queryByText(/^poster.png is/)).toBeNull();
   });
 
+  it("an image that couldn't be kept isn't called something else (D221)", async () => {
+    await openPaper();
+    const panel = screen.getByRole("complementary", { name: "Paper" });
+    const drop = (file: File) =>
+      fireEvent.drop(panel, { dataTransfer: { types: ["Files"], files: [file] } });
+    commands.attachImage.mockImplementationOnce(() => Promise.reject("no space on the disk"));
+    drop(image("figure.png"));
+    await waitFor(() =>
+      expect(lastToast()?.text).toBe("Couldn't add figure.png. Nothing changed."),
+    );
+    expect(screen.queryByText(/isn't an image/)).toBeNull();
+    // Its name says PNG, its content doesn't.
+    drop(new File([], "notes.png", { type: "image/png" }));
+    expect(await screen.findByText(/^notes.png isn't an image\./)).toBeTruthy();
+  });
+
   it("Ctrl V adds an image or a link to the section, and stays the field's inside one", async () => {
     await openPaper();
     const at = section("Attachments").getByText("No attachments");
@@ -784,6 +878,17 @@ describe("attachments (C14, D202)", () => {
     fireEvent.keyDown(viewer, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("row", { name: "one.png" }));
+  });
+
+  it("an Undo refused because the link is there again says so (D221)", async () => {
+    db.files.push({ ...core.blank, id: "a1", owner: P("p1"), url: "https://a.org/x" });
+    await openPaper();
+    fireEvent.keyDown(await screen.findByRole("row", { name: /a.org/ }), { key: "Delete" });
+    await waitFor(() => expect(lastToast()?.text).toBe("Removed a.org"));
+    const why = "This link is already attached.";
+    commands.restoreAttachment.mockImplementationOnce(() => Promise.reject(why));
+    await undo();
+    expect(lastToast().text).toBe(why);
   });
 
   it("an image that can't be shown says so and can be removed; Undo is the toast's", async () => {
@@ -905,6 +1010,20 @@ describe("leads on the Inbox page (S10, D206)", () => {
     await waitFor(() => expect(screen.queryByText("Early beats high.")).toBeNull());
   });
 
+  it("a resolved lead's row folds away when you go on to another lead", async () => {
+    addLead("l1", "Early beats high.");
+    addLead("l2", "Naps delay sleep.");
+    await openInbox();
+    fireEvent.click(await screen.findByText("Early beats high."));
+    await screen.findByRole("heading", { level: 2, name: "Early beats high." });
+    await act(async () => void commands.createLink(P("p2"), L("l1"), "Supports", ""));
+    await screen.findByText(/^Lead · resolved/, { selector: ".lead-state span" });
+    fireEvent.click(screen.getByText("Naps delay sleep."));
+    const row = screen.getByText("Early beats high.", { selector: ".paper-row *" });
+    expect(row.closest("[role=row]")!.classList).toContain("leaving");
+    await waitFor(() => expect(screen.queryByText("Early beats high.")).toBeNull());
+  });
+
   it("Re-open keeps the link and has Undo", async () => {
     addLead("l1", "Early beats high.");
     addLink("k1", "Supports", P("p1"), L("l1"));
@@ -998,6 +1117,80 @@ describe("Add link starts a lead (D209)", () => {
   });
 });
 
+describe("a retracted paper says so wherever it shows (D216)", () => {
+  const says = (el: Element) => within(el as HTMLElement).queryByText("Retracted");
+  it("in a paper's links, on the finding's card, in Link to… and the type picker", async () => {
+    retracted.add("p2");
+    addLink("k1", "Supports", P("p1"), P("p2"));
+    addLink("k2", "Contradicts", F("f1"), P("p2"));
+    addLink("k3", "Related", P("p1"), P("p3"));
+    concern.add("p3");
+    await openPaper();
+    const rows = await section("Links").findAllByRole("row");
+    expect(rows.map((r) => !!says(r))).toEqual([true, true, false]);
+    // Its name says it too, for a screen reader moving by rows: whichever label its badge shows.
+    expect(rows[0].getAttribute("aria-label")).toBe("Supports: Efficacy of melatonin. Retracted.");
+    expect(rows[2].getAttribute("aria-label")).toBe(
+      "Related: Insomnia guideline. Expression of concern.",
+    );
+    expect(says(screen.getByRole("list", { name: "This finding's links" }))).toBeTruthy();
+    fireEvent.click(section("Links").getByRole("button", { name: "Link" }));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => !!says(o))).toEqual([true, false]);
+    fireEvent.mouseDown(options[0]);
+    fireEvent.click(options[0]);
+    expect(says(screen.getByRole("dialog"))).toBeTruthy();
+  });
+  it("on a lead it resolved: its row and its own line", async () => {
+    retracted.add("p2");
+    addLead("l1", "Low doses work");
+    await openInbox();
+    fireEvent.click(await screen.findByRole("row", { name: /Low doses work/ }));
+    await screen.findByRole("region", { name: "Links" });
+    await act(async () => void (await commands.createLink(P("p2"), L("l1"), "Supports", "")));
+    const line = await screen.findByText(/^Lead · resolved .* supported by Auld 2017$/, {
+      selector: ".state-line span",
+    });
+    expect(says(line.closest(".state-line")!)).toBeTruthy();
+    // The list reloads on its own, a moment after the paper view.
+    await waitFor(() =>
+      expect(says(screen.getByRole("row", { name: /Low doses work/ }))).toBeTruthy(),
+    );
+  });
+});
+
+describe("the keyboard keeps its place (D218)", () => {
+  const gridRows = (name: string) => section(name).findAllByRole("row");
+  it("deleting a link from its menu goes to the next row, and from the last one to + Link", async () => {
+    addLink("k1", "Supports", P("p1"), P("p2"));
+    addLink("k2", "Related", P("p1"), P("p3"));
+    await openPaper();
+    const [first, second] = await gridRows("Links");
+    await pick(within(first).getByRole("button", { name: "More" }), "Delete");
+    expect(document.activeElement).toBe(second);
+    // It folds away under the keys, no longer a row to go to.
+    expect(first.classList).toContain("leaving");
+    fireEvent.keyDown(second, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(second);
+    await waitFor(() => expect(section("Links").getAllByRole("row")).toHaveLength(1));
+    await pick(section("Links").getByRole("button", { name: "More" }), "Delete");
+    expect(document.activeElement).toBe(section("Links").getByRole("button", { name: "Link" }));
+  });
+  it("a link you attach has it, and Esc gives it back to + Attachment", async () => {
+    await openPaper();
+    const plus = section("Attachments").getByRole("button", { name: "Attachment" });
+    await pick(plus, "Add a link");
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Link" }), { key: "Escape" });
+    expect(document.activeElement).toBe(plus);
+    await pick(plus, "Add a link");
+    const field = screen.getByRole("textbox", { name: "Link" });
+    fireEvent.change(field, { target: { value: "https://reddit.com/r/sleep" } });
+    fireEvent.submit(field.closest("form")!);
+    const [row] = await gridRows("Attachments");
+    await waitFor(() => expect(document.activeElement).toBe(row));
+  });
+});
+
 describe("the title bar (C7, D192)", () => {
   it("is drawn with Windows' three buttons, out of the Tab order; they act on the window", () => {
     Object.assign(window, { __TAURI_INTERNALS__: {} });
@@ -1011,6 +1204,40 @@ describe("the title bar (C7, D192)", () => {
     expect(win.close).toHaveBeenCalled();
     delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
   });
+
+  it("pressing it under a dialog leaves you in the dialog (D219); else it leaves your field, which saves it", () => {
+    const { rerender } = render(<TitleBar />);
+    const press = () => fireEvent.mouseDown(screen.getByRole("button", { name: "Close" }));
+    expect(press()).toBe(true);
+    rerender(
+      <>
+        <TitleBar />
+        <div className="scrim" />
+      </>,
+    );
+    expect(press()).toBe(false);
+  });
+
+  it.each([true, false])(
+    "however the window closes, it leaves your field first, which saves it (in front: %s) (D221)",
+    async (inFront) => {
+      Object.assign(window, { __TAURI_INTERNALS__: {} });
+      const focus = vi.spyOn(document, "hasFocus").mockReturnValue(inFront);
+      render(<TitleBar />);
+      addLink("k1", "Supports", P("p1"), P("p2"));
+      await openPaper();
+      fireEvent.keyDown(await screen.findByRole("row", { name: /Efficacy/ }), { key: "F2" });
+      const field = screen.getByRole("textbox", { name: "Note" });
+      fireEvent.change(field, { target: { value: "half a thought" } });
+      // Behind another window, Chromium leaves a field without an event; jsdom sends one.
+      const swallow = (e: Event) => e.stopImmediatePropagation();
+      if (!inFront) window.addEventListener("focusout", swallow, { capture: true, once: true });
+      await act(async () => win.onCloseRequested.mock.lastCall![0]());
+      expect(commands.setLinkNote).toHaveBeenCalledExactlyOnceWith("k1", "half a thought", "v1");
+      focus.mockRestore();
+      delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    },
+  );
 
   it("moves the window once the pointer moves, never on a click; a double-click maximises", () => {
     Object.assign(window, { __TAURI_INTERNALS__: {} });

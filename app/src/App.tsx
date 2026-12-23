@@ -11,7 +11,7 @@ import { Empty, ToastView, type Toast } from "./components/feedback";
 import { Icon } from "./components/Icon";
 import { Tip } from "./components/overlays";
 import { TitleBar } from "./components/TitleBar";
-import { duration, focusables, isTyping } from "./lib/dom";
+import { duration, isTyping, landing } from "./lib/dom";
 import { movesWindow } from "./lib/window";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { ShortcutsDialog } from "./dialogs/ShortcutsDialog";
@@ -134,17 +134,13 @@ export default function App() {
         // The pane's paper view comes before Home in the page, and after it here.
         const order = ["sidebar", "pane", "main", "panel", "toast"];
         const regions = [...document.querySelectorAll<HTMLElement>("[data-region]")]
-          .filter((r) => !r.closest("[hidden]"))
+          // A hidden page, or a message with no action, has nothing to go to (D218).
+          .filter((r) => !r.closest("[hidden]") && landing(r))
           .sort((a, b) => order.indexOf(a.dataset.region!) - order.indexOf(b.dataset.region!));
         if (!regions.length) return;
         const here = regions.findLastIndex((r) => r.contains(document.activeElement));
         const next = regions[(here + (e.shiftKey ? -1 : 1) + regions.length) % regions.length];
-        const target =
-          next.querySelector<HTMLElement>(".paper-title") ??
-          next.querySelector<HTMLElement>(':is([role=row], [role=treeitem])[tabindex="0"]') ??
-          next.querySelector<HTMLElement>("[aria-current=page]") ??
-          focusables(next)[0];
-        target?.focus();
+        landing(next)?.focus();
       } else if (e.key === "/" && !isTyping(e.target) && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (page !== "home") void go("find");

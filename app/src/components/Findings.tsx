@@ -678,13 +678,6 @@ function BlockField({
     if (!inField) setText(block.text);
   }
 
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [text]);
-
   const save = async (value: string) => {
     window.clearTimeout(timer.current);
     // One at a time, so each starts from the version the one before it returned.

@@ -30,7 +30,7 @@ import { PaperPanel } from "../components/PaperPanel";
 import { RowMore } from "../components/PaperView";
 import { StatusDot, Unverified } from "../components/badges";
 import { Switch, YearRange } from "../components/forms";
-import { count, speciesWords, studyTypeWords } from "../lib/format";
+import { count, isRetracted, speciesWords, studyTypeWords } from "../lib/format";
 import {
   buildTree,
   byName,
@@ -202,10 +202,7 @@ export function ListPane({
         <span
           className={moments.played.has(p.id) && status === "Processed" ? "filling" : undefined}
         >
-          <StatusDot
-            status={status}
-            retracted={["retracted", "withdrawn_preprint"].includes(p.labels.retraction)}
-          />
+          <StatusDot status={status} retracted={isRetracted(p.labels.retraction)} />
         </span>
       ),
       before: p.details_verified ? undefined : <Unverified />,

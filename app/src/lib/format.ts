@@ -81,6 +81,10 @@ export function shortName(name: string): string {
   if (words.length < 2 || words.length > 5 || groupWords.test(name)) return words.join(" ");
   let split = words.length - 1;
   while (split > 0 && particles.has(words[split - 1])) split--;
+  // "Franco De Crescenzo", but "Di Wang": a capitalised one needs a given name before it.
+  // shortcut: a middle name spelled as one ("Hung Van Nguyen") reads as part of the surname; keep
+  // the sources' own family name, which PubMed, Europe PMC and Crossref give, if that matters.
+  while (split > 1 && particles.has(words[split - 1].toLowerCase())) split--;
   const surname = words.slice(split).join(" ");
   const given = words
     .slice(0, split)
@@ -169,6 +173,14 @@ export const retractionWords: Record<Retraction, string> = {
   none: "No retraction or correction",
   unknown: "Retraction status unknown",
 };
+
+/** The words of a retraction badge, for a row's name (D216); `null` when it has none. */
+export const noticeWords = (value: Retraction) =>
+  ["none", "unknown"].includes(value) ? null : retractionWords[value];
+
+/** Retracted, or a preprint its authors withdrew: the ring around the dot (StatusMark). */
+export const isRetracted = (value: Retraction | undefined) =>
+  value === "retracted" || value === "withdrawn_preprint";
 
 /** Where each kind of label comes from: one line per kind, since the core doesn't record which source set it (D144). */
 export const labelOrigin = {

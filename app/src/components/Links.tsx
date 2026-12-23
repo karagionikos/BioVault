@@ -4,15 +4,36 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commands, type End, type Link, type NodeRef } from "../bindings.gen";
 import { endMeta, groupLinks, oneWay, seenFrom, typeOf, wordsFrom } from "../lib/links";
-import { count } from "../lib/format";
-import { useShell } from "../state";
+import { count, noticeWords } from "../lib/format";
+import { useShell, type Shell } from "../state";
+import { RetractionBadge } from "./badges";
 import { Empty } from "./feedback";
 import { Section } from "./Frame";
 import { Icon } from "./Icon";
 import { ChangeType } from "./LinkTo";
-import { deleteLink } from "./linkRows";
 import { MenuButton, type MenuItem } from "./overlays";
+import { useLeaving } from "./fresh";
 import { useRowGrid } from "./rowGrid";
+
+/** To Trash, "Moved the link to Trash · Undo" (D200), from its row's More and its Del. */
+function deleteLink(shell: Shell, id: string) {
+  void commands.deleteLink(id).then(
+    () =>
+      shell.toast({
+        text: "Moved the link to Trash",
+        action: {
+          label: "Undo",
+          undo: true,
+          // Refused when the two share a link of that type again: the core says so.
+          run: () =>
+            void commands
+              .restoreLink(id)
+              .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
+        },
+      }),
+    () => shell.toast({ text: "Couldn't delete the link. Nothing changed.", icon: "error" }),
+  );
+}
 
 export function LinksSection({
   node,
@@ -40,10 +61,14 @@ export function LinksSection({
     at: { current: HTMLElement | null };
   } | null>(null);
   const byId = (id: string) => links.find((l) => l.id === id);
+  const { shown, leaving, leave } = useLeaving(links);
   const grid = useRowGrid({
     open: (id) => byId(id) && onOpen(seenFrom(byId(id)!, node).far),
     edit: setEditing,
-    remove: (id) => deleteLink(shell, id),
+    remove: (id) => {
+      leave(id);
+      deleteLink(shell, id);
+    },
   });
   const changed = changing && byId(changing.id);
   const pair = (l: Link) => {
@@ -68,7 +93,7 @@ export function LinksSection({
         </button>
       }
     >
-      {links.length === 0 ? (
+      {shown.length === 0 ? (
         node.kind === "Lead" ? (
           <Empty compact icon="add-link" title="Not linked yet">
             Link a paper or a finding to it, and the lead is resolved.
@@ -79,8 +104,8 @@ export function LinksSection({
           </Empty>
         )
       ) : (
-        <div role="grid" aria-label="Links" className="link-rows" {...grid}>
-          {groupLinks(links, node).map((group) => (
+        <div role="grid" aria-label="Links" className="link-rows" {...grid.props}>
+          {groupLinks(shown, node).map((group) => (
             <div key={group.key} role="rowgroup" aria-label={group.words}>
               <p className={`link-group${group.back ? " back" : ""}`} aria-hidden="true">
                 <Icon name={typeOf(group.kind).icon} />
@@ -128,8 +153,9 @@ export function LinksSection({
                   keys: "Del",
                   danger: true,
                   separatorBefore: true,
-                  onSelect: () => deleteLink(shell, link.id),
+                  onSelect: () => grid.remove(link.id),
                 });
+                const notice = noticeWords(far.retraction);
                 const resolvedThis =
                   node.kind === "Lead" && near.resolved_by === link.id && near.lead === "Resolved";
                 return (
@@ -138,8 +164,8 @@ export function LinksSection({
                     role="row"
                     data-key={link.id}
                     tabIndex={-1}
-                    aria-label={`${wordsFrom(link.kind, !group.back)}: ${far.text}`}
-                    className={`link-row${fresh === link.id ? " fresh" : ""}`}
+                    aria-label={`${wordsFrom(link.kind, !group.back)}: ${far.text}${notice ? `${/[.?!]$/.test(far.text) ? "" : "."} ${notice}.` : ""}`}
+                    className={`link-row${fresh === link.id ? " fresh" : ""}${leaving.has(link.id) ? " leaving" : ""}`}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest(".row-actions,textarea")) return;
                       onOpen(far);
@@ -149,7 +175,7 @@ export function LinksSection({
                       {far.kind === "Paper" ? (
                         <span className="row-title">{far.text || "Untitled"}</span>
                       ) : (
-                        <span className="row-words">
+                        <span className={`row-words${far.lead === "Resolved" ? " resolved" : ""}`}>
                           {far.kind === "Lead" && <Icon name="lead" />}
                           <span className="clamp">{far.text}</span>
                         </span>
@@ -158,6 +184,7 @@ export function LinksSection({
                         {near.kind === "Finding" && (
                           <span className="stronger">From your finding {near.number ?? 1} · </span>
                         )}
+                        <RetractionBadge value={far.retraction} />
                         {endMeta(far, link)}
                         {resolvedThis && " · resolved this lead"}
                       </span>
@@ -234,12 +261,6 @@ export function WordsField({
     el?.focus();
     el?.setSelectionRange(el.value.length, el.value.length);
   }, []);
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
-  }, [text]);
   const finish = (keep: boolean) => {
     if (over.current) return;
     over.current = true;
@@ -283,7 +304,8 @@ export function WordsField({
         className="your-words words-field"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => finish(true)}
+        // Not left: another window in front.
+        onBlur={(e) => e.target !== document.activeElement && finish(true)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
@@ -334,6 +356,7 @@ export function FindingLinks({
               >
                 <Icon name={typeOf(link.kind).icon} />
                 <span className="link-meta">{group.words}</span>
+                <RetractionBadge value={far.retraction} />
                 <span className={far.kind === "Paper" ? "row-title" : "row-words"}>{far.text}</span>
               </button>
             </li>
