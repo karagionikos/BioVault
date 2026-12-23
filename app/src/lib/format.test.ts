@@ -24,6 +24,9 @@ describe("names and authors", () => {
     expect(shortName("E Ferracioli-Oda")).toBe("Ferracioli-Oda E");
     expect(shortName("Michael H. Bloch")).toBe("Bloch MH");
     expect(shortName("J.A. van der Berg")).toBe("van der Berg JA");
+    expect(shortName("Franco De Crescenzo")).toBe("De Crescenzo F");
+    expect(shortName("Eus J.W. Van Someren")).toBe("Van Someren EJW");
+    expect(shortName("Di Wang")).toBe("Wang D");
     expect(shortName("Jean-Pierre Dupont")).toBe("Dupont JP");
     expect(shortName("European Sleep Research Society")).toBe("European Sleep Research Society");
     expect(shortName("Cochrane")).toBe("Cochrane");

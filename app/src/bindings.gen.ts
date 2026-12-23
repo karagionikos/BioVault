@@ -418,9 +418,9 @@ export type End = {
 	/**  Its paper's authors and year, for "Ferracioli-Oda 2013". */
 	authors: string[],
 	year: number | null,
-	/**  Its paper's status and whether it's retracted, for the dot. */
+	/**  Its paper's status and retraction label, for the dot and the badge; `none` for a lead (D216). */
 	status: Status | null,
-	retracted: boolean,
+	retraction: Retraction,
 	/**  A lead's state, and the link that resolved it. */
 	lead: LeadState | null,
 	resolved_by: string | null,

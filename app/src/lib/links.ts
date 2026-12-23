@@ -72,6 +72,10 @@ export function endMeta(end: End, link?: Link): string {
   return link && end.resolved_by === link.id ? "Lead · resolved by this link" : "Lead · resolved";
 }
 
+/** What resolved a lead: the paper or finding at the other end of that link. */
+export const resolver = ({ id, resolved_by: by }: Lead): End | null =>
+  by && (by.from.id === id ? by.to : by.from);
+
 /** Whose links a list shows: a paper with its findings', or a lead. */
 export const isNear = (end: End, node: NodeRef) =>
   node.kind === "Paper" ? end.paper === node.id : end.kind === node.kind && end.id === node.id;

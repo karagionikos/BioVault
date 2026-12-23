@@ -4,14 +4,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commands, type End, type Link, type NodeRef } from "../bindings.gen";
 import { endMeta, groupLinks, oneWay, seenFrom, typeOf, wordsFrom } from "../lib/links";
-import { count } from "../lib/format";
+import { count, noticeWords } from "../lib/format";
 import { useShell } from "../state";
+import { RetractionBadge } from "./badges";
 import { Empty } from "./feedback";
 import { Section } from "./Frame";
 import { Icon } from "./Icon";
 import { ChangeType } from "./LinkTo";
 import { deleteLink } from "./linkRows";
 import { MenuButton, type MenuItem } from "./overlays";
+import { useLeaving } from "./fresh";
 import { useRowGrid } from "./rowGrid";
 
 export function LinksSection({
@@ -40,10 +42,14 @@ export function LinksSection({
     at: { current: HTMLElement | null };
   } | null>(null);
   const byId = (id: string) => links.find((l) => l.id === id);
+  const { shown, leaving, leave } = useLeaving(links);
   const grid = useRowGrid({
     open: (id) => byId(id) && onOpen(seenFrom(byId(id)!, node).far),
     edit: setEditing,
-    remove: (id) => deleteLink(shell, id),
+    remove: (id) => {
+      leave(id);
+      deleteLink(shell, id);
+    },
   });
   const changed = changing && byId(changing.id);
   const pair = (l: Link) => {
@@ -68,7 +74,7 @@ export function LinksSection({
         </button>
       }
     >
-      {links.length === 0 ? (
+      {shown.length === 0 ? (
         node.kind === "Lead" ? (
           <Empty compact icon="add-link" title="Not linked yet">
             Link a paper or a finding to it, and the lead is resolved.
@@ -79,8 +85,8 @@ export function LinksSection({
           </Empty>
         )
       ) : (
-        <div role="grid" aria-label="Links" className="link-rows" {...grid}>
-          {groupLinks(links, node).map((group) => (
+        <div role="grid" aria-label="Links" className="link-rows" {...grid.props}>
+          {groupLinks(shown, node).map((group) => (
             <div key={group.key} role="rowgroup" aria-label={group.words}>
               <p className={`link-group${group.back ? " back" : ""}`} aria-hidden="true">
                 <Icon name={typeOf(group.kind).icon} />
@@ -128,8 +134,9 @@ export function LinksSection({
                   keys: "Del",
                   danger: true,
                   separatorBefore: true,
-                  onSelect: () => deleteLink(shell, link.id),
+                  onSelect: () => grid.remove(link.id),
                 });
+                const notice = noticeWords(far.retraction);
                 const resolvedThis =
                   node.kind === "Lead" && near.resolved_by === link.id && near.lead === "Resolved";
                 return (
@@ -138,8 +145,8 @@ export function LinksSection({
                     role="row"
                     data-key={link.id}
                     tabIndex={-1}
-                    aria-label={`${wordsFrom(link.kind, !group.back)}: ${far.text}`}
-                    className={`link-row${fresh === link.id ? " fresh" : ""}`}
+                    aria-label={`${wordsFrom(link.kind, !group.back)}: ${far.text}${notice ? `${/[.?!]$/.test(far.text) ? "" : "."} ${notice}.` : ""}`}
+                    className={`link-row${fresh === link.id ? " fresh" : ""}${leaving.has(link.id) ? " leaving" : ""}`}
                     onClick={(e) => {
                       if ((e.target as HTMLElement).closest(".row-actions,textarea")) return;
                       onOpen(far);
@@ -149,7 +156,7 @@ export function LinksSection({
                       {far.kind === "Paper" ? (
                         <span className="row-title">{far.text || "Untitled"}</span>
                       ) : (
-                        <span className="row-words">
+                        <span className={`row-words${far.lead === "Resolved" ? " resolved" : ""}`}>
                           {far.kind === "Lead" && <Icon name="lead" />}
                           <span className="clamp">{far.text}</span>
                         </span>
@@ -158,6 +165,7 @@ export function LinksSection({
                         {near.kind === "Finding" && (
                           <span className="stronger">From your finding {near.number ?? 1} · </span>
                         )}
+                        <RetractionBadge value={far.retraction} />
                         {endMeta(far, link)}
                         {resolvedThis && " · resolved this lead"}
                       </span>
@@ -334,6 +342,7 @@ export function FindingLinks({
               >
                 <Icon name={typeOf(link.kind).icon} />
                 <span className="link-meta">{group.words}</span>
+                <RetractionBadge value={far.retraction} />
                 <span className={far.kind === "Paper" ? "row-title" : "row-words"}>{far.text}</span>
               </button>
             </li>

@@ -110,9 +110,9 @@ pub struct End {
     /// Its paper's authors and year, for "Ferracioli-Oda 2013".
     pub authors: Vec<String>,
     pub year: Nullable<i32>,
-    /// Its paper's status and whether it's retracted, for the dot.
+    /// Its paper's status and retraction label, for the dot and the badge; `none` for a lead (D216).
     pub status: Nullable<Status>,
-    pub retracted: bool,
+    pub retraction: Retraction,
     /// A lead's state, and the link that resolved it.
     pub lead: Nullable<LeadState>,
     pub resolved_by: Nullable<Uuid>,
@@ -242,7 +242,7 @@ pub(crate) fn end(conn: &Connection, node: NodeRef) -> Result<Option<End>> {
             authors: Vec::new(),
             year: None,
             status: None,
-            retracted: false,
+            retraction: Retraction::Clear,
             lead: Some(leads::state(by)),
             resolved_by: by,
         }));
@@ -284,10 +284,7 @@ pub(crate) fn end(conn: &Connection, node: NodeRef) -> Result<Option<End>> {
         authors: paper.record.authors.into_iter().map(|a| a.name).collect(),
         year: paper.record.year,
         status: Some(paper.status),
-        retracted: matches!(
-            paper.labels.retraction,
-            Retraction::Retracted | Retraction::WithdrawnPreprint
-        ),
+        retraction: paper.labels.retraction,
         lead: None,
         resolved_by: None,
     }))
@@ -655,7 +652,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::oplog::base_of;
+    use crate::{oplog::base_of, papers::LabelKind};
 
     fn vault() -> Vault {
         Vault::open(Path::new(":memory:")).unwrap()
@@ -740,6 +737,24 @@ mod tests {
         vault.restore_link(first.id).unwrap();
         assert_eq!(counts(&vault), [3, 2]);
         assert_eq!(ids(vault.links(a).unwrap()), all, "in its place");
+    }
+
+    /// The badge names the label, so a withdrawn preprint is never called retracted (D216).
+    #[test]
+    fn an_end_carries_its_papers_retraction_label_yours_first_and_a_lead_none() {
+        let mut vault = vault();
+        let a = paper(&mut vault, "A", "A", 2013);
+        let b = paper(&mut vault, "B", "B", 2014);
+        let f = finding(&mut vault, b, "", "T");
+        let l = lead(&mut vault, "Claim");
+        vault
+            .set_label(b.id, LabelKind::Retraction, Some("withdrawn_preprint"))
+            .unwrap();
+        let made = vault.create_link(a, b, LinkType::Supports, "").unwrap();
+        assert_eq!(made.link.to.retraction, Retraction::WithdrawnPreprint);
+        let made = vault.create_link(f, l, LinkType::Supports, "").unwrap();
+        assert_eq!(made.link.from.retraction, Retraction::WithdrawnPreprint);
+        assert_eq!(made.link.to.retraction, Retraction::Clear);
     }
 
     #[test]

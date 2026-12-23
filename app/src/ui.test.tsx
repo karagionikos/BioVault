@@ -67,7 +67,7 @@ import App from "./App";
 import { savedToast } from "./adder";
 import { AddPopover } from "./adding";
 import type { Paper, PaperRow, SourceRecord } from "./bindings.gen";
-import { MenuButton, Tip } from "./components/overlays";
+import { Dialog, MenuButton, Tip } from "./components/overlays";
 import { PaperGrid, type Row } from "./components/PaperList";
 import { PaperView } from "./components/PaperView";
 import { SettingsDialog } from "./dialogs/SettingsDialog";
@@ -367,6 +367,23 @@ describe("Esc closes the topmost thing first (D140)", () => {
     expect(page).toHaveBeenCalledTimes(1);
   });
 
+  it("a press beside a dialog's controls leaves the focus in it, so Esc still closes it (D219)", () => {
+    const { container } = render(
+      <Dialog title="Discard?" onCancel={() => {}} footer={<button type="button">Cancel</button>}>
+        Words
+      </Dialog>,
+    );
+    expect(fireEvent.mouseDown(container.querySelector(".scrim")!)).toBe(false);
+    // On its words, the dialog or its heading takes it; Shift Tab from there stays inside.
+    const dialog = screen.getByRole("dialog");
+    for (const at of [dialog, screen.getByRole("heading", { name: "Discard?" })]) {
+      at.focus();
+      expect(document.activeElement).toBe(at);
+      fireEvent.keyDown(at, { key: "Tab", shiftKey: true });
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancel" }));
+    }
+  });
+
   it("a menu's arrows move through its items, and choosing one gives focus back first (Menu)", () => {
     const chosen: string[] = [];
     const item = (label: string) => ({
@@ -383,6 +400,15 @@ describe("Esc closes the topmost thing first (D140)", () => {
     press("End");
     expect(at()).toBe("Three");
     press("ArrowDown");
+    expect(at()).toBe("One");
+    // A letter goes to the next item that starts with it, round and round.
+    press("t");
+    expect(at()).toBe("Two");
+    press("T");
+    expect(at()).toBe("Three");
+    press("t");
+    expect(at()).toBe("Two");
+    press("o");
     expect(at()).toBe("One");
     fireEvent.click(document.activeElement!);
     expect(chosen).toEqual(["One, from More"]);
@@ -812,6 +838,14 @@ describe("the shell's regions (D140)", () => {
     expect(document.activeElement).toBe(sleep);
     fireEvent.keyDown(sleep, { key: "F6" });
     expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    // A message with nothing to press is passed over, not a place F6 stops at (D218).
+    const message = document.createElement("div");
+    message.dataset.region = "toast";
+    message.textContent = "Processed";
+    document.body.append(message);
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "F6" });
+    expect(document.querySelector(".sidebar")!.contains(document.activeElement)).toBe(true);
+    message.remove();
   });
 });
 

@@ -20,7 +20,7 @@ import {
   type LinkType,
   type NodeRef,
 } from "../bindings.gen";
-import { count } from "../lib/format";
+import { count, isRetracted } from "../lib/format";
 import {
   capital,
   compactMeta,
@@ -33,7 +33,7 @@ import {
   typeOf,
 } from "../lib/links";
 import { openedLately, useShell } from "../state";
-import { StatusDot } from "./badges";
+import { RetractionBadge, StatusDot } from "./badges";
 import { Empty } from "./feedback";
 import { Icon } from "./Icon";
 import { Popover } from "./overlays";
@@ -335,7 +335,7 @@ function TargetRow({
       onClick={onPick}
     >
       {end.kind === "Paper" ? (
-        <StatusDot status={end.status ?? "Inbox"} retracted={end.retracted} />
+        <StatusDot status={end.status ?? "Inbox"} retracted={isRetracted(end.retraction)} />
       ) : (
         <Icon name={end.kind === "Lead" ? "lead" : "finding"} />
       )}
@@ -343,13 +343,16 @@ function TargetRow({
         <Marked text={end.text || "Untitled"} words={words} />
       </span>
       <span className="link-meta">
-        {meta}
-        {linked.length > 0 && (
-          <span className="stronger">
-            {" "}
-            · Linked · {linked.map((kind) => typeOf(kind).name).join(", ")}
-          </span>
-        )}
+        <RetractionBadge value={end.retraction} />
+        <span>
+          {meta}
+          {linked.length > 0 && (
+            <span className="stronger">
+              {" "}
+              · Linked · {linked.map((kind) => typeOf(kind).name).join(", ")}
+            </span>
+          )}
+        </span>
       </span>
     </div>
   );
@@ -439,6 +442,12 @@ function TypePicker({
   const read = back && kind && oneWay(kind) ? sentence(kind, names[1], names[0]) : null;
   const says = read ?? sentence(kind, names[0], names[1]);
   const inNote = (e: KeyboardEvent) => e.target === field.current;
+  const meta = (
+    <span className="link-meta">
+      <RetractionBadge value={to.retraction} />
+      {endMeta(to)}
+    </span>
+  );
   return (
     <div
       className="link-picker"
@@ -482,11 +491,11 @@ function TypePicker({
         ) : (
           <>
             {/* A paper under its title; your words under where they're from (LinkTypePicker). */}
-            {to.kind !== "Paper" && <span className="link-meta">{endMeta(to)}</span>}
+            {to.kind !== "Paper" && meta}
             <span className={to.kind === "Paper" ? "row-title" : "row-words"}>
               {to.text || "Untitled"}
             </span>
-            {to.kind === "Paper" && <span className="link-meta">{endMeta(to)}</span>}
+            {to.kind === "Paper" && meta}
           </>
         )}
       </div>

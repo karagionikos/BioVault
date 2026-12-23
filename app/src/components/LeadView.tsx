@@ -13,7 +13,8 @@ import {
 } from "../bindings.gen";
 import { DiscardDialog } from "../dialogs/CompareDialog";
 import { count } from "../lib/format";
-import { address, leadLine } from "../lib/links";
+import { address, leadLine, resolver } from "../lib/links";
+import { RetractionBadge } from "./badges";
 import { afterLeaving, leaving, useShell, useVault } from "../state";
 import { AttachmentsSection } from "./Attachments";
 import { Empty } from "./feedback";
@@ -143,7 +144,7 @@ export function LeadView({
     authors: [],
     year: null,
     status: null,
-    retracted: false,
+    retraction: "none",
     lead: lead.state,
     resolved_by: lead.resolved_by?.id ?? null,
   };
@@ -187,6 +188,7 @@ export function LeadView({
               <p className={`state-line lead-state${resolved ? " resolved" : ""}`}>
                 <Icon name="lead" />
                 <span>{lead ? leadLine(lead) : "New lead"}</span>
+                <RetractionBadge value={lead ? resolver(lead)?.retraction : undefined} />
               </p>
               {editing ? (
                 <ClaimEditor

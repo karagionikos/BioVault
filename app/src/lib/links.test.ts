@@ -24,7 +24,7 @@ const end = (over: Partial<End>): End => ({
   authors: ["Eduardo Ferracioli-Oda", "Ahmad Qawasmi", "Michael H Bloch"],
   year: 2013,
   status: "Processed",
-  retracted: false,
+  retraction: "none",
   lead: null,
   resolved_by: null,
   ...over,

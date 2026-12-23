@@ -44,7 +44,13 @@ export function TitleBar() {
   };
   // No Tab stops, as in Windows' own apps; Alt Space opens the system menu.
   return (
-    <div className={`titlebar${behind ? " behind" : ""}`} {...movesWindow}>
+    <div
+      className={`titlebar${behind ? " behind" : ""}`}
+      {...movesWindow}
+      // An open dialog keeps the focus (D219). Without one a press leaves the field you're in, which
+      // saves it before Close closes the window.
+      onMouseDown={(e) => document.querySelector(".scrim") && e.preventDefault()}
+    >
       <button
         type="button"
         tabIndex={-1}

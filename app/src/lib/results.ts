@@ -2,6 +2,7 @@
 // source chips and the announcement give (D160). Pure functions, so the tests need no DOM.
 
 import type { Source, SourceRecord, Species, StudyType } from "../bindings.gen";
+import { isRetracted } from "./format";
 
 export type Filters = {
   source: Source | "All";
@@ -63,7 +64,7 @@ export function applyFilters(
       if (f.studyTypes.length && !f.studyTypes.includes(r.labels.study_type)) return false;
       if (f.species.length && !f.species.includes(r.labels.species)) return false;
       if (f.peerReviewedOnly && r.labels.peer_review !== "peer_reviewed") return false;
-      const retracted = ["retracted", "withdrawn_preprint"].includes(r.labels.retraction);
+      const retracted = isRetracted(r.labels.retraction);
       if (f.hideRetracted && retracted) return false;
       return true;
     });

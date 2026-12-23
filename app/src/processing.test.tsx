@@ -197,6 +197,34 @@ describe("processing (S6, D184)", () => {
     expect(screen.queryByRole("button", { name: "Process" })).toBeNull();
   });
 
+  it("P does what Process does, from the list too; never while typing, in the tree or a dialog (D217)", async () => {
+    core.commands.paper.mockResolvedValue(paper());
+    core.commands.processing.mockResolvedValue({ findings: [], categories: [] });
+    const { container } = withShell(
+      <>
+        <input aria-label="Search" />
+        <div role="tree">
+          <div role="treeitem" tabIndex={0} aria-selected={false} />
+        </div>
+        <button type="button">In the list</button>
+        <PaperView target={{ kind: "paper", id: "p1" }} focusKey={0} onClose={() => {}} />
+      </>,
+    );
+    await screen.findByRole("button", { name: "Process" });
+    const started = () => screen.queryByRole("textbox", { name: /^Takeaway/ });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Search" }), { key: "p" });
+    fireEvent.keyDown(screen.getByRole("treeitem"), { key: "p" });
+    const list = screen.getByRole("button", { name: "In the list" });
+    fireEvent.keyDown(list, { key: "p", ctrlKey: true });
+    container.insertAdjacentHTML("beforeend", `<div class="scrim"></div>`);
+    fireEvent.keyDown(list, { key: "p" });
+    expect(started()).toBeNull();
+    container.querySelector(".scrim")!.remove();
+    // A Greek keyboard sends π from the same key.
+    fireEvent.keyDown(list, { key: "π", code: "KeyP" });
+    expect(document.activeElement).toBe(started());
+  });
+
   it("Process pressed and left behind leaves nothing: the paper starts over next time", async () => {
     core.commands.vault.mockImplementation(() =>
       Promise.resolve([row("p1", "Meta", [], "Inbox"), row("p2", "Next", [], "Inbox")]),
@@ -428,6 +456,28 @@ describe("a processed row on the Inbox page (D148)", () => {
     rerender(page(true));
     expect(screen.queryByText("Meta")).toBeNull();
     expect(screen.queryByRole("heading", { level: 2, name: /Meta-analysis/ })).toBeNull();
+  });
+
+  it("folds away when you go on to another paper, whose row then stays the same way", async () => {
+    let inbox = [row("p1", "Meta", ["m"], "Inbox"), row("p2", "Next", [], "Inbox")];
+    core.commands.inbox.mockImplementation(() => Promise.resolve(inbox));
+    core.commands.paper.mockImplementation(() => Promise.resolve(paper()));
+    core.commands.processing.mockResolvedValue({ findings: [], categories: [] });
+    render(
+      <ShellContext.Provider value={shell}>
+        <Inbox active request={null} anyPapers />
+      </ShellContext.Provider>,
+    );
+    fireEvent.click(await screen.findByText("Meta"));
+    await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
+    inbox = inbox.slice(1);
+    await act(async () => core.send("vaultChanged", null));
+    fireEvent.click(screen.getByText("Next"));
+    expect(screen.getByText("Meta").closest("[role=row]")!.classList).toContain("leaving");
+    await waitFor(() => expect(screen.queryByText("Meta")).toBeNull());
+    inbox = [];
+    await act(async () => core.send("vaultChanged", null));
+    expect(screen.getByText("Next")).toBeTruthy();
   });
 });
 
