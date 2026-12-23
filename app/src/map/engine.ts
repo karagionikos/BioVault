@@ -144,6 +144,7 @@ export class Engine {
   put(id: string, at: Point) {
     const dot = this.graph.dots.get(id);
     if (dot) Object.assign(dot, { x: at.x, y: at.y });
+    delete this.motions.get(id)?.move;
     this.redraw();
   }
 
@@ -260,7 +261,9 @@ export class Engine {
         this.motion(dot.id).grow = { ...run(soon), start: old.radius, end: dot.radius };
         dot.radius = old.radius;
       }
-      if (moves && glide && (old.x !== dot.x || old.y !== dot.y)) {
+      // Under your hand: neither the vault's old place nor the layout's new one takes it away.
+      if (dot.id === this.dragged) Object.assign(dot, { x: old.x, y: old.y });
+      else if (moves && glide && (old.x !== dot.x || old.y !== dot.y)) {
         const start = { x: old.x, y: old.y };
         const end = { x: dot.x, y: dot.y };
         this.motion(dot.id).move = { ...run(num("map-duration-tidy")), start, end };

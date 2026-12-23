@@ -1656,6 +1656,21 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D73, D124, D171, D195, D211, D226, D229, D231.
 
+- ✅ D233 (my calls) **Step 1.7's closing review.** Nikos asked for a review of the whole step before closing it, and for every finding to be fixed. Each bug has a test that failed first.
+
+  **Two rules say more now:**
+  - **Undo after Tidy up leaves a dot you put down since.** Tidy up moves nothing pinned, so a dot pinned by then is your own doing, and its Undo isn't about it (D195).
+  - **A paper processed on a page without the map settles at once, and again with each link you add there.** Nobody sees it move. The map knew only what was open on the map, so in the Inbox the dot went early and links added after that didn't count (D230). Waiting there until you leave it would lose the move if you close BioVault first. On the map it waits as before, now also when the paper is open at one of its findings.
+
+  **Fixed:**
+  - After following a link in the paper view, opening again what you came from did nothing: on the map its dot was selected while the paper view kept the other paper. The same from the lists, since step 1.5 (D200). Each opening now starts a new way back.
+  - "See it on the map" played again, and moved the camera, each time you came back to the map. D136 says once.
+  - A dot you hold stays under your pointer while the vault changes or Tidy up ends. It went back, and was pinned there.
+  - On the map a dot didn't fill when its moment had waited for you to stop typing and nothing else changed after that (D184).
+  - Home → Map → Home within one move cut the way back short (D145).
+
+  Refines D136, D145, D184, D195, D200, D230.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

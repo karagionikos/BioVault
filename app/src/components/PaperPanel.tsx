@@ -33,6 +33,7 @@ export function PaperPanel({
   finding,
   related,
   onShown,
+  opening,
   ...view
 }: {
   target: PanelTarget;
@@ -41,6 +42,11 @@ export function PaperPanel({
   onEditing: (paper: Paper | null) => void;
   /** A new lead was kept: its claim has text. */
   onLeadCreated?: (id: string) => void;
+  /**
+   * Changes each time the page opens something, the same paper too: the way back starts over. By default
+   * `focusKey`, for a page that always takes the focus with it.
+   */
+  opening?: number;
   /** What it shows, as you follow links in it: the map goes with it (D33). */
   onShown?: (id: string) => void;
   /** The open lead is deleted: the page closes it, and says so. */
@@ -54,7 +60,9 @@ export function PaperPanel({
     target.kind === "lead"
       ? { kind: "Lead", id: target.id ?? "" }
       : { kind: "Paper", id: target.kind === "paper" ? target.id : "" };
-  const trail = useTrail(`${root.kind}${root.id}`);
+  // Its row's menu can ask something of the lead you followed a link from.
+  const asked = target.kind === "lead" ? target.ask?.n : 0;
+  const trail = useTrail([root.kind, root.id, opening ?? view.focusKey, asked].join(" "));
   const shownId = trail.at?.finding ?? trail.at?.id ?? (finding || root.id);
   useEffect(() => {
     if (shownId) onShown?.(shownId);

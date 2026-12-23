@@ -40,7 +40,7 @@ The map is BioVault's signature view (D33): you should be able to watch it grow 
 - **New dots** start next to the centroid of what they link to (or their category's centroid; or the map's edge if unlinked), then the simulation runs briefly around them only — existing dots barely move.
 - **Drag to pin** a dot where you want it. Pinned dots never move except by you. A pinned dot shows the `pin` icon (12, `text-tertiary`) only on hover or selection, and a dragged dot draws on top of everything (D169).
 - **Shift-drag to link:** Shift-dragging from one dot to another draws a link, then you pick its type; a **Link to…** action does the same from the keyboard (D98). While you drag, a valid target shows the halo (D169); dropping on it opens the link type picker, and Esc or empty ground cancels (D196). Clicking a link opens a popover with its two ends, your note, Change type and Delete (D195).
-- **Tidy up** re-runs the full layout for unpinned dots, animated, about 1 s, with an **Undo** for the whole tidy-up ("Tidied up · Undo", D195).
+- **Tidy up** re-runs the full layout for unpinned dots, animated, about 1 s, with an **Undo** for the whole tidy-up ("Tidied up · Undo", D195), except a dot you put down since (D233).
 - **Write policy:** positions are recorded when the simulation settles or a drag ends — never per frame.
 
 ## Focus mode & navigation (D33)

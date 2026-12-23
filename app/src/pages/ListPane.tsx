@@ -1,7 +1,7 @@
 // The list pane (S8, D123, D140, D173, D186): the Vault, every paper newest saved first, and
-// Categories, the tree; opening a category shows its sub-categories, then its papers and theirs. From
-// step 1.6 its field finds papers, findings and leads by words or by meaning (D211). Before step 1.7 it opens over Home's dotted ground (D111). A paper opens in the paper
-// view on the right, and the pane stays.
+// Categories, the tree; opening a category shows its sub-categories, then its papers and theirs. Its
+// field finds papers, findings and leads by words or by meaning (D211). It lies over the map, where what
+// it shows stays bright (D195). A paper opens in the paper view on the right, and the pane stays.
 
 import {
   useCallback,

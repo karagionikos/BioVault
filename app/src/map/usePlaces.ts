@@ -74,11 +74,12 @@ export function usePlaces(
         .map(([id, p]) => [id, { ...p, pinned: false }]),
     );
 
-  /** Asks the layout: every unpinned dot, or `only` some. */
+  /** Asks the layout: every unpinned dot, or `only` some of them. */
   const lay = useCallback(async (only?: string[]) => {
     const { data, categories, status, placeOf } = now.current;
-    if (!data) return {};
-    return unpinned(await arrange(layoutTask(data, categories, placeOf, status, only)));
+    const free = only?.filter((id) => !placeOf(id)?.pinned);
+    if (!data || free?.length === 0) return {};
+    return unpinned(await arrange(layoutTask(data, categories, placeOf, status, free)));
   }, []);
 
   // New dots find their place: the whole vault, the first time.

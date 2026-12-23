@@ -27,6 +27,8 @@ export type How = "click" | "enter" | "keys" | "map";
 export function useSpace() {
   const shell = useShell();
   const [opened, setOpened] = useState<(Opened & { quick: boolean }) | null>(null);
+  /** Grows with each opening, also of what is open: a link followed from it is left behind. */
+  const [opening, setOpening] = useState(0);
   /** The open paper, entered by hand, whose details are being edited (D150). */
   const [editing, setEditing] = useState<Paper | null>(null);
   const [focusTitle, setFocusTitle] = useState(0);
@@ -41,6 +43,7 @@ export function useSpace() {
 
   const show = useCallback((to: Opened | null, how: How = "click") => {
     setOpened(to && { ...to, quick: how === "keys" });
+    setOpening((n) => n + 1);
     if (to && (how === "click" || how === "enter")) setFocusTitle((n) => n + 1);
   }, []);
   const open = (to: Opened, how: How) =>
@@ -50,6 +53,7 @@ export function useSpace() {
     });
   return {
     opened,
+    opening,
     show,
     open,
     editing,

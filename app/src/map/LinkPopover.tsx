@@ -10,6 +10,7 @@ import { Popover } from "../components/overlays";
 import { deleteLink } from "../components/unlink";
 import { endMeta, oneWay, typeOf } from "../lib/links";
 import { useShell } from "../state";
+import { typesBetween } from "./graph";
 
 export function LinkPopover({
   anchor,
@@ -56,13 +57,7 @@ export function LinkPopover({
         align="center"
         link={link}
         near={link.from}
-        taken={data.links
-          .filter(
-            (l) =>
-              l.id !== id &&
-              [l.from.id, l.to.id].every((end) => end === line.from.id || end === line.to.id),
-          )
-          .map((l) => l.kind)}
+        taken={typesBetween(data, line.from.id, line.to.id, id)}
         // Back to the popover with what you saved, its note included: never the old words.
         onClose={() =>
           void read()

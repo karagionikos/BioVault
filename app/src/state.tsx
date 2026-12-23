@@ -203,30 +203,35 @@ export function useLookup(paper: string | null): Lookup | null {
 // takeaway and a category; the interface plays the moment then, but never under your typing.
 // Until it plays, the paper is held: lists and the sidebar's count still show it in the Inbox.
 // Once played, its row's dot fills.
-const held = new Set<string>();
+let held: ReadonlySet<string> = new Set();
 /** Held papers the core already calls processed: the sidebar's count keeps them in the Inbox. */
 const heldDone = new Set<string>();
 const played = new Set<string>();
 const momentWatchers = new Set<() => void>();
 const tell = () => momentWatchers.forEach((w) => w());
+/** A new set when it changes, so the map, which is drawn from it, is drawn again. */
+function hold(id: string, on: boolean) {
+  if (held.has(id) === on) return;
+  held = new Set(on ? [...held, id] : [...held].filter((other) => other !== id));
+}
 
 /** Its moment waits, or has played: the same paper open on another page plays it once (D184). */
 export const momentTaken = (id: string) => held.has(id) || played.has(id);
 /** You're typing the takeaway of a paper that has a category: if it becomes processed, wait. */
 export function holdMoment(id: string, done = false) {
-  held.add(id);
+  hold(id, true);
   if (done) heldDone.add(id);
   tell();
 }
 export function playMoment(id: string) {
-  held.delete(id);
+  hold(id, false);
   heldDone.delete(id);
   played.add(id);
   tell();
 }
 /** Nothing to play (it isn't processed), or it went back to the Inbox: its next moment plays again. */
 export function forgetMoment(id: string) {
-  held.delete(id);
+  hold(id, false);
   heldDone.delete(id);
   played.delete(id);
   tell();

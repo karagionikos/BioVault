@@ -23,7 +23,7 @@ import { shownStatus } from "../lib/processing";
 import { useMoments, useShell } from "../state";
 import { MapChrome } from "./MapChrome";
 import { toMap, type Direction, type Point } from "./geometry";
-import { buildGraph, dotFor, endOf, NEW_LEAD, type Dot, type Graph } from "./graph";
+import { buildGraph, dotFor, endOf, NEW_LEAD, typesBetween, type Dot, type Graph } from "./graph";
 import { Engine, type Hit } from "./engine";
 import { HoverCard } from "./HoverCard";
 import { LinkPopover } from "./LinkPopover";
@@ -299,17 +299,23 @@ export function MapView({
     unseen.current = { arrived: new Set(), processed: new Set() };
   }, [engine, live, home]);
 
-  // A processed paper settles near its links (Flow 1), never while you have it open.
+  // A processed paper settles near its links (Flow 1), never while you have it open on the map. On a page
+  // without the map nobody sees it move: it goes at once, and again with each link you add there (D233).
+  const unseenHere = !live && !home;
+  const openDot = opened && dotFor(graph, opened.id)?.id;
+  const ready = settling
+    .filter((id) => id !== openDot)
+    .map((id) => [id, ...(graph.near.get(id) ?? [])].join(" "))
+    .join("\n");
   useEffect(() => {
-    const ready = settling.filter((id) => id !== opened?.id);
-    if (!ready.length) return;
+    if (!ready) return;
+    const ids = ready.split("\n").map((line) => line.split(" ")[0]);
     // After its fill and swell.
     const wait = window.setTimeout(
       () => {
-        setSettling((had) => had.filter((id) => !ready.includes(id)));
-        const free = ready.filter((id) => !placeOf(id)?.pinned);
-        if (!free.length) return;
-        void lay(free).then((places) => {
+        if (!unseenHere) setSettling((had) => had.filter((id) => !ids.includes(id)));
+        void lay(ids).then((places) => {
+          if (!Object.keys(places).length) return;
           glide.current = true;
           keep(places);
         });
@@ -317,7 +323,7 @@ export function MapView({
       live ? num("map-duration-settle") : 0,
     );
     return () => window.clearTimeout(wait);
-  }, [settling, opened, placeOf, lay, keep, live]);
+  }, [ready, unseenHere, lay, keep, live]);
 
   useEffect(() => engine.light(home ? null : lit), [engine, lit, home]);
 
@@ -332,8 +338,11 @@ export function MapView({
     engine.center(openId!, quick);
   }, [engine, openId, known, quick, readSeen]);
 
+  // Once for each time you ask (D136): coming back to the map later leaves it as it was.
+  const showed = useRef<typeof show>(null);
   useEffect(() => {
-    if (!show || !live || !dotFor(engine.graph, show.id)) return;
+    if (!show || show === showed.current || !live || !dotFor(engine.graph, show.id)) return;
+    showed.current = show;
     engine.center(show.id);
     engine.fill(show.id);
   }, [engine, show, live]);
@@ -361,6 +370,8 @@ export function MapView({
           keep(
             Object.fromEntries(
               moved.flatMap(([id]) => {
+                // Tidy up moves nothing pinned: you put this one down since.
+                if (engine.graph.dots.get(id)?.pinned) return [];
                 const at = placeOf(id) ?? before[id];
                 return at ? [[id, { x: at.x, y: at.y, pinned: at.pinned }]] : [];
               }),
@@ -799,7 +810,7 @@ export function MapView({
           anchor={point}
           from={ends[0]}
           to={ends[1]}
-          taken={shared(data, open.from, open.to)}
+          taken={typesBetween(data, open.from, open.to)}
           onClose={() => {
             closeOver();
             backToMap();
@@ -858,12 +869,6 @@ function words(graph: Graph, id: string): string {
     .filter(Boolean)
     .join(", ");
 }
-
-/** The types two ends already share. */
-const shared = (data: VaultMap, a: string, b: string) =>
-  data.links
-    .filter((l) => [l.from.id, l.to.id].includes(a) && [l.from.id, l.to.id].includes(b))
-    .map((l) => l.kind);
 
 /** Not to itself, nor between a paper and its own findings (D199). */
 const canLink = (graph: Graph, a: string, b: string) =>

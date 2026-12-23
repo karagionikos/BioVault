@@ -251,6 +251,16 @@ describe("what changes", () => {
     pass(16);
     expect(pen.picture.rings).toEqual(["retracted"]);
   });
+  it("a dot you take while it glides stays in your hand", () => {
+    const moved = vault();
+    moved.papers[1].place = { x: 300, y: 0, pinned: false };
+    engine.setGraph(build(moved), categories, { glide: true });
+    pass(100);
+    engine.hold({ dragged: "b" });
+    engine.put("b", { x: 50, y: 50 });
+    pass(1000);
+    expect(engine.graph.dots.get("b")).toMatchObject({ x: 50, y: 50 });
+  });
   it("draws a dragged dot where you hold it", () => {
     engine.hold({ dragged: "a" });
     engine.put("a", { x: 60, y: 60 });

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { VaultMap } from "../bindings.gen";
-import { buildGraph, dotFor, endOf, layoutTask, nearby } from "./graph";
+import { buildGraph, dotFor, endOf, layoutTask, nearby, typesBetween } from "./graph";
 import { categories, F, finding, mapLink, P, places, vault } from "./vault.fake";
 
 const build = (data: VaultMap, leads = true) =>
@@ -94,6 +94,12 @@ describe("for the layout and the linking popovers", () => {
     expect(task.nodes.map((n) => n.group)).toEqual(["sleep", "sleep", null, null]);
     expect(task.links).toEqual([{ from: "a", to: "b" }]);
     expect(task.nodes.find((n) => n.id === "c")).toMatchObject({ pinned: true, unplaced: false });
+  });
+  it("knows the types two ends share, whichever way they point, and not one end's other links", () => {
+    const data = vault();
+    data.links.push(mapLink("ba", P("b"), P("a"), "Extends"), mapLink("bc", P("b"), P("c")));
+    expect(typesBetween(data, "a", "b")).toEqual(["Supports", "Extends"]);
+    expect(typesBetween(data, "a", "b", "ab")).toEqual(["Extends"]);
   });
   it("names an end as the core does", () => {
     const data = vault();

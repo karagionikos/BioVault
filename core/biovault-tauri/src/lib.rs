@@ -1171,7 +1171,7 @@ fn save_places(core: State<'_, Core>, places: Vec<Placed>) -> Answer<()> {
     core.with(|vault| vault.save_places(&places))
 }
 
-/// The map's Leads layer, on or off (D195): a synced setting.
+/// The map's Leads layer, on or off (D195). Kept on this device until step 1.8 syncs it (D231).
 #[tauri::command]
 fn show_leads(core: State<'_, Core>, shown: bool) -> Answer<()> {
     core.with(|vault| vault.show_leads(shown))

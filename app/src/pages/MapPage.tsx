@@ -175,6 +175,7 @@ export function MapPage({
                   : { kind: "paper", id: opened.id! }
               }
               finding={opened.finding}
+              opening={space.opening}
               focusKey={space.focusTitle}
               onShown={onShown}
               onClose={close}

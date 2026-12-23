@@ -314,3 +314,9 @@ export function endOf(data: VaultMap, id: string): End | null {
     resolved_by: null,
   };
 }
+
+/** The types two ends already share, of links other than `except`. */
+export const typesBetween = (data: VaultMap, a: string, b: string, except?: string): LinkType[] =>
+  data.links
+    .filter((l) => l.id !== except && [a, b].every((id) => id === l.from.id || id === l.to.id))
+    .map((l) => l.kind);

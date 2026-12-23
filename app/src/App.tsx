@@ -106,6 +106,7 @@ export default function App() {
   const online = systemOnline && !offlineReported;
 
   const now = useRef(page);
+  const arriving = useRef<number>(undefined);
   const go = useCallback(async (to: Page, then?: Then) => {
     if (leaving.guard && !(await leaving.guard())) return;
     // Home and the map are one move apart (F8, D145): both stay on screen for its length.
@@ -114,7 +115,8 @@ export default function App() {
     const move = from === "home" && withMap(to) ? "to-map" : withMap(from) && to === "home";
     if (move) {
       setMoving(move === true ? "to-home" : move);
-      window.setTimeout(() => setMoving(null), duration("slow"));
+      window.clearTimeout(arriving.current);
+      arriving.current = window.setTimeout(() => setMoving(null), duration("slow"));
     }
     setPage(to);
     if (to === "find" && then?.query)

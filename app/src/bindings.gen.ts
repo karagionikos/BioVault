@@ -217,7 +217,7 @@ export const commands = {
 	 * them in one write. The map shows them already, so nothing is told to ask again.
 	 */
 	savePlaces: (places: Placed[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_places", { places }, options),
-	/** The map's Leads layer, on or off (D195): a synced setting. */
+	/** The map's Leads layer, on or off (D195). Kept on this device until step 1.8 syncs it (D231). */
 	showLeads: (shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_leads", { shown }, options),
 };
 

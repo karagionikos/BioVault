@@ -753,6 +753,19 @@ describe("a paper's links (C11, D200)", () => {
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
   });
 
+  it("after following a lead's link, the lead's own menu opens it again", async () => {
+    addLead("l1", "Early beats high.");
+    addLink("k1", "Related", P("p2"), L("l1"));
+    db.leads[0].state = "Open";
+    await openInbox();
+    const row = await screen.findByRole("row", { name: /Early beats high/ });
+    fireEvent.click(row);
+    await screen.findByRole("heading", { level: 2, name: "Early beats high." });
+    fireEvent.click(await section("Links").findByRole("row", { name: /Efficacy/ }));
+    await screen.findByRole("heading", { level: 2, name: "Efficacy of melatonin" });
+    await pick(within(row).getByRole("button", { name: "More" }), "Link to");
+    expect(await screen.findByRole("dialog", { name: /^Link/ })).toBeTruthy();
+  });
   it("a finding followed to is focused and tinted for a moment", async () => {
     addLink("k1", "Extends", P("p2"), F("f1"));
     await openPaper("p2");

@@ -5,9 +5,9 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Placed, VaultMap } from "./bindings.gen";
+import type { End, Placed, VaultMap } from "./bindings.gen";
 import type { Shape } from "./map/paint";
-import { categories, vault } from "./map/vault.fake";
+import { categories, F, mapLink, P, row, vault } from "./map/vault.fake";
 
 const core = vi.hoisted(() => {
   const listeners: Record<string, ((event: { payload: unknown }) => void)[]> = {};
@@ -35,6 +35,7 @@ vi.mock("./map/stage", () => import("./map/stage.fake"));
 
 import App from "./App";
 import { pencil, refuse } from "./map/stage.fake";
+import { forgetMoment, holdMoment, playMoment } from "./state";
 
 const { commands } = core;
 let data: VaultMap;
@@ -132,6 +133,58 @@ const openMap = async () => {
   await waitFor(() => expect(pencil.picture.labels.length).toBeGreaterThan(0));
 };
 const saved = () => commands.savePlaces.mock.calls.flatMap(([places]) => places as Placed[]);
+const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
+/** The paper view answers too: each paper as the vault has it, and the link between a and b. */
+const withPapers = () => {
+  const end = (id: string): End => ({
+    kind: "Paper",
+    id,
+    text: `Title of ${id}`,
+    paper: id,
+    number: null,
+    authors: [],
+    year: 2013,
+    status: "Processed",
+    retraction: "none",
+    lead: null,
+    resolved_by: null,
+  });
+  commands.paper.mockImplementation((id: string) => {
+    const { row } = data.papers.find((p) => p.row.id === id)!;
+    return Promise.resolve({
+      id,
+      record: {
+        ...row,
+        sources: ["PubMed"],
+        abstract: "",
+        abstract_parts: [],
+        trial_ids: [],
+        authors: [],
+      },
+      labels: row.labels,
+      own: { study_type: null, species: null, peer_review: null, retraction: null },
+      status: row.status,
+      details_verified: true,
+      saved_at: 0,
+      deleted: false,
+      back: false,
+      read: null,
+    });
+  });
+  answer("processing", () => ({ findings: [], categories: [] }));
+  answer("suggestCategories", () => ({ shown: [], ignored: [] }));
+  answer("attachments", () => []);
+  answer("links", () => [
+    { id: "ab", kind: "Supports", from: end("a"), to: end("b"), note: "", version: "1" },
+  ]);
+};
+const opened = (title: string) =>
+  waitFor(() => expect(document.querySelector(".paper-panel h2")?.textContent).toBe(title));
+/** The core calls c processed, and says that the vault changed. */
+const process = () => {
+  data.papers[2].row.status = "Processed";
+  return act(async () => core.changed());
+};
 
 describe("Home and the map (D102, D145)", () => {
   it("Home's picture is the map with no labels, out of reach", async () => {
@@ -149,6 +202,17 @@ describe("Home and the map (D102, D145)", () => {
     expect(document.activeElement).toBe(
       document.querySelector('.map-dock input[aria-label="Search your vault"]'),
     );
+  });
+  it("back before the first move is over, the way back takes its own time", async () => {
+    document.documentElement.style.setProperty("--duration-slow", "300ms");
+    render(<App />);
+    await waitFor(() => expect(shapes("paper").length).toBe(2));
+    fireEvent.click(nav("Map"));
+    await wait(200);
+    fireEvent.click(nav("Home"));
+    await wait(200);
+    expect(document.querySelector(".home.to-home")).toBeTruthy();
+    await waitFor(() => expect(document.querySelector(".home.to-home")).toBeNull());
   });
   it("other pages have no map behind them", async () => {
     await openMap();
@@ -246,6 +310,31 @@ describe("the dots' places (D73)", () => {
     await screen.findByText("Tidied up");
     expect(data.papers.find((p) => p.row.id === "b")!.place).toEqual(put.place);
   });
+  it("one you hold is pinned where you let go, also when the vault changed meanwhile", async () => {
+    await openMap();
+    const to = { x: at.b().x + 60, y: at.b().y + 40 };
+    drag(at.b(), to);
+    await act(async () => core.changed());
+    fireEvent.pointerUp(picture(), mouse(to));
+    const [{ place }] = saved();
+    expect(place).toMatchObject({ pinned: true });
+    expect(place).not.toMatchObject({ x: 100, y: 0 });
+  });
+  it("Undo after Tidy up leaves one you put down since", async () => {
+    await openMap();
+    act(() => picture().focus());
+    fireEvent.keyDown(picture(), { key: "t" });
+    await screen.findByText("Tidied up");
+    await wait(700);
+    const to = { x: at.b().x + 60, y: at.b().y + 40 };
+    drag(at.b(), to);
+    fireEvent.pointerUp(picture(), mouse(to));
+    const put = saved().at(-1)!;
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(commands.savePlaces).toHaveBeenCalledTimes(3));
+    expect(data.papers[0].place).toEqual(vault().papers[0].place);
+    expect(data.papers[1].place).toEqual(put.place);
+  });
   it("says so when they can't be saved", async () => {
     await openMap();
     commands.savePlaces.mockRejectedValue("damaged");
@@ -275,6 +364,133 @@ describe("opening and focus mode (D33, D93)", () => {
     await waitFor(() => expect(document.querySelector(".paper-panel")).toBeTruthy());
     click({ x: 5, y: 5 });
     expect(document.querySelector(".paper-panel")).toBeTruthy();
+  });
+});
+
+describe("following a link in the paper view (D33, D200)", () => {
+  const follow = async () => {
+    const panel = document.querySelector<HTMLElement>(".paper-panel")!;
+    fireEvent.click(await within(panel).findByRole("row", { name: /Title of b/ }));
+    await opened("Title of b");
+  };
+  it("then the dot you came from: its paper opens again", async () => {
+    withPapers();
+    await openMap();
+    click(at.a());
+    await opened("Title of a");
+    await wait(400);
+    await follow();
+    await wait(400);
+    click(at.a());
+    await opened("Title of a");
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+  });
+  it("then its row in the list: the same", async () => {
+    withPapers();
+    render(<App />);
+    fireEvent.click(nav("Vault"));
+    const row = await screen.findByRole("row", { name: /Title of a/ });
+    fireEvent.click(row);
+    await opened("Title of a");
+    await follow();
+    fireEvent.click(row);
+    await opened("Title of a");
+  });
+});
+
+describe("a paper you process (D93, D136, D230)", () => {
+  afterEach(() => forgetMoment("c"));
+  /** c, unlinked and not pinned, far from the rest. */
+  const far = () => {
+    withPapers();
+    data.papers[2].place = { x: -300, y: 300, pinned: false };
+  };
+  const link = (from: VaultMap["links"][number]["from"]) => {
+    data.links.push(mapLink("cb", from, P("b")));
+    return act(async () => core.changed());
+  };
+  const apart = () => {
+    const [b, c] = [data.papers[1].place!, data.papers[2].place!];
+    return Math.hypot(b.x - c.x, b.y - c.y);
+  };
+  const inInbox = async () => {
+    render(<App />);
+    fireEvent.click(nav("Inbox"));
+    fireEvent.click(await screen.findByRole("row", { name: /Title of c/ }));
+    await opened("Title of c");
+  };
+  it("See it on the map shows it once, and coming back leaves the map as you left it", async () => {
+    withPapers();
+    await inInbox();
+    await process();
+    fireEvent.click(await screen.findByRole("button", { name: "See it on the map" }));
+    await waitFor(() => expect(shapes("paper").length).toBe(3));
+    const c = () => shapes("paper")[2].at;
+    await waitFor(() => expect(c()).toMatchObject({ x: 500, y: 300 }));
+    await wait(800);
+    drag({ x: 5, y: 5 }, { x: 305, y: 205 });
+    fireEvent.pointerUp(picture(), mouse({ x: 305, y: 205 }));
+    await waitFor(() => expect(c().x).toBeGreaterThan(600));
+    const left = { ...c() };
+    fireEvent.click(nav("Find papers"));
+    fireEvent.click(nav("Map"));
+    await wait(500);
+    expect(c()).toEqual(left);
+    expect(shapes("inbox").length).toBe(0);
+  });
+  it("on the map: beside its links once you leave it, never while it's open", async () => {
+    far();
+    await openMap();
+    click(at.c());
+    await opened("Title of c");
+    await process();
+    await link(P("c"));
+    await wait(900);
+    expect(saved()).toEqual([]);
+    fireEvent.keyDown(document.querySelector(".paper-panel")!, { key: "Escape" });
+    await waitFor(() => expect(apart()).toBeLessThan(60), { timeout: 2000 });
+  });
+  it("nor while it's open at one of its findings", async () => {
+    far();
+    data.findings.push({ id: "g", paper: "c", number: 1, text: "Longer", notes: [] });
+    await openMap();
+    click(shapes("finding")[1].at);
+    await opened("Title of c");
+    await process();
+    await link(F("g"));
+    await wait(900);
+    expect(saved()).toEqual([]);
+  });
+  it("in the Inbox, where nobody sees the map: at once, and again with a link you add", async () => {
+    far();
+    await inInbox();
+    await process();
+    await waitFor(() => expect(saved().map((p) => p.node.id)).toContain("c"));
+    expect(apart()).toBeGreaterThan(60);
+    await link(P("c"));
+    await waitFor(() => expect(apart()).toBeLessThan(60));
+  });
+  it("beside one you pinned: where that one is", async () => {
+    far();
+    data.papers[2].place!.pinned = true;
+    const d = row("d", { status: "Inbox", categories: [], findings: 0 });
+    data.papers.push({ row: d, place: { x: 300, y: -300, pinned: false } } as never);
+    await inInbox();
+    data.papers[3].row.status = "Processed";
+    data.links.push(mapLink("cd", P("c"), P("d")));
+    await process();
+    await waitFor(() => expect(saved().map((p) => p.node.id)).toEqual(["d"]));
+    const { x, y } = data.papers[3].place!;
+    expect(Math.hypot(x + 300, y - 300)).toBeLessThan(60);
+  });
+  it("fills once you've stopped typing, also when nothing else changes by then", async () => {
+    await openMap();
+    act(() => holdMoment("c", true));
+    await process();
+    await wait(100);
+    expect(shapes("inbox").length).toBe(1);
+    act(() => playMoment("c"));
+    await waitFor(() => expect(shapes("paper").length).toBe(3));
   });
 });
 
