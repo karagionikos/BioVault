@@ -66,19 +66,19 @@ export function usePlaces(
       .catch(onFail);
   }, []);
 
-  const withPin = (places: Places) =>
+  /** The layout places no pinned dot: one that is pinned by now, you put down while it ran. */
+  const unpinned = (places: Places) =>
     Object.fromEntries(
-      Object.entries(places).map(([id, p]) => [
-        id,
-        { ...p, pinned: now.current.placeOf(id)?.pinned ?? false },
-      ]),
+      Object.entries(places)
+        .filter(([id]) => !now.current.placeOf(id)?.pinned)
+        .map(([id, p]) => [id, { ...p, pinned: false }]),
     );
 
   /** Asks the layout: every unpinned dot, or `only` some. */
   const lay = useCallback(async (only?: string[]) => {
     const { data, categories, status, placeOf } = now.current;
     if (!data) return {};
-    return withPin(await arrange(layoutTask(data, categories, placeOf, status, only)));
+    return unpinned(await arrange(layoutTask(data, categories, placeOf, status, only)));
   }, []);
 
   // New dots find their place: the whole vault, the first time.

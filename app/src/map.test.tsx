@@ -202,6 +202,18 @@ describe("the dots' places (D73)", () => {
     for (const { row, place } of vault().papers)
       if (undone[row.id]) expect(undone[row.id]).toEqual(place);
   });
+  it("Tidy up leaves a dot you put down while it was laying out", async () => {
+    await openMap();
+    act(() => picture().focus());
+    fireEvent.keyDown(picture(), { key: "t" });
+    const to = { x: at.b().x + 60, y: at.b().y + 40 };
+    drag(at.b(), to);
+    fireEvent.pointerUp(picture(), mouse(to));
+    const [put] = saved();
+    expect(put).toMatchObject({ node: { id: "b" }, place: { pinned: true } });
+    await screen.findByText("Tidied up");
+    expect(data.papers.find((p) => p.row.id === "b")!.place).toEqual(put.place);
+  });
   it("says so when they can't be saved", async () => {
     await openMap();
     commands.savePlaces.mockRejectedValue("damaged");

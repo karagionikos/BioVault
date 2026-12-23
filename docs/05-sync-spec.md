@@ -43,6 +43,8 @@ Each add is a member of its own, named by its op. A remove lists in `adds` the a
 
 **`append` (D226, approved by Nikos on 2026-12-23)** adds one entry to an append-only log, today only `suggestion_event`: `value` holds all its fields, as `create`'s does. It's the only action that log takes, and no other kind takes it, so an entry is never changed, deleted or merged. Two devices' answers to one suggestion are both kept, in clock order.
 
+**A dot's place (D231, approved by Nikos on 2026-12-23)** is written by `set_field` on its paper or lead, with `field` `place` and `value` `{x, y, pinned}`: one value, so the three win or lose together. Each dot has an op of its own, also when Tidy up moves all of them, and a dot that didn't move has none. A place isn't a column of the paper or lead: applying it writes `map_position` ([03](03-data-model.md)) and leaves `updated_at` alone. No other kind takes it.
+
 **The interface supplies `base`:** the version of the text the edit started from, sent with the save. That is the version the block showed when you began, and while you keep typing, the version your own last save returned; saves go one at a time, so each has its answer before the next (D189). A version that arrives from a sync while you're in the block is never taken as `base`. If the core looked it up at save time, a sync arriving mid-edit would make the save look sequential and silently overwrite the other device's text (D89).
 
 Ops are stored in `op_log` and applied to tables in HLC order. Applying the same op twice has no effect (idempotent). **The op log is kept in full** — no compaction in v1 (my call): at the target scale it stays small, and the timelapse replays it (D74).
@@ -61,7 +63,7 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 | Category memberships, attachments on an owner, a paper's ignored suggestions (D176), pairs marked not related (D226) | **Observed-remove set** | Add + remove both recorded; a remove only removes the adds it had seen, so a concurrent add survives |
 | Links | Created by `create`; removed by `delete` (→ Trash) | Duplicate two-way links are prevented by normalized pairs; if two devices create the same pair concurrently, keep the earlier, mark the later as merged |
 | Category tree moves | LWW on `parent_id` + **cycle check at apply time** | If applying a move would create a cycle, skip it (deterministic on both devices, so they agree) |
-| Map positions | LWW | Recorded only on settle/drag to avoid flooding the log |
+| Map positions | LWW on the whole place: `x`, `y` and `pinned` together (D231) | Recorded only on settle/drag to avoid flooding the log |
 | Deletion | `delete` sets `deleted_at`; `restore` clears it; LWW between them | Edits to a deleted item still apply (so restore brings back the latest content) |
 | Purge | Local, after 30 days from the delete op's HLC | Purge is not an op; both devices reach the same result independently. A purged entity leaves a **tombstone** (id + purged flag) so later-arriving ops for it are ignored |
 | Suggestion events | Append-only | No conflicts possible: both devices' answers are kept, and the latest of a pair counts ([08](08-ml.md#4--your-own-link-model-p3-d66-d70)) |

@@ -11,6 +11,7 @@ pub mod labels;
 pub mod leads;
 pub mod links;
 pub mod local;
+pub mod map;
 pub mod oplog;
 mod order;
 pub mod papers;

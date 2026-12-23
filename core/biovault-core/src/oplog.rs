@@ -8,10 +8,11 @@ use rusqlite::{
     OptionalExtension, Transaction,
     types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, Value as Sql, ValueRef},
 };
+use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::Result;
+use crate::{Result, map::Place};
 
 /// A hybrid logical clock stamp (docs/05 § HLC). Ordered by wall-clock milliseconds, then the
 /// counter, then the device, so stamps from different devices never tie.
@@ -269,6 +270,7 @@ pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
             );
             tx.execute(&sql, rusqlite::params_from_iter(values))?
         }
+        Action::SetField if op.field.as_deref() == Some("place") => apply_place(tx, op)?,
         Action::SetField => {
             let field = op.field.as_deref().ok_or("set_field: no field named")?;
             check_field(tx, op.kind, field)?;
@@ -292,6 +294,22 @@ pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
         return Err(format!("no {table} with id {id}").into());
     }
     derive_status(tx, op)
+}
+
+/// Where a paper's or a lead's dot sits on the map (D231). `x`, `y` and `pinned` are one value, so
+/// they win or lose together, and a table of their own, since moving a dot is no edit of the paper.
+fn apply_place(tx: &Transaction, op: &Op) -> Result<usize> {
+    let table = op.kind.table();
+    if ![Kind::Paper, Kind::Lead].contains(&op.kind) {
+        return Err(format!("{table} has no place on the map").into());
+    }
+    let place = Place::deserialize(&op.value)?;
+    let sql = format!(
+        "INSERT OR REPLACE INTO map_position (node_kind, node_id, x, y, pinned)
+         SELECT '{table}', id, ?2, ?3, ?4 FROM {table} WHERE id = ?1"
+    );
+    let values = (op.entity.to_string(), place.x, place.y, place.pinned);
+    Ok(tx.prepare_cached(&sql)?.execute(values)?)
 }
 
 /// Adds to or removes from a paper's `categories`, `ignored_suggestions` or `not_related`, the

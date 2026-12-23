@@ -104,7 +104,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - *Done when:* suggestions appear in under 1 second on desktop for a 1,000-paper vault; decisions are logged even when you just close the prompt ("ignored").
 
 **F-12 The map** *(D32, D33, D58, D72, D73, D94, D96, [07](07-map-and-interface.md))*
-- Desktop home screen. Global view; tap/click a dot for **focus mode** (its neighborhood); category filter.
+- Desktop home screen. Global view; tap/click a dot for **focus mode** (what it's directly linked to stays bright, D229); category filter.
 - Layers: base (papers, your links, and the findings, notes and sketches you add, always shown, D96) and leads. (Suggestion and keyword-hub layers come in P3.)
 - Papers are one main color, muted in the Inbox and solid once processed; everything you add is one neutral color; no category colors (D94).
 - Stable positions saved and synced; new dots settle near what they link to; drag to pin; **Tidy up** re-runs layout.
