@@ -27,7 +27,7 @@ import { Icon } from "../components/Icon";
 import { MenuButton, Popover, Tip, type MenuItem } from "../components/overlays";
 import { PaperGrid, type Row } from "../components/PaperList";
 import { RowMore } from "../components/PaperView";
-import { idOf, MOST_HITS, useCutTitles, useVaultSearch } from "../components/searching";
+import { idOf, MOST_HITS, passed, useCutTitles, useVaultSearch } from "../components/searching";
 import { Marked, MatchLine, VaultField } from "../components/VaultSearch";
 import { LeadMark } from "../components/LeadView";
 import { leadMenu, reopen } from "../components/leads";
@@ -204,7 +204,12 @@ export function ListPane({
   const focusAfterDelete = useFocusAfterDelete(".list-pane", items);
   const { onDelete } = space;
   useEffect(() => onDelete(focusAfterDelete));
-  const lit = found?.failed || (!found && !filtered && !category) ? null : items.map((i) => i.id);
+  const lit =
+    found?.failed || (!found && !filtered && !category)
+      ? null
+      : found
+        ? passed(found.matches, papers, passes, !filtered && !category)
+        : items.map((i) => i.id);
   const litKey = lit?.join(" ");
   useEffect(
     () => onLit(litKey === undefined ? null : new Set(litKey.split(" ").filter(Boolean))),

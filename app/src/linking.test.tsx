@@ -241,7 +241,9 @@ const core = vi.hoisted(() => {
     }),
     related: vi.fn((): Promise<unknown> => Promise.resolve([])),
     ignoreRelated: vi.fn(() => Promise.resolve(null)),
-    searchVault: vi.fn((): Promise<unknown> => Promise.resolve({ hits: [], more: false })),
+    searchVault: vi.fn((): Promise<unknown> =>
+      Promise.resolve({ hits: [], matches: [], more: false }),
+    ),
     links: vi.fn((node: Ref) =>
       Promise.resolve(
         db.links.filter((l) => !l.gone && [l.from, l.to].some(mine(node))).map(outLink),

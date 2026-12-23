@@ -27,6 +27,6 @@ The app binary itself is [`app/src-tauri`](../app/src-tauri/README.md). It's als
 - **Step 1.4** (D188–D190) added findings, categories and their suggestions, a paper's derived status, and the op log's sets.
 - **Step 1.5** (D214) added typed links, leads and attachments. The schema is at version 6.
 - **Step 1.6** (D225, D226) added SPECTER2 reading the vault in the background, vault search, the Related score and the log of your answers. The schema is at version 7.
-- **Step 1.7** (D231): the map's commands and where each dot sits. The schema is at version 8.
+- **Step 1.7** (D231, D232): the map's commands and where each dot sits; a search names every match, for the map to light. The schema is at version 8.
 
 What each file does is in [`biovault-core/`](biovault-core/README.md). `sync-sim` joins the workspace in P2 step 2.1, when the simulator is built test-first.

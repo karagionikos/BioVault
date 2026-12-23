@@ -168,6 +168,8 @@ export function MapView({
       const stage = await Stage.open(width || 1, height || 1);
       if (gone) return stage.destroy();
       picture.current?.replaceChildren(stage.canvas);
+      // The graphics card's memory went (a driver restarted, the computer slept) and is back.
+      stage.canvas.addEventListener("webglcontextrestored", () => engine.redraw());
       engine.attach(stage, () => {
         // The ground's dots go with a pan, and never grow (D169).
         const { x, y } = engine.cam;
@@ -203,6 +205,18 @@ export function MapView({
   const left = useRef<number | null>(null);
   const framed = useRef(false);
   const visited = useRef(false);
+  /**
+   * All of it, until you first open the map: before that there's no camera of yours to keep, so a window
+   * that is maximised and the first papers of a new vault still show whole. Never while it's hidden,
+   * when what you see of it has no size.
+   */
+  const frameFirst = useCallback(() => {
+    if (framed.current && visited.current) return;
+    if (!engine.graph.dots.size || !host.current?.getBoundingClientRect().width) return;
+    framed.current = true;
+    readSeen();
+    engine.frameAll(true);
+  }, [engine, readSeen]);
   useLayoutEffect(() => {
     const map = host.current;
     if (!map || typeof ResizeObserver === "undefined") return;
@@ -217,20 +231,14 @@ export function MapView({
       readSeen();
       // Folding the sidebar or resizing the window never rescales it, and nothing moves (D134).
       if (framed.current && by) engine.shift(by);
-      // Until you first open the map, there's no camera of yours to keep: a window that opens small and
-      // is then maximised still has all of it behind Home.
-      if (framed.current && resized && !visited.current) engine.frameAll(true);
-      if (!framed.current && engine.graph.dots.size) {
-        framed.current = true;
-        engine.frameAll(true);
-      }
+      frameFirst();
     };
     measureIt();
     const watch = new ResizeObserver(measureIt);
     watch.observe(map);
     if (over.current) watch.observe(over.current);
     return () => watch.disconnect();
-  }, [engine, readSeen]);
+  }, [engine, readSeen, frameFirst]);
 
   // ---- The vault, as it is now ----------------------------------------------------------------
 
@@ -277,12 +285,8 @@ export function MapView({
       // What the dot's fill says to those who see it (D93): there's no toast on the map.
       if (live) setSaid(`Processed: ${graph.dots.get(processed[0])?.row?.title || "Untitled"}`);
     }
-    if (!framed.current && graph.dots.size && engine.size.width) {
-      framed.current = true;
-      readSeen();
-      engine.frameAll(true);
-    }
-  }, [engine, graph, categories, live, readSeen]);
+    frameFirst();
+  }, [engine, graph, categories, live, frameFirst]);
 
   useLayoutEffect(() => {
     seen.current = { live, home };
@@ -374,6 +378,15 @@ export function MapView({
       shell.toast({ text: "Couldn't save that. The Leads layer is as it was.", icon: "error" });
     });
   };
+  const hover = useRef<{ timer?: number; warm: number }>({ warm: 0 });
+  const dropCard = useCallback(() => {
+    window.clearTimeout(hover.current.timer);
+    setCard((had) => {
+      if (had) hover.current.warm = Date.now() + 600;
+      return null;
+    });
+  }, []);
+
   // F and T, from the map or with nothing focused: in a list, letters are the list's (D107).
   useEffect(() => {
     if (!live) return;
@@ -384,23 +397,16 @@ export function MapView({
       const [f, t] = [shortcut(e, "f"), shortcut(e, "t")];
       if (!f && !t) return;
       e.preventDefault();
+      dropCard();
       if (f) frameAll();
       else void tidy();
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [live, frameAll, tidy]);
+  }, [live, frameAll, tidy, dropCard]);
 
   // ---- The pointer ----------------------------------------------------------------------------
 
-  const hover = useRef<{ timer?: number; warm: number }>({ warm: 0 });
-  const dropCard = useCallback(() => {
-    window.clearTimeout(hover.current.timer);
-    setCard((had) => {
-      if (had) hover.current.warm = Date.now() + 600;
-      return null;
-    });
-  }, []);
   const pointAt = (hit: Hit) => {
     const id = hit?.kind === "dot" ? hit.dot.id : null;
     setCursor(hit ? "pointer" : "grab");
@@ -549,7 +555,7 @@ export function MapView({
       e.preventDefault();
       if (engine.drawing) return;
       dropCard();
-      setOpen(null);
+      closeOver();
       const box = map.getBoundingClientRect();
       // A pinch on a touchpad arrives as a wheel with Ctrl, in smaller steps.
       engine.zoom(Math.exp(-e.deltaY / (e.ctrlKey ? 100 : 500)), {
@@ -559,7 +565,7 @@ export function MapView({
     };
     map.addEventListener("wheel", wheel, { passive: false });
     return () => map.removeEventListener("wheel", wheel);
-  }, [engine, live, dropCard]);
+  }, [engine, live, dropCard, closeOver]);
 
   // ---- The keyboard (D171) --------------------------------------------------------------------
 
@@ -571,6 +577,8 @@ export function MapView({
   };
   const keys = (e: KeyboardEvent) => {
     if (e.target !== picture.current) return;
+    // The camera moves under a resting pointer, or a paper opens: its card says nothing true by then.
+    dropCard();
     const way = ways[e.key];
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey;
     const done = () => e.preventDefault();
@@ -598,7 +606,7 @@ export function MapView({
       setOpen({
         what: "menu",
         at: spot ?? { x: (left + right) / 2, y: (top + bottom) / 2 },
-        dot: spot && dotFor(engine.graph, engine.focused!)!.id,
+        dot: spot && engine.focused !== NEW_LEAD ? dotFor(engine.graph, engine.focused!)!.id : null,
         focus: true,
       });
     } else if (e.key === "Escape" && onEscape()) done();
@@ -833,14 +841,16 @@ function words(graph: Graph, id: string): string {
   const small = graph.smalls.get(id);
   const dot = dotFor(graph, id);
   if (!dot) return "";
+  if (id === NEW_LEAD) return "New lead";
+  const title = dot.row?.title || "Untitled";
   if (small) {
     const what = small.kind === "finding" ? "Finding" : "Note";
-    return `${what} of ${dot.row?.title}: ${small.text || "empty"}`;
+    return `${what} of ${title}: ${small.text || "empty"}`;
   }
   if (dot.lead) return `Lead, ${dot.resolved ? "resolved" : "open"}: ${dot.lead.text}`;
   const { row } = dot;
   return [
-    `Paper, ${dot.inbox ? "Inbox" : "processed"}: ${row!.title}`,
+    `Paper, ${dot.inbox ? "Inbox" : "processed"}: ${title}`,
     dot.retracted ? "retracted" : null,
     row!.year,
     linksWord(dot.links),

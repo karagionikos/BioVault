@@ -1,7 +1,7 @@
 // What a clicked line shows (LinkPopover, D195): its type, both ends, your note, Change type and Delete.
 // The paper view lists the same link in words, which is the keyboard's way to it.
 
-import { useEffect, useState, type RefObject } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { commands, type End, type Link, type MapLink, type VaultMap } from "../bindings.gen";
 import { RetractionBadge } from "../components/badges";
 import { Icon } from "../components/Icon";
@@ -31,17 +31,23 @@ export function LinkPopover({
   const { id, kind, from } = line;
   // A finding's links come with its paper's.
   const paper = data.findings.find((f) => f.id === from.id)?.paper;
+  const read = useCallback(
+    () =>
+      commands
+        .links(paper ? { kind: "Paper", id: paper } : { kind: from.kind, id: from.id })
+        .then((links) => links.find((l) => l.id === id) ?? null),
+    [id, paper, from.kind, from.id],
+  );
   useEffect(() => {
     let current = true;
-    void commands
-      .links(paper ? { kind: "Paper", id: paper } : { kind: from.kind, id: from.id })
-      .then((links) => current && setLink(links.find((l) => l.id === id) ?? null))
+    void read()
+      .then((link) => current && setLink(link))
       .catch(() => {});
     return () => {
       current = false;
     };
-    // Its type changes in place, so it asks again.
-  }, [id, kind, paper, from.kind, from.id]);
+    // Its type can change elsewhere, so it asks again.
+  }, [read, kind]);
   if (!link) return null;
   if (changing)
     return (
@@ -57,7 +63,13 @@ export function LinkPopover({
               [l.from.id, l.to.id].every((end) => end === line.from.id || end === line.to.id),
           )
           .map((l) => l.kind)}
-        onClose={() => setChanging(false)}
+        // Back to the popover with what you saved, its note included: never the old words.
+        onClose={() =>
+          void read()
+            .then(setLink)
+            .catch(() => {})
+            .finally(() => setChanging(false))
+        }
       />
     );
   const { name, icon } = typeOf(link.kind);
@@ -77,6 +89,7 @@ export function LinkPopover({
       label={`Link: ${name}`}
       anchor={anchor}
       align="center"
+      apart
       onClose={(byKey) => onClose(!byKey)}
     >
       <div className="link-popover">

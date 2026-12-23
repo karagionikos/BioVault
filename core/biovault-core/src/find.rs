@@ -69,6 +69,8 @@ pub struct VaultHit {
 pub struct VaultFound {
     /// The best match first, at most 200.
     pub hits: Vec<VaultHit>,
+    /// Every paper and lead that matched, the best first: the map lights them all (D195).
+    pub matches: Vec<Uuid>,
     /// More matched than the 200 shown.
     pub more: bool,
 }
@@ -339,6 +341,7 @@ impl Vault {
         let Some(words) = found else {
             return Ok(VaultFound {
                 hits: Vec::new(),
+                matches: Vec::new(),
                 more: false,
             });
         };
@@ -366,17 +369,13 @@ impl Vault {
         for (rank, (id, _)) in by_meaning.into_iter().take(BY_MEANING).enumerate() {
             *order.entry(id).or_default() += 1.0 / (60 + rank) as f64;
         }
-        let more = order.len() > MOST;
-        let shown: Vec<Uuid> = ranked(order)
-            .into_iter()
-            .map(|(id, _)| id)
-            .take(MOST)
-            .collect();
+        let matches: Vec<Uuid> = ranked(order).into_iter().map(|(id, _)| id).collect();
+        let shown = &matches[..matches.len().min(MOST)];
 
-        let (titles, mut best) = self.fields(&places, &shown, &terms.join(" OR "))?;
-        let mut papers = self.papers_by_id(&shown)?;
+        let (titles, mut best) = self.fields(&places, shown, &terms.join(" OR "))?;
+        let mut papers = self.papers_by_id(shown)?;
         let mut hits = Vec::new();
-        for id in shown {
+        for &id in shown {
             let paper = papers.remove(&id);
             let lead = match paper {
                 Some(_) => None,
@@ -419,7 +418,11 @@ impl Vault {
                 lead,
             });
         }
-        Ok(VaultFound { hits, more })
+        Ok(VaultFound {
+            more: matches.len() > MOST,
+            hits,
+            matches,
+        })
     }
 
     /// Of the items shown, the titles and claims that have any of the words, and the field each
@@ -503,6 +506,20 @@ mod tests {
             false => p.text.clone(),
         };
         pieces.iter().map(piece).collect()
+    }
+
+    #[test]
+    fn names_every_match_and_sends_the_rows_of_the_best_200() {
+        let mut vault = vault();
+        for n in 0..=MOST {
+            paper(&mut vault, json!({"title": format!("Sleep {n}")}));
+        }
+        let other = paper(&mut vault, json!({"title": "Diets"}));
+        let found = vault.search("sleep", None, None, false).unwrap();
+        assert!(found.more && found.hits.len() == MOST);
+        assert_eq!(found.matches.len(), MOST + 1);
+        assert_eq!(found.matches[..MOST], ids(&found.hits));
+        assert!(!found.matches.contains(&other));
     }
 
     #[test]

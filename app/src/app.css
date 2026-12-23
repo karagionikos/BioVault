@@ -4172,6 +4172,11 @@ h2.claim:hover {
     opacity: 0;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .hover-card {
+    animation: none;
+  }
+}
 .hover-card :is(.row-title, .row-words) {
   display: -webkit-box;
   overflow: hidden;

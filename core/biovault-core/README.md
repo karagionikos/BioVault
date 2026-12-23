@@ -2,7 +2,7 @@
 
 The library: BioVault's data, rules and logic, shared by the Windows and Android builds. It's a plain Rust crate with **no Tauri dependency** (D68).
 
-## What's built (steps 1.1 to 1.7, D89, D90, D167, D188, D189, D190, D214, D225, D226, D231)
+## What's built (steps 1.1 to 1.7, D89, D90, D167, D188, D189, D190, D214, D225, D226, D231, D232)
 
 | File | What it does |
 |---|---|

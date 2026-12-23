@@ -53,7 +53,9 @@ const core = vi.hoisted(() => {
       leads: vi.fn((): Promise<unknown> => Promise.resolve([])),
       related: vi.fn((): Promise<unknown> => Promise.resolve([])),
       ignoreRelated: vi.fn(() => Promise.resolve(null)),
-      searchVault: vi.fn((): Promise<unknown> => Promise.resolve({ hits: [], more: false })),
+      searchVault: vi.fn((): Promise<unknown> =>
+        Promise.resolve({ hits: [], matches: [], more: false }),
+      ),
       links: vi.fn((): Promise<unknown> => Promise.resolve([])),
       attachments: vi.fn((): Promise<unknown> => Promise.resolve([])),
       attachLink: vi.fn(() => Promise.resolve(null)),

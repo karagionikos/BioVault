@@ -75,6 +75,8 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 0, 1000, 600),
   );
+  // It has no stylesheet either, where a toast would be gone at once.
+  document.documentElement.style.setProperty("--duration-toast", "5000ms");
   // Nor has it a canvas to blur Home's picture on, or to measure letters with.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   vi.stubGlobal(
@@ -88,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   delete document.documentElement.dataset.input;
+  document.documentElement.removeAttribute("style");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -151,6 +154,35 @@ describe("Home and the map (D102, D145)", () => {
     await openMap();
     fireEvent.click(nav("Inbox"));
     expect(document.querySelector<HTMLElement>(".map")!.hidden).toBe(true);
+  });
+});
+
+describe("a new vault's first papers", () => {
+  it("saved on another page, are all framed when you first see the map", async () => {
+    // What's hidden has no size, as in a browser.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      return this.closest("[hidden]") ? new DOMRect() : new DOMRect(0, 0, 1000, 600);
+    });
+    const full = vault();
+    data = { ...vault(), papers: [], leads: [], findings: [], links: [] };
+    render(<App />);
+    await waitFor(() => expect(commands.map).toHaveBeenCalled());
+    fireEvent.click(nav("Inbox"));
+    for (const paper of full.papers) {
+      data.papers.push(paper as never);
+      await act(async () => core.changed());
+    }
+    fireEvent.click(nav("Map"));
+    // a, b and c, around the middle and at a size to read.
+    await waitFor(() => {
+      expect(shapes("paper").length).toBe(2);
+      const [a, b, c] = [at.a(), at.b(), at.c()];
+      expect((a.x + b.x) / 2).toBeCloseTo(500, 0);
+      expect((a.y + c.y) / 2).toBeCloseTo(300, 0);
+      expect(b.x - a.x).toBeGreaterThanOrEqual(100);
+    });
   });
 });
 
@@ -275,6 +307,31 @@ describe("by keyboard alone (D171)", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(picture());
   });
+  it("a paper with no title is Untitled here too", async () => {
+    data.papers.forEach((p) => (p.row.title = ""));
+    await openMap();
+    focus();
+    expect(document.querySelector("#map-said")!.textContent).toMatch(/: Untitled, 2013, /);
+  });
+  it("a key puts away what the pointer had brought up", async () => {
+    await openMap();
+    fireEvent.pointerMove(picture(), mouse(at.b()));
+    await waitFor(() => expect(document.querySelector(".hover-card")).toBeTruthy());
+    focus();
+    fireEvent.keyDown(picture(), { key: "ArrowLeft" });
+    expect(document.querySelector(".hover-card")).toBeNull();
+  });
+  it("a lead you're still writing has only the ground's menu", async () => {
+    await openMap();
+    menuAt({ x: 700, y: 500 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "New lead here" }));
+    await waitFor(() => expect(shapes("lead").length).toBe(2));
+    focus();
+    expect(document.querySelector("#map-said")!.textContent).toBe("New lead");
+    fireEvent.keyDown(picture(), { key: "F10", shiftKey: true });
+    expect(screen.queryByRole("menuitem", { name: "Pin" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: /^Tidy up/ })).toBeTruthy();
+  });
   it("F and T are the map's only when no list or field has the focus", async () => {
     await openMap();
     const dock = document.querySelector<HTMLInputElement>(".map-dock input")!;
@@ -289,6 +346,60 @@ describe("by keyboard alone (D171)", () => {
 
 describe("links on the map (D172, D199)", () => {
   const between = () => ({ x: (at.a().x + at.b().x) / 2, y: at.a().y });
+  const oneLink = (note: string) =>
+    answer("links", () => [
+      {
+        id: "ab",
+        kind: "Supports",
+        from: { kind: "Paper", id: "a", text: "Title of a", retraction: "none", authors: [] },
+        to: { kind: "Paper", id: "b", text: "Title of b", retraction: "none", authors: [] },
+        note,
+      },
+    ]);
+  it("shows your note as you just changed it, also when the type stays", async () => {
+    oneLink("Same dose");
+    answer("changeLink", () => null);
+    await openMap();
+    click(between());
+    fireEvent.click(await screen.findByRole("button", { name: "Change type" }));
+    const picker = await screen.findByRole("dialog", { name: "Change type" });
+    fireEvent.change(within(picker).getByRole("textbox"), { target: { value: "Twice the dose" } });
+    oneLink("Twice the dose");
+    fireEvent.click(within(picker).getByRole("button", { name: "Save" }));
+    await screen.findByRole("dialog", { name: "Link: Supports" });
+    expect(screen.getByText("Twice the dose")).toBeTruthy();
+  });
+  it("zooming with the wheel closes it, and its line rests", async () => {
+    oneLink("");
+    await openMap();
+    click(between());
+    await screen.findByRole("dialog", { name: "Link: Supports" });
+    fireEvent.wheel(picture(), { deltaY: 100 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(pencil.picture.lines.some((l) => l.active)).toBe(false));
+  });
+  it("stays inside what you see of the map, 8 from the point", async () => {
+    oneLink("");
+    await openMap();
+    const line = between();
+    const root = document.documentElement.style;
+    root.setProperty("--space-1", "4px");
+    root.setProperty("--space-2", "8px");
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(280);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    // A paper view covers the map from 500 on.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.matches(".map-over")) return new DOMRect(0, 0, 500, 600);
+      return this.matches(".map-point")
+        ? new DOMRect(480, 300, 0, 0)
+        : new DOMRect(0, 0, 1000, 600);
+    });
+    click(line);
+    const popover = await screen.findByRole("dialog", { name: "Link: Supports" });
+    expect([popover.style.left, popover.style.top]).toEqual(["212px", "308px"]);
+  });
   it("a line opens what it says", async () => {
     answer("links", () => [
       {
@@ -360,6 +471,7 @@ describe("search and filters (D195)", () => {
   it("the docked search leaves its matches bright and counts them; Enter lists them", async () => {
     answer("searchVault", () => ({
       hits: [{ paper: data.papers[1].row, lead: null, title: [], matched: "Title", snippet: [] }],
+      matches: ["b"],
       more: false,
     }));
     await openMap();
@@ -371,6 +483,25 @@ describe("search and filters (D195)", () => {
     expect(nav("Vault").getAttribute("aria-current")).toBe("page");
     await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(1));
     expect(document.querySelector<HTMLInputElement>(".list-pane input")!.value).toBe("title");
+  });
+  it("lights and counts every match, also those past the most a list shows", async () => {
+    answer("searchVault", () => ({
+      hits: [{ paper: data.papers[1].row, lead: null, title: [], matched: "Title", snippet: [] }],
+      matches: ["b", "c", "l"],
+      more: true,
+    }));
+    await openMap();
+    const dock = document.querySelector<HTMLInputElement>(".map-dock input")!;
+    fireEvent.change(dock, { target: { value: "title" } });
+    expect(await screen.findByText("3 matches")).toBeTruthy();
+    await waitFor(() => expect(shapes("paper")[0].alpha).toBeLessThan(0.5));
+    expect(shapes("paper")[1].alpha).toBe(1);
+    expect(shapes("inbox")[0].alpha).toBe(1);
+    // A filter narrows them all too; a lead has no labels, so it leaves.
+    fireEvent.click(screen.getByRole("button", { name: "Map options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Filters…" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Inbox" }));
+    expect(await screen.findByText("1 match")).toBeTruthy();
   });
   it("one set of filters for the map and the Vault pane, and Home starts afresh", async () => {
     await openMap();
@@ -403,6 +534,14 @@ describe("the edges (D196)", () => {
     expect(await screen.findByText(/^The map needs WebGL/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open the Vault" }));
     expect(await screen.findAllByRole("row")).toHaveLength(3);
+  });
+  it("draws again once a sleeping graphics card is back", async () => {
+    await openMap();
+    // At rest first: nothing else has a picture to draw.
+    await new Promise((rested) => setTimeout(rested, 300));
+    const { pictures } = pencil;
+    document.querySelector(".map-picture canvas")!.dispatchEvent(new Event("webglcontextrestored"));
+    await waitFor(() => expect(pencil.pictures).toBeGreaterThan(pictures));
   });
   it("a vault that can't be read: Retry", async () => {
     commands.map.mockRejectedValueOnce("damaged");

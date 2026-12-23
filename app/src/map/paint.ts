@@ -1,6 +1,6 @@
 // Draws the graph for one camera, in MapNode's order: tethers · links · the active ones · halos ·
 // papers · rings · findings and notes · leads · pins · the focus ring · labels · the line being drawn ·
-// the dot being dragged. It says what goes where; the pen (`stage.ts`) knows how. Checked by paint.test.ts
+// the dot being dragged. It says what goes where; the pen (`stage.ts`) knows how. Checked by engine.test.ts
 // with a pen that only writes down what it's told.
 
 import type { LinkType } from "../bindings.gen";
@@ -40,6 +40,8 @@ export type Look = {
   alpha: (id: string) => number;
   /** A swell or an arrival, times its size. */
   scale: (id: string) => number;
+  /** From nothing (0) to there (1), for a dot or a node that is new. */
+  arrived: (id: string) => number;
   /** From muted (0) to solid (1), for a paper that is filling; `null`: as it is. */
   fill: (id: string) => number | null;
   /** A lead's own fade as it resolves. */
@@ -146,7 +148,7 @@ export function paint(
       false,
       { x: a.x + ux * a.r, y: a.y + uy * a.r },
       { x: b.x - ux * b.r, y: b.y - uy * b.r },
-      look.alpha(s.paper) * Math.min(1, look.scale(s.id)),
+      look.alpha(s.paper) * look.arrived(s.id),
     );
   }
 
@@ -160,7 +162,9 @@ export function paint(
     const path = lineOf(a, a.r, b, b.r, hair ? 0 : l.aside);
     if (!path) return;
     const { from, to, angle } = path;
-    const alpha = active ? 1 : Math.min(look.alpha(l.fromDot), look.alpha(l.toDot));
+    const alpha =
+      (active ? 1 : Math.min(look.alpha(l.fromDot), look.alpha(l.toDot))) *
+      Math.min(look.arrived(l.fromDot), look.arrived(l.toDot));
     if (hair) return pen.line("hair", false, from, to, alpha);
     if (l.kind === "Supports") {
       const back = num("map-link-arrow-length") - 0.5;
@@ -194,7 +198,7 @@ export function paint(
   }
 
   const dotShape = (dot: Dot, spot: Spot) => {
-    const alpha = look.alpha(dot.id) * Math.min(1, look.scale(dot.id) ** 2);
+    const alpha = look.alpha(dot.id) * look.arrived(dot.id);
     if (dot.kind === "lead")
       // Dimmed or resolved, whichever is fainter: both at once would lose it.
       return pen.shape("lead", spot, spot.r, Math.min(alpha, look.resolved(dot)));
@@ -202,18 +206,19 @@ export function paint(
     if (fill < 1) pen.shape("inbox", spot, spot.r, alpha);
     if (fill > 0) pen.shape("paper", spot, spot.r, alpha * fill);
   };
+  const dotRing = (dot: Dot, spot: Spot) => {
+    if (!dot.retracted) return;
+    const k = grown(dot);
+    const width = Math.max(num("map-paper-retracted-ring-width") * k, 0.75);
+    const gap = num("map-paper-retracted-ring-gap") * k;
+    const alpha = look.alpha(dot.id) * look.arrived(dot.id);
+    pen.ring("retracted", spot, spot.r + gap + width / 2, width, alpha);
+  };
   const papers = drawn.filter((d) => visible(at(d.id)));
   for (const dot of papers) if (dot.kind === "paper") dotShape(dot, at(dot.id));
-  for (const dot of papers)
-    if (dot.retracted) {
-      const spot = at(dot.id);
-      const k = grown(dot);
-      const width = Math.max(num("map-paper-retracted-ring-width") * k, 0.75);
-      const gap = num("map-paper-retracted-ring-gap") * k;
-      pen.ring("retracted", spot, spot.r + gap + width / 2, width, look.alpha(dot.id));
-    }
+  for (const dot of papers) dotRing(dot, at(dot.id));
   for (const s of seenSmall)
-    pen.shape(s.kind, at(s.id), at(s.id).r, look.alpha(s.paper) * Math.min(1, look.scale(s.id)));
+    pen.shape(s.kind, at(s.id), at(s.id).r, look.alpha(s.paper) * look.arrived(s.id));
   for (const dot of papers) if (dot.kind === "lead") dotShape(dot, at(dot.id));
 
   for (const id of new Set([look.selected, look.hovered])) {
@@ -254,6 +259,9 @@ export function paint(
     if (path) pen.line("single", true, path.from, path.to, 1);
   }
   const dragged = look.dragged ? graph.dots.get(look.dragged) : undefined;
-  if (dragged) dotShape(dragged, at(dragged.id));
+  if (dragged) {
+    dotShape(dragged, at(dragged.id));
+    dotRing(dragged, at(dragged.id));
+  }
   pen.end();
 }

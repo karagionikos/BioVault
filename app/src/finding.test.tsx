@@ -215,7 +215,11 @@ const core = vi.hoisted(() => {
     ignoreRelated: vi.fn<(...asked: unknown[]) => Promise<null>>(() => Promise.resolve(null)),
     reading: vi.fn(() => Promise.resolve(state.reading)),
     searchVault: vi.fn<(...asked: unknown[]) => Promise<unknown>>(() =>
-      Promise.resolve({ hits: state.hits, more: state.more }),
+      Promise.resolve({
+        hits: state.hits,
+        matches: (state.hits as ReturnType<typeof hit>[]).map((h) => (h.lead ?? h.paper)!.id),
+        more: state.more,
+      }),
     ),
   };
   return {
@@ -758,7 +762,7 @@ describe("vault search (S8, D211)", () => {
     state.hits = [hit("p1")];
     await type("sl");
     await waitFor(() => expect(results()).toEqual(["Melatonin for sleep"]));
-    await act(async () => late({ hits: [hit("p2")], more: false }));
+    await act(async () => late({ hits: [hit("p2")], matches: ["p2"], more: false }));
     expect(results()).toEqual(["Melatonin for sleep"]);
   });
 

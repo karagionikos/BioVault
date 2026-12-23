@@ -202,7 +202,7 @@ export class Engine {
   frameAll(cut = false) {
     const dots = [...this.graph.dots.values()];
     const matches = this.lit ? dots.filter((d) => this.lit!.has(d.id)) : dots;
-    this.moveTo(frame(matches.length ? matches : dots, this.seen), cut);
+    this.moveTo(frame((matches.length ? matches : dots).map(this.resting), this.seen), cut);
   }
 
   center(id: string, cut = false) {
@@ -218,11 +218,11 @@ export class Engine {
     if (to !== this.aim) this.moveTo(to);
   }
 
-  /** Once the camera rests, the labels are chosen again: not every frame (D194). */
+  /** Once the camera and the dots rest, the labels are chosen again: not every frame (D194). */
   private settleSoon() {
     window.clearTimeout(this.relabel);
     this.relabel = window.setTimeout(() => {
-      if (this.camera) return this.settleSoon();
+      if (this.camera || [...this.motions.values()].some((m) => m.move)) return this.settleSoon();
       this.chooseLabels();
       this.redraw();
     }, IDLE);
@@ -270,7 +270,7 @@ export class Engine {
     for (const small of graph.smalls.values()) {
       const old = before.smalls.get(small.id);
       if (!old) {
-        if (moves && !first && before.dots.has(small.paper)) this.appear(small.id);
+        if (play && !first && before.dots.has(small.paper)) this.appear(small.id);
       } else if (moves && old.parent === small.parent && old.angle !== small.angle) {
         // The short way round.
         const by = Math.atan2(Math.sin(small.angle - old.angle), Math.cos(small.angle - old.angle));
@@ -387,6 +387,12 @@ export class Engine {
     return 1;
   };
 
+  /** Also with reduced motion: a fade stays, only the growing goes (D124). */
+  private arrived = (id: string): number => {
+    const appear = this.motions.get(id)?.appear;
+    return appear ? enter(this.at(appear)) : 1;
+  };
+
   private filled = (id: string): number | null => {
     const fill = this.motions.get(id)?.fill;
     if (!fill) return null;
@@ -481,6 +487,7 @@ export class Engine {
     paint(surface, this.graph, this.spots, cam.zoom, this.size, {
       alpha: this.alpha,
       scale: this.scale,
+      arrived: this.arrived,
       fill: this.filled,
       resolved: this.resolvedAlpha,
       selected: this.selected,

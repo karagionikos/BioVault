@@ -8,7 +8,7 @@ import { commands, type CategoryNode, type VaultMap } from "../bindings.gen";
 import { Empty } from "../components/feedback";
 import { Icon } from "../components/Icon";
 import { PaperPanel } from "../components/PaperPanel";
-import { useVaultSearch } from "../components/searching";
+import { passed, useVaultSearch } from "../components/searching";
 import { isFiltered, noFilters, passing } from "../lib/filters";
 import { shownStatus } from "../lib/processing";
 import type { Point } from "../map/geometry";
@@ -99,14 +99,9 @@ export function MapPage({
     const filtered = isFiltered(filters);
     if ((!found || found.failed) && !filtered) return null;
     const pass = passing(filters, nodes, (row) => shownStatus(row.status, held.has(row.id)));
-    if (found && !found.failed)
-      return new Set(
-        found.hits.flatMap(({ paper, lead }) =>
-          // A lead has no labels, so any filter leaves it out.
-          paper ? (pass(paper) ? [paper.id] : []) : filtered ? [] : [lead!.id],
-        ),
-      );
-    return new Set((data?.papers ?? []).flatMap(({ row }) => (pass(row) ? [row.id] : [])));
+    const rows = (data?.papers ?? []).map(({ row }) => row);
+    if (found && !found.failed) return new Set(passed(found.matches, rows, pass, !filtered));
+    return new Set(rows.filter(pass).map((row) => row.id));
   }, [found, filters, nodes, held, data]);
   const lit = pane ? listed : matched;
 

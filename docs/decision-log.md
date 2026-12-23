@@ -1624,6 +1624,38 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D73, D86, D195, D230.
 
+### P1 step 1.7: built (2026-12-23)
+- ✅ D232 (my calls) **Step 1.7 is built.** Nothing was left to ask: the design had settled every question.
+
+  **From earlier steps:**
+  - **A list row is read without its abstract and references** (`ROW` in `src/papers.rs`). With 1,000 papers `map` takes 40 ms at most, where D231 measured 56 to 84.
+  - **The map lights and counts every match of a search,** not only the 200 a list shows: `search_vault` also names them all (`matches`). The list itself still filters its 200.
+  - `ort` 2.0, tauri-specta 2.0 and specta 2.0 still aren't released, so their rows wait.
+
+  **Compared with the cards and the boards of D169–D172, D194–D196, D210 and D228–D230,** and tried in the real window on a made-up vault of 120 papers in three groups. Fixed:
+  - **A new vault's first map was tiny, in a corner.** Its first papers are saved on another page, and the map was framed while it was hidden and had no size. Now it is framed only while it's seen, and again with each change until you first open it (D229). A restart hid this, so nothing had shown it before.
+  - **A new dot fades in from nothing** as it grows. It started at a third of its strength; with reduced motion it was simply there, and now it fades without growing (D124). Its links and its ring come with it.
+  - A dragged dot keeps its retracted ring.
+  - **A line's popover, and the type picker, stay inside what you see of the map,** 8 from the point (LinkPopover, LinkTypePicker). They could lie over the paper view.
+  - Changing only a link's note there showed the old note until you opened it again.
+  - A key puts away the hover card, which no longer says where the pointer is; with reduced motion the card shows at once (MapHoverCard).
+  - Zooming with the wheel closes a line's popover and lets the line rest.
+  - Frame all, pressed while Tidy up is still moving the dots, frames where they come to rest, not where they are on the way (MapControls).
+  - Titles overlapped after Tidy up: they were chosen while the dots still moved. Now the dots come to rest first, as the camera already did (D194).
+  - Shift F10 on a lead you're still writing offered Link to… and Pin, for a lead the vault doesn't have yet. It opens the ground's menu, and the lead is announced as "New lead".
+  - A paper with no title is announced as "Untitled".
+  - **The map draws itself again when the graphics card comes back** (after sleep, or a driver's restart). It stayed empty until something moved.
+
+  **Differences kept:**
+  - Enter on the map eases the camera, as a click does. D229's "from the keyboard it cuts" is about ↑ ↓ in a list, which swap papers quickly (D156).
+  - One board cuts a title inside a word ("for the trea…"); the build cuts between words, as the others do.
+
+  **F-12's "done when"** holds on the last build: with 1,000 papers and 3,000 links, zooming and panning keep the screen's 75 frames a second with none dropped, and after a restart every dot is where it was. That Tidy up keeps pinned dots in place was seen in D231, and tests check it.
+
+  **Not tried:** the phone (step 2.2).
+
+  Refines D73, D124, D171, D195, D211, D226, D229, D231.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

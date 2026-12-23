@@ -7,7 +7,7 @@ import { Engine } from "./engine";
 import { toScreen } from "./geometry";
 import { buildGraph } from "./graph";
 import { Pencil } from "./stage.fake";
-import { categories, places, vault } from "./vault.fake";
+import { categories, finding, places, vault } from "./vault.fake";
 
 const still = { on: false };
 vi.mock("./motion", async (real) => ({
@@ -180,6 +180,29 @@ describe("what changes", () => {
     expect(engine.setGraph(build(next), categories)).toEqual({ arrived: ["d"], processed: ["c"] });
     expect(engine.setGraph(build(next), categories)).toEqual({ arrived: [], processed: [] });
   });
+  it.each([false, true])(
+    "a new dot and a new finding fade in from nothing (reduced motion: %s)",
+    (reduced) => {
+      still.on = reduced;
+      const next = vault();
+      const [fourth] = vault().papers;
+      fourth.row.id = "d";
+      fourth.place = { x: 50, y: 50, pinned: false };
+      next.papers.push(fourth as never);
+      next.findings.push(finding("g", "b"));
+      engine.setGraph(build(next), categories);
+      const newest = (kind: string) => pen.picture.shapes.filter((s) => s.kind === kind).at(-1)!;
+      pass(16);
+      const [dot, small] = [newest("paper"), newest("finding")];
+      expect(dot.alpha).toBeLessThan(0.3);
+      expect(small.alpha).toBeLessThan(0.3);
+      pass(1000);
+      expect(newest("paper").alpha).toBe(1);
+      expect(newest("finding").alpha).toBe(1);
+      // It grows too, unless the system asks for less motion (D124).
+      expect(newest("paper").r > dot.r).toBe(!reduced);
+    },
+  );
   const moved = () => {
     const next = vault();
     next.papers[0].place = { x: -300, y: 0, pinned: false };
@@ -194,10 +217,39 @@ describe("what changes", () => {
     pass(2000);
     expect(engine.graph.dots.get("a")!.x).toBe(-300);
   });
+  it("after Tidy up the labels are chosen for where the dots came to rest", () => {
+    const next = vault();
+    const c = next.papers[2].place!;
+    // a comes to rest right beside c, whose title then has no room.
+    next.papers[0].place = { x: c.x - 25, y: c.y, pinned: false };
+    engine.setGraph(build(next), categories, { glide: true });
+    pass(3000);
+    const { labels } = pen.picture;
+    engine.zoom(1);
+    pass(1000);
+    expect(labels).toEqual(pen.picture.labels);
+  });
+  it("Frame all during Tidy up frames where the dots come to rest", () => {
+    engine.setGraph(moved(), categories, { glide: true });
+    pass(100);
+    engine.frameAll();
+    pass(3000);
+    const framed = engine.cam;
+    engine.frameAll(true);
+    expect(framed).toEqual(engine.cam);
+  });
   it("with reduced motion they are simply there", () => {
     still.on = true;
     engine.setGraph(moved(), categories, { glide: true });
     expect(engine.graph.dots.get("a")!.x).toBe(-300);
+  });
+  it("a dragged dot keeps its retracted ring", () => {
+    const next = vault();
+    next.papers[0].row.labels.retraction = "retracted";
+    engine.setGraph(build(next), categories);
+    engine.hold({ dragged: "a" });
+    pass(16);
+    expect(pen.picture.rings).toEqual(["retracted"]);
   });
   it("draws a dragged dot where you hold it", () => {
     engine.hold({ dragged: "a" });

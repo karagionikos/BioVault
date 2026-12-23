@@ -3,7 +3,7 @@
 // you (D146).
 
 import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from "react";
-import { commands, type VaultHit } from "../bindings.gen";
+import { commands, type PaperRow, type VaultHit } from "../bindings.gen";
 import { duration } from "../lib/dom";
 import { settle } from "../lib/related";
 
@@ -12,7 +12,29 @@ export const MOST_HITS = 200;
 
 export const idOf = (hit: VaultHit) => (hit.lead ?? hit.paper)!.id;
 
-type Found = { key: string; words: string; hits: VaultHit[]; more: boolean; failed: boolean };
+type Found = {
+  key: string;
+  words: string;
+  hits: VaultHit[];
+  /** Every match, also those past the most a list shows: the map lights them all (D195). */
+  matches: string[];
+  more: boolean;
+  failed: boolean;
+};
+
+/** The matches that pass the filters. A lead has no labels, so any filter leaves it out (`leads`). */
+export function passed(
+  matches: string[],
+  papers: PaperRow[],
+  pass: (row: PaperRow) => boolean,
+  leads: boolean,
+): string[] {
+  const rows = new Map(papers.map((row) => [row.id, row]));
+  return matches.filter((id) => {
+    const row = rows.get(id);
+    return row ? pass(row) : leads;
+  });
+}
 
 /**
  * What `query` finds, in a category or the whole vault. `again` grows when the vault changed or the
@@ -33,16 +55,17 @@ export function useVaultSearch(
     let current = true;
     const ask = () =>
       void commands.searchVault(words, within, sub).then(
-        ({ hits, more }) =>
+        ({ hits, matches, more }) =>
           current &&
           setFound((had) => ({
             key,
             words,
             hits: had?.key === key ? settle(had.hits, hits, idOf, MOST_HITS) : hits,
+            matches,
             more,
             failed: false,
           })),
-        () => current && setFound({ key, words, hits: [], more: false, failed: true }),
+        () => current && setFound({ key, words, hits: [], matches: [], more: false, failed: true }),
       );
     const wait = window.setTimeout(ask, duration("fast"));
     return () => {

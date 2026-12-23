@@ -1235,6 +1235,8 @@ export type VaultFound = VaultFound_Serialize | VaultFound_Deserialize;
 export type VaultFound_Deserialize = {
 	/**  The best match first, at most 200. */
 	hits: VaultHit_Deserialize[],
+	/**  Every paper and lead that matched, the best first: the map lights them all (D195). */
+	matches: string[],
 	/**  More matched than the 200 shown. */
 	more: boolean,
 };
@@ -1242,6 +1244,8 @@ export type VaultFound_Deserialize = {
 export type VaultFound_Serialize = {
 	/**  The best match first, at most 200. */
 	hits: VaultHit_Serialize[],
+	/**  Every paper and lead that matched, the best first: the map lights them all (D195). */
+	matches: string[],
 	/**  More matched than the 200 shown. */
 	more: boolean,
 };
