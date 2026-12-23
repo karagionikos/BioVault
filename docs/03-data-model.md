@@ -161,8 +161,8 @@ Snapshotting features at decision time is what makes later training honest (no l
 | id, kind (`query, topic, author`), value, filters (json) |
 
 ### Settings
-- **Synced:** contact email, followed items (P3), feed filters, theme choice, the map's Leads layer (D195). Until step 1.8 two of these are kept on the device, in the `local` table: the contact email, by step 1.3's form (D151), and the Leads layer (D231). They move to the synced settings at 1.8.
-- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
+- **Synced** (from Phase 2, D234): contact email, your name (from step 1.8, D235), followed items (P3), feed filters, theme choice, the map's Leads layer (D195). Until step 1.8 two of these are kept on the device, in the `local` table: the contact email, by step 1.3's form (D151), and the Leads layer (D231). They move to the synced settings at 1.8.
+- **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121) and, from step 1.8, the list pane's, each a drag or a choice of Narrow, Default and Wide (D238), which first-run steps are done (from step 1.8, D235), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)
 `local` (this device's id and its [settings](#settings)) · `op_log` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `fingerprint` (above) · `words` (vault search's index, kept by triggers). To come: `trash_purge_queue` (step 1.8), and `devices` (paired peers: id, name, public key, last_seen) and `version_vector` ([05](05-sync-spec.md)) in Phase 2.

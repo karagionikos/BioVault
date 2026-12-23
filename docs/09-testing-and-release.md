@@ -63,6 +63,7 @@ The plan was the Post-Sitting 9 audit's (its report, §4), set to run once step 
 
 - `README.md` carries: what BioVault is, a **copyright notice**, and **"No license is granted; all rights reserved"** (D62, D63).
 - `THIRD_PARTY_NOTICES.md`: every dependency and model with its license (SPECTER2 Apache-2.0 attribution, PixiJS/d3/perfect-freehand MIT, etc.). Add a check that rejects GPL/AGPL dependencies (e.g. `cargo-deny` for Rust, a license checker for npm).
+- `THIRD_PARTY_NOTICES.txt` (from step 1.8, D239): the full license texts, written from `THIRD_PARTY_NOTICES.md` when the app is built, so the two can't drift, and installed beside the app. One line in Settings → About opens it.
 - `.gitignore`: model weights, keystores, `.env`, app data, exports.
 - Model files stay on the machine that builds: `ml/` exports them to `models/`, and the installer build stops when one isn't the file `models/SHA256SUMS` lists (D226).
 

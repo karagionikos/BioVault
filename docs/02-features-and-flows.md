@@ -120,14 +120,19 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - **JSON** (complete; can rebuild a vault), **Markdown** with `[[links]]` (one file per paper, Obsidian-friendly), **BibTeX/RIS** (papers only, Zotero-friendly).
 - *Done when:* a JSON export imported into an empty vault reproduces it exactly (round-trip test).
 
-**F-15 Stats** *(D78)*
-- Settings → Stats: share processed, links per processed paper, suggestion acceptance rate. (Sync health added in P2.)
+**F-15 Stats** *(D78, D240)*
+- Settings → Stats: three plain figures, each with the counts behind it; no charts, goals, streaks or history. (Sync health added in P2.)
+  - **Papers processed:** processed out of all your papers, Trash left out.
+  - **Links per processed paper:** typed links that touch a processed paper or its findings, averaged; a link between two of them counts for both.
+  - **Suggestions linked:** related suggestions you linked, out of those you've seen (D222). An answer you undid doesn't count.
+- States: with no data yet, "—" and what brings the figure. 0% is a figure, and rounding never says 0% or 100% unless it is ("<1%", ">99%"). Loading shows still shapes, only after 160 ms; a failure says so once, with Retry.
 
-**F-16 Settings & first run** *(D49, D65, D102)* — my call
-- First launch: research-only notice; enter contact email (used for NCBI/Crossref/Unpaywall etiquette) and API keys (OpenAlex and NCBI, both optional since D178). Keys stored in settings, never in code.
+**F-16 Settings & first run** *(D49, D65, D102, D234–D239)* — my call
+- **First launch: three short steps** (D235). 1, what BioVault is, the research-only notice and the privacy note; 2, your name (optional) and your contact email (used for NCBI/Crossref/Unpaywall etiquette); 3, the API keys (OpenAlex and NCBI, both optional since D178). Keys stored in settings, never in code. **Later,** in step 2, goes to Home without the email: what you typed is kept, and the next launch opens at step 2 until there is an email. Searching works meanwhile; only Unpaywall's free copies wait. Each finished step is kept, so closing the app partway resumes at the first unfinished one. A vault set up before step 1.8 sees the steps once, with its email and keys filled in.
 - Until first run and Settings exist (step 1.8), step 1.3's form asks for the email and keys: a dialog, "Before you search", at launch only while the email is missing (Later, Save; the OpenAlex key is optional, D178), and the sidebar's gear opens it as "Sources and keys". Its values are kept on the device (D151, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Later keeps what you typed as a draft on the device and fills it in next time; it becomes a setting only on Save (D161).
-- Settings gets a width preference for the paper view and the list pane (Narrow, Default, Wide), so resizing doesn't need a drag (D161).
-- The name for Home's greeting and the sidebar arrives here; until then Home shows general prompts only and the sidebar reads "Your vault" (D102). Whether it is one name or a separate vault name, synced or device-local, is designed with first run and Settings.
+- **Settings is a dialog** (D234), over whatever you were doing ([07](07-map-and-interface.md#other-screens-p1-unless-noted)). **It has no Save button** (D236): a field is kept on leaving it or on Enter, a choice at once. An email that isn't whole isn't kept, and says so; the last good one stays in use.
+- **Widths** (D161, D238): Narrow, Default or Wide, for the paper view (480, a third, up to 760) and for the list pane (320, a quarter held between 320 and 400, 480), so resizing doesn't need a drag. After a drag none of the three is chosen.
+- **One name** (D235), for Home's greeting and the sidebar: "Good evening, Nikos" and "Nikos's vault", up to 40 characters. The first Home after the first run greets you by name, then about one time in three. Until there is a name, Home shows general prompts only and the sidebar reads "Your vault" (D102).
 
 ### Phase 2 — Android + sync (Milestone M2 "one vault, two devices")
 

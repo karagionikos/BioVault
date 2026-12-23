@@ -18,7 +18,7 @@ A personal research vault for life-science and health research. It's one app on 
 | [`app/`](app/README.md) | The Tauri 2 app: React + TypeScript interface in [`src/`](app/src/README.md), app crate and platform config in [`src-tauri/`](app/src-tauri/README.md) |
 | [`ml/`](ml/README.md) | Python: SPECTER2 export, the reader evaluation set, link-model training |
 | [`models/`](models/README.md) | Model files, **never committed**. Only their checksums and SPECTER2's license live in git |
-| [`docs/`](docs/README.md) | The blueprint (00–11), the [decision log](docs/decision-log.md) (D1–D233) and the [ADRs](docs/decisions/) |
+| [`docs/`](docs/README.md) | The blueprint (00–11), the [decision log](docs/decision-log.md) (D1–D240) and the [ADRs](docs/decisions/) |
 | [`Cargo.toml`](Cargo.toml) | Cargo workspace root over `core/*` and `app/src-tauri` (D80); `core/sync-sim` joins in P2 step 2.1 |
 | [`deny.toml`](deny.toml) | Rust license check that rejects GPL/AGPL (`cargo deny check licenses`) |
 | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | License policy and every third-party component's license |

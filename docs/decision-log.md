@@ -1671,6 +1671,57 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D136, D145, D184, D195, D200, D230.
 
+### Design sitting 16 (2026-12-23)
+- ✅ D234 **Settings is a dialog** (Nikos), over whatever you were doing.
+  - 🟡 800 × 720, or the window less 48 above and below: seven sections on the left (General, Sources and keys, Keyboard shortcuts, Stats, Export and import, Trash, About), the open one on the right, Close at the foot. One size for every section; only the right side scrolls.
+  - 🟡 The gear opens it at General. A notice's "Sources and keys" link opens that section, with the focus in the field it means.
+  - 🟡 The sections are one Tab stop: ↑ ↓ open them at once, Tab goes into the section.
+  - 🟡 **What will sync** (from Phase 2): the name, the email, the Leads layer. The keys, both widths and the search history stay on the device.
+  - Trash and Export and import have their places; their contents come at sitting 17.
+
+  Cards: Settings (new), Dialog, Sidebar. Canvas: S11-L-1 to S11-L-9, S11-S-1, S11-S-2. Refines D102, D142, D151.
+- ✅ D235 **First run is three short steps, and there is one name** (Nikos). It replaces "Before you search".
+  - **Steps:** 1, what BioVault is, the research-only notice and the privacy note; 2, your name (optional) and your contact email; 3, the OpenAlex and NCBI keys, both optional.
+  - 🟡 **Later,** in step 2, goes to Home without the email. What you typed is kept, and the next launch opens at step 2, until there is an email. Searching works meanwhile; only Unpaywall's free copies wait.
+  - 🟡 Each finished step is kept, so closing the app partway resumes at the first unfinished one. A vault set up before step 1.8 sees the steps once, with its email and keys filled in.
+  - 🟡 It fills the window, on the map's dotted ground, with no sidebar; the card keeps one size, so the buttons don't move.
+  - **One name** for Home's greeting and the sidebar: "Good evening, Nikos" and "Nikos's vault". 🟡 Up to 40 characters; always 's; too long for the sidebar, it is cut with "…" and its tooltip has the whole. The first Home after the first run always greets you by name, then about one time in three. Morning from 5:00, afternoon from 12:00, evening from 18:00.
+
+  Cards: FirstRun (new), Sidebar, FormRow. Canvas: S9-L-1 to S9-L-6, S9-S-Keys, S11-Name. Refines D65, D102, D151, D161, D178.
+- 🟡 D236 **No Save button: each setting is kept as you leave it** (accepted with the opening)
+  - A field is kept on leaving it or on Enter, a choice at once. "Saved" shows at the end of its label's line for 5 s.
+  - An email that isn't whole isn't kept, and says so: "Not saved: use a whole email address, like name@example.org." The last good one stays in use. The first Close stops there once, so you see it; the next closes.
+  - A key its source refused says so under its field until it changes; an emptied field removes the key.
+  - **Clear search history** clears at once, with Undo in the toast. With no searches it is off and says why.
+
+  Cards: Settings, FormRow, SecretField, RecentSearches. Canvas: S11-L-2, -4, -5, -6, -7. Refines D146, D159, D161, D168.
+- 🟡 D237 **The keyboard shortcuts are a section of Settings** (accepted with the opening): the same twenty-six, in four groups (Everywhere, In a list, In a paper, On the map). `?` and the sidebar's keyboard button open Settings there. The dialog of its own goes at step 1.8.
+
+  Cards: ShortcutsDialog, Sidebar. Canvas: S11-L-8, S11-S-2. Refines D178, D229.
+- 🟡 D238 **The paper view's and the list's widths are a choice as well as a drag** (accepted with the opening)
+  - Narrow, Default, Wide. The paper view: 480, a third, up to 760. The list: 320, a quarter (320 to 400), 480.
+  - The list's right edge becomes draggable, from 320 to 480. After a drag none of the three is chosen; a double-click on the edge is Default.
+  - A window too small for the choice gives it what fits: the paper view keeps 480 and the map 240.
+
+  Cards: Settings, ResizeHandle, ListPane. Canvas: S11-L-1, S11-L-3, S8-L-List-Wide. Refines D121, D123, D127, D161, D189.
+- ✅ D239 **Licenses: a text file installed beside BioVault, and one line in About that opens it** (Nikos). The app itself shows no license text, so the scrolling licences dialog (D142) isn't built.
+  - 🟡 The line: "BioVault is built with other people's open-source work. Open the notices." The file is `THIRD_PARTY_NOTICES.txt`; it opens in your text editor. If it can't: a toast, "Couldn't open the notices. They're in BioVault's folder."
+  - 🟡 The file holds the full texts the roadmap's 1.8 row lists, and the fonts' and icons'. Written when the app is built, from `THIRD_PARTY_NOTICES.md`, so the two can't drift.
+  - 🟡 About also has the version, the research-only notice and the privacy note, in the first run's words.
+  - A phone has no folder beside the app: looked at again in Phase 2.
+
+  Cards: Settings. Canvas: S11-L-9. Refines D63, D65, D142.
+- 🟡 D240 **Stats are three plain figures with the counts behind them** (accepted with the opening): no charts, goals, streaks or history.
+  - **Papers processed:** processed out of all your papers, Trash left out.
+  - **Links per processed paper:** typed links that touch a processed paper or its findings, averaged; a link between two of them counts for both.
+  - **Suggestions linked:** related suggestions you linked, out of those you've seen (D222). An answer you undid doesn't count.
+  - **No data yet** is "—" and what brings the figure. 0% is a figure. Rounding never says 0% or 100% unless it is ("<1%", ">99%").
+  - Loading shows still shapes, only after 160 ms; a failure says so once, with Retry.
+
+  Cards: StatTile (new). Canvas: S14-L-1 to S14-L-5. Refines D78, D222.
+
+**Tokens (🟡, with D234 and D238):** `size-dialog-xl` 800, `size-dialog-xl-height` 720, `size-list-pane-max` 480. 196 in all; they reach the repo with step 1.8's patch and the final export.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 
