@@ -21,6 +21,7 @@ use biovault_core::{
     leads::Lead,
     links::{Link, LinkMade, LinkTarget, LinkType, NodeRef},
     local::{RecentSearch, Settings},
+    map::{Placed, VaultMap},
     ml::{
         reader::{Reader, Shared},
         specter::installed,
@@ -200,6 +201,9 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             ignore_related,
             reading,
             search_vault,
+            map,
+            save_places,
+            show_leads,
         ])
         .events(tauri_specta::collect_events![
             VaultChanged,
@@ -1152,6 +1156,25 @@ fn search_vault(
     let vector = core.reader.query(&query);
     let meaning = core.reader.model().zip(vector.as_deref());
     core.with(|vault| vault.search(&query, meaning, category, sub))
+}
+
+/// Everything the map draws (F-12), in one answer.
+#[tauri::command]
+fn map(core: State<'_, Core>) -> Answer<VaultMap> {
+    core.with(|vault| vault.map())
+}
+
+/// Where dots sit now (D73): sent when the layout settles or a drag ends, never per frame. All of
+/// them in one write. The map shows them already, so nothing is told to ask again.
+#[tauri::command]
+fn save_places(core: State<'_, Core>, places: Vec<Placed>) -> Answer<()> {
+    core.with(|vault| vault.save_places(&places))
+}
+
+/// The map's Leads layer, on or off (D195). Kept on this device until step 1.8 syncs it (D231).
+#[tauri::command]
+fn show_leads(core: State<'_, Core>, shown: bool) -> Answer<()> {
+    core.with(|vault| vault.show_leads(shown))
 }
 
 fn now_ms() -> f64 {

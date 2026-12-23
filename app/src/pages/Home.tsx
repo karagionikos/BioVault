@@ -1,5 +1,5 @@
-// Home (S1, D102, D145): one centred search box under a heading, before step 1.7 on the plain
-// dotted ground with no map behind it (D111). The + menu adds by DOI or PMID, or by a link, which
+// Home (S1, D102, D145): one centred search box under a heading, over your map, blurred. The map stays
+// whichever scope the box has (D228); a click on it, outside the box, opens it. The + menu adds by DOI or PMID, or by a link, which
 // can also start a lead (D209). The scope switch says where the box searches (D99): My vault opens the
 // list pane with your words (D211), Find papers searches the sources.
 
@@ -27,13 +27,13 @@ const scopes: { scope: Scope; label: string; placeholder: string }[] = [
 export function Home({
   counts,
   active,
-  shown,
+  moving = null,
   focusKey,
 }: {
   counts: Counts | null;
   active: boolean;
-  /** Home stays under the list pane (S8, D186): shown, but focus stays in the pane. */
-  shown?: boolean;
+  /** On its way to the map or back (D145): the box is the docked bar's for the length of it. */
+  moving?: "to-map" | "to-home" | null;
   focusKey: number;
 }) {
   const shell = useShell();
@@ -60,7 +60,18 @@ export function Home({
           .filter(Boolean)
           .join(" · ");
   return (
-    <main className="home" data-region="main" hidden={!(shown ?? active)}>
+    <main
+      className={`home${moving ? ` ${moving}` : ""}`}
+      data-region="main"
+      hidden={!active && !moving}
+      inert={!active}
+      onClick={(e) => {
+        // The keyboard's way is the Map row (D145). An empty vault has no map to open.
+        if (!counts?.papers || (e.target as HTMLElement).closest(".search-area, .popover")) return;
+        shell.go("map", scope === "vault" && query.trim() ? { search: query } : undefined);
+        setQuery("");
+      }}
+    >
       <div className="home-column">
         <h1 className="greeting">{prompt}</h1>
         <SearchBox

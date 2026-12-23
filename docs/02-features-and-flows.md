@@ -92,7 +92,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 **F-10 Vault search** *(D39, D99)*
 - Keyword search (titles, abstracts, findings, takeaways, notes, lead text) and meaning search (fingerprints).
 - Papers are found by their authors and year too: "riemann 2023" (D223). The words can be in different fields. What has all your words comes first, what only means the same after it (D225). Results stay while a word is half-typed (D226). While your vault is still being read, a line under the caption says how far it is (D223).
-- One list, best match first, at most 200 (D211): under each title, the field that matched and a snippet with your words marked ("Finding 2 · Takeaway"), or "Similar meaning". A finding's match sits on its paper's row and opens at that finding. Leads are among the results; any filter leaves them out. In a category, the search covers it and its sub-categories, with a way to search all of the vault. A retracted paper shows its badge (D216).
+- One list, best match first, at most 200 (D211), while the map lights every match (D232): under each title, the field that matched and a snippet with your words marked ("Finding 2 · Takeaway"), or "Similar meaning". A finding's match sits on its paper's row and opens at that finding. Leads are among the results; any filter leaves them out. In a category, the search covers it and its sub-categories, with a way to search all of the vault. A retracted paper shows its badge (D216).
 - Reached through the same search box as F-01, with a scope switch (Find papers / My vault); the placeholder names the current scope (D99).
 - *Done when:* "muscle recovery" finds a saved paper about post-exercise soreness that never uses those words; results show which field matched.
 
@@ -104,7 +104,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - *Done when:* suggestions appear in under 1 second on desktop for a 1,000-paper vault; decisions are logged even when you just close the prompt ("ignored").
 
 **F-12 The map** *(D32, D33, D58, D72, D73, D94, D96, [07](07-map-and-interface.md))*
-- Desktop home screen. Global view; tap/click a dot for **focus mode** (its neighborhood); category filter.
+- Desktop home screen. Global view; tap/click a dot for **focus mode** (what it's directly linked to stays bright, D229); category filter.
 - Layers: base (papers, your links, and the findings, notes and sketches you add, always shown, D96) and leads. (Suggestion and keyword-hub layers come in P3.)
 - Papers are one main color, muted in the Inbox and solid once processed; everything you add is one neutral color; no category colors (D94).
 - Stable positions saved and synced; new dots settle near what they link to; drag to pin; **Tidy up** re-runs layout.

@@ -10,7 +10,7 @@ From [04 · Core ↔ interface boundary](../../docs/04-architecture.md#core--int
 - **Events** (core → UI): `VaultChanged`, `SearchEvent`, `DetailsEvent`, `LookupEvent` and `ReadingEvent` so far (below); one for sync comes in P2. The UI re-queries what it shows; it never assumes.
 - Long jobs (fingerprinting, sync, search fan-out) run on background threads in the core. This crate forwards their progress as events.
 
-## What's here (steps 1.3 to 1.6)
+## What's here (steps 1.3 to 1.7)
 
 [`src/lib.rs`](src/lib.rs): `builder()` returns the Tauri app with the vault opened at startup (`vault.db` in the app data folder, migrations included); if it can't be opened, the app still starts and the interface shows why. `bindings()` lists the commands and events, which a test exports to [`app/src/bindings.gen.ts`](../../app/src/bindings.gen.ts) (CI fails on a stale file).
 
@@ -19,6 +19,7 @@ From [04 · Core ↔ interface boundary](../../docs/04-architecture.md#core--int
 - **Every write** of step 1.4 goes through `write`, which emits `VaultChanged` after it. Its commands follow the contract that came with the interface (D180, D188), less `unignore_suggestion`, which nothing called (D190).
 - **Images** cross as text: `attach_image` takes the file in base64 and `attachment_image` gives a `data:` URL, both off the main thread. `open_attachment` opens a link in the browser and an image in your own viewer (D214).
 - **The reading model** (`Reader`, D225) runs on a thread of its own from launch, woken by every `VaultChanged`, and reports as `ReadingEvent`. Its files are in `models/` beside the installed app (D226), or in the app data folder when there are none there. `related` and `search_vault` run off the main thread; `related` waits up to 0.8 s for a paper you've just saved to be read. The answers to suggestions send no `VaultChanged`, except a link.
+- **The map** (D231): `map`, `save_places` and `show_leads`. The last two send no `VaultChanged`: the map shows them already.
 - **`online`** says whether the internet is there now; the shell asks at launch, on focus and every minute (D178).
 - **`open_link`** opens http(s) pages in the system browser (tauri-plugin-opener), nothing else.
 - [`build.rs`](build.rs) embeds the Common Controls v6 manifest in this crate's test binary, which Windows otherwise refuses to start.

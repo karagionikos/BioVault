@@ -198,6 +198,7 @@ mod tests {
     use super::*;
     use crate::{
         links::{LinkType, NodeKind, NodeRef},
+        map::{Place, Placed},
         papers::Status,
         related::{Shown, SuggestedIn},
         suggest::SuggestionSource,
@@ -475,6 +476,15 @@ mod tests {
         vault.dismiss_related(paper, on, two).unwrap();
         vault.restore_related(paper, two.node).unwrap();
         vault.dismiss_related(paper, on, two).unwrap();
+        // Two dots on the map, one of them moved.
+        for (node, x) in [(from, 1), (to, 2), (from, -3)] {
+            let place = Place {
+                x,
+                y: 0,
+                pinned: x < 0,
+            };
+            vault.save_places(&[Placed { node, place }]).unwrap();
+        }
 
         let mut copy = memory();
         let tx = copy.conn.transaction().unwrap();
@@ -497,12 +507,16 @@ mod tests {
             "ignored_suggestion",
             "topic_mapping",
             "not_related",
+            "map_position",
             "words",
         ] {
             assert!(!rows(&vault.conn, set).is_empty(), "{set}: nothing written");
             assert_eq!(rows(&copy.conn, set), rows(&vault.conn, set), "{set}");
         }
         assert_eq!(rows(&copy.conn, "op_log"), rows(&vault.conn, "op_log"));
+        // In the same order too: the layout starts from it, so both devices get the same map (D231).
+        let map = |vault: &Vault| serde_json::to_string(&vault.map().unwrap()).unwrap();
+        assert_eq!(map(&copy), map(&vault));
     }
 
     /// Two copies of the app on one file (Windows lets you start it twice), a stamp from a fast

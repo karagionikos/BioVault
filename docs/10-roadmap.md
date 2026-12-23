@@ -34,9 +34,9 @@ The spike took shortcuts to prove things fast. Each one is removed in the step l
 | ✅ 1.6 | ONNX Runtime environment in a `OnceLock`: two first calls at once make the second fail | `core/biovault-core/src/ml/specter.rs` | Give the environment one owner in the `ml` module **Done 2026-12-23 (D225):** whoever is first makes it, the others wait |
 | Any | `ort` is a release candidate, pinned exactly (`=2.0.0-rc.15`), which needs Rust ≥ 1.92 | `core/biovault-core/Cargo.toml` | Move to `ort` 2.0 once released; set the Rust version it needs. Not released yet on 2026-12-23 |
 | ✅ 1.6 | Model files placed by hand | [`models/`](../models/README.md) | A fetch script, once it's decided where from: your own export, or a copy you store. **Done 2026-12-23 (D225, D226):** checked against their checksums before loading, and inside the Windows installer, so nothing is fetched. The phone's way is the 2.4 row |
-| 1.7 | Map colors hard-coded, not in the theme file (D75) | the spike's `app/src/MapView.tsx` (removed in 1.1, still in git history) | Read them from the theme |
-| 1.7 | PixiJS redraws every frame, even when nothing moves | the spike's `app/src/MapView.tsx` | Render on demand, to spare the phone's battery. PixiJS itself was removed with the map test; add it back here |
-| 1.7 | Only the camera moved: moving dots (layout settling, dragging), labels and desktop frame times weren't measured (D86) | — | Measure them on the phone and the desktop. The spike's test scene, frame statistics and pan/zoom math are in git history: `git show eb72b21:app/src/map.ts` |
+| ✅ 1.7 | Map colors hard-coded, not in the theme file (D75) | the spike's `app/src/MapView.tsx` (removed in 1.1, still in git history) | Read them from the theme **Done 2026-12-23 (D230):** `app/src/map/tokens.ts`, with step 1.7's patch |
+| ✅ 1.7 | PixiJS redraws every frame, even when nothing moves | the spike's `app/src/MapView.tsx` | Render on demand, to spare the phone's battery. PixiJS itself was removed with the map test; add it back here **Done 2026-12-23 (D230):** `engine.ts` draws only when something changed, and a test holds it |
+| ✅ 1.7 | Only the camera moved: moving dots (layout settling, dragging), labels and desktop frame times weren't measured (D86) | — | Measure them on the phone and the desktop. The spike's test scene, frame statistics and pan/zoom math are in git history: `git show eb72b21:app/src/map.ts` **Done on the desktop 2026-12-23 (D231):** 75 frames a second, none dropped, at 1,000 papers and 3,000 links. The phone is a 2.2 row [below](#carried-over-from-the-step-17-handover) |
 | 1.8 | License notices not inside the app: ONNX Runtime's `ThirdPartyNotices.txt`, the BSD-3 texts of curve25519-dalek and tiny-lru, SPECTER2's Apache-2.0 text, the ISC notices of ring, rustls-webpki and untrusted, and webpki-roots' CDLA-Permissive-2.0 text (step 1.2) | [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) | Bundle them and show them under Settings → About, before any build leaves your devices |
 | ✅ 1.8 | Placeholder app icons (Tauri's logo) | `app/src-tauri/icons/` | Generate them from the Design System's app-icon master, exported to `app/app-icon.png`: Tauri's default input, so `npm run tauri icon` needs no arguments (D109) **Done 2026-12-22 (D191, D213):** on Windows, with step 1.5's patch. Android's launcher icon needs layers of its own and is [a row below](#carried-over-from-the-step-15-handover) |
 | 2.2 | Android draws under the status bar, so the main screen's heading sits under the clock (the removed map test was the only screen that padded for it) | `app/index.html`, `app/src/App.tsx` | Pad every phone screen by the safe-area insets |
@@ -130,7 +130,7 @@ Sitting 13's interface patch is applied and the core's commands are built to its
 | ✅ Design side | Step 1.4's command contract still lists `unignoreSuggestion`, which nothing called | `command-contract.md` | Take it out (D190) **Done 2026-12-21 (D205)** |
 | ✅ Design side | The PaperRow card lists Process among an Inbox row's actions; sitting 13's boards and the build show More only | PaperRow card | Say which (D189) **Done 2026-12-21 (D205):** More only |
 | 1.8 | Restore exists as Undo only | `restore_category`, `restore_block`, `restore_finding` | Trash calls the same functions, so a category restored there follows D181's rules too |
-| Any | A list row is read with the whole paper, its abstract included: 0.07 s for 1,000 papers, 0.37 s for 5,000 | `Vault::rows` in `src/papers.rs` | Read only what a row shows, if a large vault feels slow |
+| ✅ Any | A list row is read with the whole paper, its abstract included: 0.07 s for 1,000 papers, 0.37 s for 5,000 | `Vault::rows` in `src/papers.rs` | Read only what a row shows, if a large vault feels slow. The map asks for all of them after every change, and they are more than half of its 0.1 s (D231) **Done 2026-12-23 (D232):** `map` takes 40 ms at most with 1,000 papers |
 
 ### Carried over from the step 1.5 handover
 
@@ -162,16 +162,30 @@ Step 1.6's interface patch is applied, the core's commands are built to its cont
 | M1 | How close counts as related was measured on 248 PubMed abstracts, not on your papers | `PAPER_FLOOR`, `SHORT_FLOOR` in `src/related.rs`; `FLOOR` in `src/find.rs` | Check them on docs/08's evaluation set once your vault has about 50 papers, during M1's two weeks (Nikos, D226). A new floor is a new `SCORER` version |
 | ✅ 1.6 | The build hasn't been compared card by card with sitting 15's Related and search boards | The cards D222–D224 name | Compare them, and fix or record each difference (D189, D220) **Done 2026-12-23 (D226)** |
 | ✅ 1.6 | A half-typed word is found only when it starts a stem: "sorenes" finds nothing until "soreness" | `Vault::search` in `src/find.rs` | An index without stems beside this one, if it bothers you **Done 2026-12-23 (D226),** without an index: the texts themselves are read for the words it starts |
-| Any | A filter narrows the 200 results a search sends, so in a large vault a match past the 200th isn't found by filtering (D226) | `MOST` in `src/find.rs`; `app/src/pages/ListPane.tsx` | Send the filters with the search, if it bothers you |
+| Any | A filter narrows the 200 results a search sends, so in a large vault a match past the 200th isn't found by filtering (D226) | `MOST` in `src/find.rs`; `app/src/pages/ListPane.tsx` | Send the filters with the search, if it bothers you. The map does light every match, filtered or not (D232) |
 | 2.2, first | The Android app closes at start: "Didn't find class app.tauri.opener.OpenerPlugin". The plugin came with step 1.3, and its Android half isn't built in, because only `biovault-tauri` depends on it (D227) | `app/src-tauri/Cargo.toml` | Add `tauri-plugin-opener` there too: with that line it started on the phone on 2026-12-23 |
 | P2 | On the phone the reading models take 300 MB, and 180 after a quiet minute (D227) | `rest` and `IDLE` in `src/ml/reader.rs` | Let both go when the app goes to the background, if Android closes it too often |
 | 1.8 | The purge leaves a purged item's search words, fingerprint and not-related pairs behind | `src/find.rs`, `src/ml/reader.rs`, `src/related.rs` | Remove them with it |
+
+### Carried over from the step 1.7 handover
+
+Step 1.7's interface patch is applied, the core's commands are built to its contract, and both were tried on Windows (D230, D231). What is left:
+
+| Step | Pending | Where | What to do |
+|---|---|---|---|
+| ✅ 1.7, first · human-owned | 05 says a dot's place is last writer wins, but not that `x`, `y` and `pinned` are one value, nor how it's logged | `apply_place` in `core/biovault-core/src/oplog.rs` | Review it, then write it into [05](05-sync-spec.md#operation), as D188's and D226's were. Before you lay out a vault you mean to keep: ops keep the form they were recorded in **Done 2026-12-23 (D231):** approved by Nikos as built; 05 has it |
+| ✅ 1.7 | The build hasn't been compared card by card with sittings 10 and 11's boards | The cards D228–D230 name | Compare them, and fix or record each difference (D189, D220, D226) **Done 2026-12-23 (D232)** |
+| 1.8 | Whether the Leads layer shows is kept on this device, where the contract has a synced setting | `Vault::show_leads` in `src/map.rs` | Move it to the synced settings, with the contact email (D151, D231) |
+| 1.8 | The purge leaves a purged paper's or lead's place behind | `map_position` | Remove it with it (contract, §3) |
+| 2.2 | The map's frame times and battery use weren't measured on the phone | `app/src/map/` | Measure them there (D86), with the phone map |
+| P2 | Two devices that each lay out a different vault before their first sync end up with a mix of two layouts: the same on both, but untidy | `usePlaces.ts`; [05](05-sync-spec.md#merge-rules-per-data-type) | Look at it with sync. Until then Tidy up mends it (D231) |
+| P2 | Tidy up adds about 0.3 MB to the log for every 1,000 dots, and the log is kept in full | `Vault::save_places` | If it bothers you: one op for all of them takes a quarter of that, but no longer belongs to one entity, which 05's rules count on (D231) |
 
 ## Phase 1 — Desktop vault (~150–250 h) → **M1 "it remembers for me"**
 
 **How design reaches development (D180, D198):** once all of a step's design is done, at the last sitting before development continues on it, the design side hands over one tested patch of the interface, built from the boards and cards, with its export inside. New core commands are written by hand into the patch's `bindings.gen.ts` and listed with their rules in a `command-contract.md`. The coding side applies the patch, builds the core to the contract, and runs `cargo test`: the regenerated bindings should match the patch's, and any difference is a question about the contract.
 
-**The order from here (D215):** sitting 16 (first run), step 1.7's patch, sitting 17, then sitting 18 with step 1.8's patch, so each step finds its design ready.
+**The order from here (D228):** step 1.7's development, sitting 16 (first run), sitting 17, then sitting 18 with step 1.8's patch, so each step finds its design ready. Then M1's two-week test.
 
 Suggested build order (each step usable on its own):
 
@@ -184,7 +198,7 @@ Suggested build order (each step usable on its own):
 | 1.4 | Findings as block stacks, processing, categories + suggestions + learned mappings, derived status; the Inbox page's leaving and coming back (`inbox_since`, D148, D149). Its design is sittings 10, 12 and 13 (D168–D187; G2 confirmed 2026-12-17), handed over as `step-1.4-interface.patch` with `command-contract.md` and Export 3.3 (D180, D187). **Built 2026-12-17 (D188, D189; reviewed, D190):** the patch and the core's commands, then the [handover's rows](#carried-over-from-the-step-14-handover) and what was missing against the cards. Sitting 11 follows, for step 1.7 (D168) | F-04, F-06, F-09 |
 | 1.5 | Typed links, leads, attachments; the app's own title bar and its icon. Its design is sittings 11 (the shell's part), 14 and 15 (D191–D193, D199–D209, D212; G3 confirmed 2026-12-22), handed over as `step-1.5-interface.patch` with `command-contract.md` and Export 4 (D204, D213). **Built 2026-12-23 (D214, D220):** the patch and the core's commands, then CP-2's patch (D215–D219) and what was missing against the cards; what's left for later steps is in the [handover's rows](#carried-over-from-the-step-15-handover) | F-07, F-08 |
 | 1.6 | SPECTER2 on desktop, keyword + meaning vault search, "related" prompt, **decision logging**. Its design is D201, D211 and D222–D224, handed over as `step-1.6-interface.patch` with `command-contract.md`. **Built 2026-12-23 (D225–D227):** the patch and the core's commands, then the [handover's rows](#carried-over-from-the-step-16-handover) and SPECTER2's files in the installer, then the fixes of a review | F-10, F-11 |
-| 1.7 | Map renderer: layout worker, stable positions, layers, focus mode, Tidy up. Its design is complete (D169–D172, D194–D196, D210); its patch comes before the step starts (D198) | F-12 |
+| 1.7 | Map renderer: layout worker, stable positions, layers, focus mode, Tidy up. Its design is D169–D172, D194–D196, D210 and D228–D230, handed over as `step-1.7-interface.patch` with `command-contract.md`. **Built 2026-12-23 (D231, D232):** the patch and the core's commands, then what was missing against the cards; what's left for later steps is in the [handover's rows](#carried-over-from-the-step-17-handover) | F-12 |
 | 1.8 | Trash, export (JSON/Markdown/BibTeX-RIS) + JSON import, Stats, settings & first run | F-13…F-16 |
 
 **M1 test:** for two weeks, every paper you read goes through BioVault instead of phone notes or paper. Stats show what share got processed.
@@ -231,7 +245,7 @@ Path view · timeline layout · ClinicalTrials.gov as a searchable source · cus
 
 | Item | Status |
 |---|---|
-| Visual design / identity | Designed in the BioVault Design System (D91), each step's part before that step (D92); 1.3's to 1.6's are done (D166, D187, D213, D224), and 1.7's too; each comes with its step's patch (D198). What any design must cover: [07](07-map-and-interface.md#design-brief) |
+| Visual design / identity | Designed in the BioVault Design System (D91), each step's part before that step (D92); 1.3's to 1.7's are done (D166, D187, D213, D224, D230); each comes with its step's patch (D198). What any design must cover: [07](07-map-and-interface.md#design-brief) |
 | Importing existing phone/paper notes | Not planned; add manually (my call) |
 | Importing a Zotero/BibTeX library | Not in v1; candidate for P4 (my call) |
 | Preprint → published version | Offer to merge when the published version appears; build alongside retraction alerts in P3 (my call) |

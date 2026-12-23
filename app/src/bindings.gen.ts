@@ -210,6 +210,15 @@ export const commands = {
 	 * `category`, only what's filed there, and with `sub` in its sub-categories; leads stay out then.
 	 */
 	searchVault: (query: string, category: string | null, sub: boolean, options?: InvokeOptions) => __TAURI_INVOKE<VaultFound_Serialize>("search_vault", { query, category, sub }, options),
+	/** Everything the map draws (F-12), in one answer. */
+	map: (options?: InvokeOptions) => __TAURI_INVOKE<VaultMap_Serialize>("map", undefined, options),
+	/**
+	 * Where dots sit now (D73): sent when the layout settles or a drag ends, never per frame. All of
+	 * them in one write. The map shows them already, so nothing is told to ask again.
+	 */
+	savePlaces: (places: Placed[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_places", { places }, options),
+	/** The map's Leads layer, on or off (D195). Kept on this device until step 1.8 syncs it (D231). */
+	showLeads: (shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_leads", { shown }, options),
 };
 
 /** Events */
@@ -602,6 +611,55 @@ export type ManualSaved_Serialize = {
 	errors: FieldError[],
 };
 
+/**  A finding, in its paper's order. */
+export type MapFinding = {
+	id: string,
+	paper: string,
+	/**  Its place among the paper's, from 1. */
+	number: number,
+	/**  The first 80 characters of its takeaway, or of its key result while that is empty. */
+	text: string,
+	notes: MapNote[],
+};
+
+export type MapLead = {
+	id: string,
+	text: string,
+	state: LeadState,
+	resolved_at: number | null,
+	links: number,
+	place: Place | null,
+};
+
+export type MapLink = {
+	id: string,
+	kind: LinkType,
+	from: NodeRef,
+	to: NodeRef,
+};
+
+export type MapNote = {
+	id: string,
+	/**  Its first 80 characters. */
+	text: string,
+	/**  The note a subnote hangs off (D96). */
+	parent: string | null,
+};
+
+export type MapPaper = MapPaper_Serialize | MapPaper_Deserialize;
+
+export type MapPaper_Deserialize = {
+	row: PaperRow_Deserialize,
+	/**  `null`: not on the map yet. The interface places it and sends that back. */
+	place: Place | null,
+};
+
+export type MapPaper_Serialize = {
+	row: PaperRow_Serialize,
+	/**  `null`: not on the map yet. The interface places it and sends that back. */
+	place: Place | null,
+};
+
 /**  Which paper you already have that a result is, if any. */
 export type Match = {
 	id: string,
@@ -763,6 +821,19 @@ export type PeerReview = "peer_reviewed" | "preprint" | "unknown";
 export type Piece = {
 	text: string,
 	hit: boolean,
+};
+
+/**  Where a dot sits, in px at zoom 1. `pinned`: you put it there (D73). */
+export type Place = {
+	x: number,
+	y: number,
+	pinned: boolean,
+};
+
+/**  A paper's or a lead's place, to keep. */
+export type Placed = {
+	node: NodeRef,
+	place: Place,
 };
 
 /**  A paper's findings and categories (S5, S6): what processing reads (D184). */
@@ -1164,6 +1235,8 @@ export type VaultFound = VaultFound_Serialize | VaultFound_Deserialize;
 export type VaultFound_Deserialize = {
 	/**  The best match first, at most 200. */
 	hits: VaultHit_Deserialize[],
+	/**  Every paper and lead that matched, the best first: the map lights them all (D195). */
+	matches: string[],
 	/**  More matched than the 200 shown. */
 	more: boolean,
 };
@@ -1171,6 +1244,8 @@ export type VaultFound_Deserialize = {
 export type VaultFound_Serialize = {
 	/**  The best match first, at most 200. */
 	hits: VaultHit_Serialize[],
+	/**  Every paper and lead that matched, the best first: the map lights them all (D195). */
+	matches: string[],
 	/**  More matched than the 200 shown. */
 	more: boolean,
 };
@@ -1210,6 +1285,31 @@ export type VaultHit_Serialize = {
 	 *  `Authors`: every author, a piece each.
 	 */
 	snippet: Piece[],
+};
+
+/**  What the map draws. Nothing in Trash, and no link with an end in Trash. */
+export type VaultMap = VaultMap_Serialize | VaultMap_Deserialize;
+
+/**  What the map draws. Nothing in Trash, and no link with an end in Trash. */
+export type VaultMap_Deserialize = {
+	papers: MapPaper_Deserialize[],
+	/**  Open and resolved. */
+	leads: MapLead[],
+	findings: MapFinding[],
+	links: MapLink[],
+	/**  The Leads layer (D195): on until you switch it off. */
+	leads_shown: boolean,
+};
+
+/**  What the map draws. Nothing in Trash, and no link with an end in Trash. */
+export type VaultMap_Serialize = {
+	papers: MapPaper_Serialize[],
+	/**  Open and resolved. */
+	leads: MapLead[],
+	findings: MapFinding[],
+	links: MapLink[],
+	/**  The Leads layer (D195): on until you switch it off. */
+	leads_shown: boolean,
 };
 
 export type Why = {

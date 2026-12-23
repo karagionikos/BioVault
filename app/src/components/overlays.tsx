@@ -24,7 +24,7 @@ type Align = "start" | "end" | "center";
  * Where a tooltip, menu or popover goes (D178): drawn above everything, in the window's top layer,
  * so nothing that clips its own content (the sidebar, a list, a pane) can cut it off. Below its
  * control (or beside it, for a submenu), aligned to it, flipped above (or to the other side) when
- * there's no room, and shifted to stay `space-2` inside the window.
+ * there's no room, and shifted to stay `space-2` inside `room`: the window, or what you see of the map.
  */
 function place(
   anchor: DOMRect,
@@ -32,20 +32,22 @@ function place(
   side: Side,
   align: Align,
   apart: string,
+  room: DOMRect,
 ) {
   const margin = gap("space-2");
   const space = side === "beside" ? 0 : gap(apart);
-  const W = window.innerWidth;
-  const H = window.innerHeight;
   let top: number;
   let left: number;
   if (side === "beside") {
     left = anchor.right + gap("space-1");
-    if (left + size.width > W - margin) left = anchor.left - gap("space-1") - size.width;
+    if (left + size.width > room.right - margin) left = anchor.left - gap("space-1") - size.width;
     top = anchor.top - gap("space-1");
   } else {
     top = anchor.bottom + space;
-    if (top + size.height > H - margin && anchor.top - space - size.height >= margin)
+    if (
+      top + size.height > room.bottom - margin &&
+      anchor.top - space - size.height >= room.top + margin
+    )
       top = anchor.top - space - size.height;
     left =
       align === "start"
@@ -54,9 +56,16 @@ function place(
           ? anchor.right - size.width
           : anchor.left + anchor.width / 2 - size.width / 2;
   }
-  left = Math.max(margin, Math.min(left, W - margin - size.width));
-  top = Math.max(margin, Math.min(top, H - margin - size.height));
+  left = Math.max(room.left + margin, Math.min(left, room.right - margin - size.width));
+  top = Math.max(room.top + margin, Math.min(top, room.bottom - margin - size.height));
   return { top, left };
+}
+
+/** Where a popover at a point of the map may be: what no pane covers, unless it's too narrow for it. */
+function roomOnMap(anchor: Element, width: number): DOMRect | null {
+  const seen = anchor.matches(".map-point") && anchor.parentElement?.querySelector(".map-over");
+  const room = seen && seen.getBoundingClientRect();
+  return room && room.width >= width + 2 * gap("space-2") ? room : null;
 }
 
 /**
@@ -69,6 +78,7 @@ function useAnchored(
   side: Side,
   align: Align,
   apart = "space-1",
+  popover = false,
 ) {
   useLayoutEffect(() => {
     const update = () => {
@@ -77,7 +87,9 @@ function useAnchored(
       if (!a || !f) return;
       // Its layout size: while it opens it's drawn scaled down (open-from-trigger).
       const size = { width: f.offsetWidth, height: f.offsetHeight };
-      const { top, left } = place(a.getBoundingClientRect(), size, side, align, apart);
+      const onMap = popover ? roomOnMap(a, size.width) : null;
+      const room = onMap ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
+      const { top, left } = place(a.getBoundingClientRect(), size, side, align, apart, room);
       f.style.setProperty("top", `${Math.round(top)}px`);
       f.style.setProperty("left", `${Math.round(left)}px`);
     };
@@ -94,7 +106,7 @@ function useAnchored(
       window.removeEventListener("scroll", update, true);
       watch?.disconnect();
     };
-  }, [anchor, floating, side, align, apart]);
+  }, [anchor, floating, side, align, apart, popover]);
 }
 
 /** The top layer: overlays render at the end of the page, not inside their control. */
@@ -237,6 +249,8 @@ export type MenuItem = {
   danger?: boolean;
   checked?: boolean;
   separatorBefore?: boolean;
+  /** The heading of the items it starts ("Layers"). */
+  group?: string;
   /** A multi-select's item: choosing it keeps the menu open. */
   stay?: boolean;
   onSelect?: () => void;
@@ -258,10 +272,13 @@ export function MenuButton({
   align = "end",
   buttonRef,
   trailing,
+  large,
 }: {
   label: string;
   icon?: string;
   text?: string;
+  /** Its icon at 20. */
+  large?: boolean;
   /** An icon after the words: a Select's chevron-down. */
   trailing?: string;
   items: MenuItem[];
@@ -291,7 +308,7 @@ export function MenuButton({
         }
       }}
     >
-      {icon && <Icon name={icon} />}
+      {icon && <Icon name={icon} size={large ? "m" : "s"} />}
       {text}
       {trailing && <Icon name={trailing} />}
     </button>
@@ -324,7 +341,34 @@ export function MenuButton({
   );
 }
 
+/** A menu at a point (a right click, Shift F10): `anchor` is a mark there. */
+export function ContextMenu({
+  anchor,
+  label,
+  items,
+  onClose,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  label: string;
+  items: MenuItem[];
+  /** `away`: a click outside, which keeps the focus. */
+  onClose: (away: boolean) => void;
+}) {
+  return (
+    <Layer>
+      <Menu
+        label={label}
+        items={items}
+        align="start"
+        anchor={anchor}
+        onClose={(_, away) => onClose(!!away)}
+      />
+    </Layer>
+  );
+}
+
 function Menu({
+  label,
   items,
   note,
   align,
@@ -332,6 +376,7 @@ function Menu({
   onClose,
   submenu,
 }: {
+  label?: string;
   items: MenuItem[];
   note?: string;
   align: "start" | "end";
@@ -388,6 +433,7 @@ function Menu({
     <div
       ref={root}
       role="menu"
+      aria-label={label}
       className={`menu menu-${align}${submenu ? " submenu" : ""}`}
       // Drawn in the top layer, but its clicks stay its own (a row under it doesn't open).
       onClick={(e) => e.stopPropagation()}
@@ -413,6 +459,7 @@ function Menu({
       {items.map((item, i) => (
         <div key={item.label} className="menu-entry">
           {item.separatorBefore && <div role="separator" className="menu-separator" />}
+          {item.group && <p className="menu-group">{item.group}</p>}
           <button
             type="button"
             role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
@@ -470,10 +517,13 @@ function Menu({
 type PopoverProps = {
   label: string;
   anchor: RefObject<HTMLElement | null>;
-  onClose: () => void;
+  /** `byKey`: Esc, not a click away. */
+  onClose: (byKey?: boolean) => void;
   wide?: boolean;
   align?: Align;
   flush?: boolean;
+  /** `space-2` from its anchor, as `flush` ones are. */
+  apart?: boolean;
   children: ReactNode;
 };
 export function Popover({ children, ...body }: PopoverProps) {
@@ -491,11 +541,12 @@ function PopoverBody({
   wide,
   align = "start",
   flush,
+  apart,
   children,
 }: PopoverProps) {
   const root = useRef<HTMLDivElement>(null);
-  // The linking popovers sit a step further away (LinkTarget).
-  useAnchored(anchor, root, "below", align, flush ? "space-2" : "space-1");
+  // The linking popovers sit a step further away (LinkTarget, LinkPopover).
+  useAnchored(anchor, root, "below", align, flush || apart ? "space-2" : "space-1", true);
   useLayoutEffect(() => {
     if (!flush) focusables(root.current)[0]?.focus();
   }, [flush]);
@@ -521,7 +572,7 @@ function PopoverBody({
         if (e.key === "Escape" && !e.defaultPrevented) {
           e.preventDefault();
           e.stopPropagation();
-          onClose();
+          onClose(true);
           anchor.current?.focus();
         }
       }}

@@ -33,7 +33,7 @@ impl BlockKind {
         }
     }
 
-    fn from_key(key: &str) -> Option<Self> {
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
         [Self::KeyResult, Self::Takeaway, Self::Note]
             .into_iter()
             .find(|kind| kind.key() == key)

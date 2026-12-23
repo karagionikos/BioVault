@@ -26,6 +26,8 @@ const core = vi.hoisted(() => {
       processing: vi.fn(),
       categories: vi.fn((): Promise<unknown> => Promise.resolve([])),
       suggestCategories: vi.fn((): Promise<unknown> => Promise.resolve({ shown: [], ignored: [] })),
+      // The map has tests of its own (map.test.tsx): here it never answers.
+      map: vi.fn(() => new Promise<never>(() => {})),
       vault: vi.fn((): Promise<unknown> => Promise.resolve([])),
       inbox: vi.fn((): Promise<unknown> => Promise.resolve([])),
       createFinding: vi.fn(),
@@ -56,7 +58,9 @@ const core = vi.hoisted(() => {
       leads: vi.fn((): Promise<unknown> => Promise.resolve([])),
       related: vi.fn((): Promise<unknown> => Promise.resolve([])),
       ignoreRelated: vi.fn(() => Promise.resolve(null)),
-      searchVault: vi.fn((): Promise<unknown> => Promise.resolve({ hits: [], more: false })),
+      searchVault: vi.fn((): Promise<unknown> =>
+        Promise.resolve({ hits: [], matches: [], more: false }),
+      ),
       links: vi.fn((): Promise<unknown> => Promise.resolve([])),
       attachments: vi.fn((): Promise<unknown> => Promise.resolve([])),
     },
@@ -73,7 +77,7 @@ vi.mock("./bindings.gen", () => core);
 import type { CategoryNode, Finding, Paper, PaperRow } from "./bindings.gen";
 import { PaperView } from "./components/PaperView";
 import { Inbox } from "./pages/Inbox";
-import { ListPane } from "./pages/ListPane";
+import { MapPage } from "./pages/MapPage";
 import { ShellContext, type Shell } from "./state";
 
 const shell: Shell = {
@@ -168,7 +172,7 @@ describe("opening a paper (D140, D156)", () => {
     core.commands.processing.mockImplementation(() =>
       Promise.resolve({ findings: [], categories: [] }),
     );
-    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="vault" request={null} />);
     fireEvent.click(await screen.findByText("Meta"));
     const title = await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
     expect(document.activeElement).toBe(title);
@@ -236,7 +240,7 @@ describe("processing (S6, D184)", () => {
     core.commands.processing.mockImplementation(() =>
       Promise.resolve({ findings: [], categories: [] }),
     );
-    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="vault" request={null} />);
     fireEvent.click(await screen.findByText("Meta"));
     fireEvent.click(await screen.findByRole("button", { name: "Process" }));
     fireEvent.click(screen.getByText("Next"));
@@ -334,14 +338,14 @@ describe("processing (S6, D184)", () => {
       }),
     );
     await act(async () => core.send("vaultChanged", null));
-    expect(shell.toast).not.toHaveBeenCalledWith({ text: "Processed" });
+    expect(shell.toast).not.toHaveBeenCalledWith(expect.objectContaining({ text: "Processed" }));
     expect(screen.getByText(/^Inbox · saved/)).toBeTruthy();
     // Both ticked, and nothing says Processed before the moment plays.
     expect(screen.getByText("Takeaway written. Category chosen.")).toBeTruthy();
     fireEvent.blur(takeaway);
     expect(screen.getByText("Processed.")).toBeTruthy();
     await wait(10);
-    expect(shell.toast).toHaveBeenCalledWith({ text: "Processed" });
+    expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Processed" }));
     expect(screen.getByText("In your vault · processed")).toBeTruthy();
   });
 
@@ -403,7 +407,7 @@ describe("leaving and coming to the editor (D140, D184, D185)", () => {
     await act(async () => core.send("vaultChanged", null));
     expect(shell.toast).not.toHaveBeenCalled();
     cleanup();
-    expect(shell.toast).toHaveBeenCalledWith({ text: "Processed" });
+    expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Processed" }));
   });
   it("Esc in a card's editor closes it and keeps your place", async () => {
     await open(paper({ status: "Processed" }), [finding(done)], ["m"]);
@@ -418,20 +422,21 @@ describe("leaving and coming to the editor (D140, D184, D185)", () => {
     );
   });
   it("Esc in a paper opened beside the list closes the paper, then the list", async () => {
-    const close = vi.fn();
+    vi.mocked(shell.go).mockClear();
     core.commands.vault.mockImplementation(() => Promise.resolve([row("p1", "Meta", ["s"])]));
     core.commands.paper.mockImplementation(() => Promise.resolve(paper()));
     core.commands.processing.mockImplementation(() =>
       Promise.resolve({ findings: [], categories: [] }),
     );
-    withShell(<ListPane view="vault" request={null} onClose={close} />);
+    withShell(<MapPage page="vault" request={null} />);
     fireEvent.click(await screen.findByText("Meta"));
     const title = await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
     fireEvent.keyDown(title, { key: "Escape" });
     expect(screen.queryByRole("heading", { level: 2, name: /Meta-analysis/ })).toBeNull();
-    expect(close).not.toHaveBeenCalled();
+    expect(shell.go).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole("row"), { key: "Escape" });
-    expect(close).toHaveBeenCalled();
+    // Onto the map it covered (S8).
+    expect(shell.go).toHaveBeenCalledWith("map");
   });
 });
 
@@ -989,7 +994,7 @@ describe("the list pane (S8, D186)", () => {
         row("x", "Elsewhere", ["e"]),
       ]),
     );
-    withShell(<ListPane view="categories" request={{ category: "s" }} onClose={() => {}} />);
+    withShell(<MapPage page="categories" request={{ category: "s" }} />);
     expect(await screen.findByRole("heading", { name: "Sleep" })).toBeTruthy();
     expect(screen.getByText("Sub-categories")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Circadian rhythm/ })).toBeTruthy();
@@ -1008,7 +1013,7 @@ describe("the list pane (S8, D186)", () => {
     const request = { category: "s" };
     const pane = (view: "vault" | "categories") => (
       <ShellContext.Provider value={shell}>
-        <ListPane view={view} request={request} onClose={() => {}} />
+        <MapPage page={view} request={request} />
       </ShellContext.Provider>
     );
     const { rerender } = render(pane("categories"));
@@ -1021,7 +1026,7 @@ describe("the list pane (S8, D186)", () => {
   });
   it("the year filter waits for a whole year, with the year filter's messages (YearRange, D159)", async () => {
     core.commands.vault.mockImplementation(() => Promise.resolve([row("a", "From 2020", [])]));
-    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="vault" request={null} />);
     await screen.findByText("From 2020");
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     const to = await screen.findByRole("textbox", { name: "To year" });
@@ -1037,7 +1042,7 @@ describe("the list pane (S8, D186)", () => {
     core.commands.vault.mockImplementation(() =>
       Promise.resolve([row("a", "Processed one", ["s"])]),
     );
-    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="vault" request={null} />);
     await screen.findByText("Processed one");
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(await screen.findByRole("radio", { name: "Inbox" }));
@@ -1056,7 +1061,7 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
     core.commands.processing.mockImplementation(() =>
       Promise.resolve({ findings: [], categories: [] }),
     );
-    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="vault" request={null} />);
     fireEvent.click(await screen.findByText("Meta"));
     await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ });
     return document.querySelector<HTMLElement>(".paper-panel")!;
@@ -1081,7 +1086,7 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
     core.commands.vault.mockImplementation(() =>
       Promise.resolve(Array.from({ length: 50 }, (_, i) => row(`p${i}`, `Paper ${i}`, []))),
     );
-    withShell(<ListPane view="vault" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="vault" request={null} />);
     await screen.findByText("Paper 49");
     expect(core.listeners.vaultChanged.length).toBeLessThan(5);
     const more = screen.getAllByRole("button", { name: "More" })[0].closest(".row-more")!;
@@ -1127,7 +1132,7 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
 
 describe("the category tree (C8, D173, D174, D181)", () => {
   it("is alphabetical, and its keys follow the tree pattern: → opens, ← goes to the parent, F2 renames", async () => {
-    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="categories" request={null} />);
     const tree = await screen.findByRole("tree");
     const items = await within(tree).findAllByRole("treeitem");
     expect(items.map((i) => i.getAttribute("aria-label"))).toEqual([
@@ -1142,7 +1147,7 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     expect(await screen.findByRole("textbox", { name: "Rename Sleep" })).toBeTruthy();
   });
   it("its menu's keys are the menu's own, and focus stays in the tree (Menu, C8)", async () => {
-    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="categories" request={null} />);
     const tree = await screen.findByRole("tree");
     const items = () => within(tree).getAllByRole("treeitem");
     await within(tree).findByRole("treeitem", { name: /Sleep/ });
@@ -1174,7 +1179,7 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     expect(focusName()).toBe("Work, 0 papers");
   });
   it("coming back from a category keeps your place (D173)", async () => {
-    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="categories" request={null} />);
     const tree = await screen.findByRole("tree");
     fireEvent.click(await within(tree).findByRole("treeitem", { name: /Circadian/ }));
     // Its title takes the focus, so Backspace goes back one level from there (D186).
@@ -1188,7 +1193,7 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     expect(document.activeElement).toBe(back);
   });
   it("a drag over its own sub-category says why it can't go there (F-09)", async () => {
-    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="categories" request={null} />);
     const tree = await screen.findByRole("tree");
     const [, sleep, circadian] = await within(tree).findAllByRole("treeitem");
     const dataTransfer = { dropEffect: "" };
@@ -1202,7 +1207,7 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
   it("a move offers Undo, and a drop the core refuses says why (D174)", async () => {
-    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="categories" request={null} />);
     const tree = await screen.findByRole("tree");
     const [exercise, sleep] = await within(tree).findAllByRole("treeitem");
     const dataTransfer = {};
@@ -1228,7 +1233,7 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     core.commands.restoreCategory.mockImplementation(() =>
       Promise.resolve({ name: "Sleep", renamed: "Sleep (2)" }),
     );
-    withShell(<ListPane view="categories" request={null} onClose={() => {}} />);
+    withShell(<MapPage page="categories" request={null} />);
     const tree = await screen.findByRole("tree");
     const sleep = (await within(tree).findAllByRole("treeitem"))[1];
     fireEvent.keyDown(sleep, { key: "Delete" });

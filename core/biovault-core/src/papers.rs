@@ -203,9 +203,9 @@ const BY_IDENTIFIER: &str = "SELECT id, status, deleted_at IS NOT NULL FROM pape
      WHERE doi = ?1 OR pmid = ?2 OR pmcid = ?3 OR openalex_id = ?4
      ORDER BY deleted_at IS NOT NULL, created_at";
 
-/// What `read_row` reads, in order, of the papers `which` picks.
+/// What `read_paper` reads, in order, of the papers `which` picks.
 fn select(which: &str) -> String {
-    format!("SELECT {COLUMNS}, {TAKEAWAY} FROM paper {which}")
+    format!("SELECT {COLUMNS} FROM paper {which}")
 }
 
 const COLUMNS: &str = "id, doi, pmid, pmcid, openalex_id, title, abstract, abstract_parts, \
@@ -213,7 +213,12 @@ const COLUMNS: &str = "id, doi, pmid, pmcid, openalex_id, title, abstract, abstr
      label_study_type, label_species, label_peer_review, label_retraction, trial_ids, best_oa_url, \
      oa_checked_at, url, sources, status, details_verified, created_at, deleted_at, \
      label_study_type_own, label_species_own, label_peer_review_own, label_retraction_own, \
-     inbox_since, \
+     inbox_since";
+
+/// What a list shows of a paper: not its abstract and references, most of what a paper is (D232).
+const ROW: &str = "id, title, authors, journal, year, status, details_verified, created_at, \
+     inbox_since, label_study_type, label_species, label_peer_review, label_retraction, \
+     label_study_type_own, label_species_own, label_peer_review_own, label_retraction_own, \
      (SELECT json_group_array(id) FROM ( \
          SELECT m.category_id AS id FROM membership m JOIN category c ON c.id = m.category_id \
          WHERE m.paper_id = paper.id AND c.deleted_at IS NULL \
@@ -234,9 +239,9 @@ impl Vault {
         let mut near = self.conn.prepare_cached(&select(
             "WHERE year BETWEEN ?1 AND ?2 AND deleted_at IS NULL",
         ))?;
-        let candidates = near.query_map([year - 1, year + 1], read_row)?;
+        let candidates = near.query_map([year - 1, year + 1], read_paper)?;
         for candidate in candidates {
-            let (paper, _) = candidate?;
+            let paper = candidate?;
             if identity::same(&paper.record, record) == Same::Likely {
                 return Ok(Some(Match {
                     id: paper.id,
@@ -416,12 +421,13 @@ impl Vault {
     }
 
     fn rows(&self, which: &str, params: impl rusqlite::Params) -> Result<Vec<PaperRow>> {
-        let mut stmt = self.conn.prepare_cached(&select(which))?;
+        let select = format!("SELECT {ROW}, {TAKEAWAY} FROM paper {which}");
+        let mut stmt = self.conn.prepare_cached(&select)?;
         let rows = stmt.query_map(params, read_row)?;
         let links = links::counts(&self.conn)?;
         let mut found_via = attachments::found_via(&self.conn)?;
         rows.map(|row| {
-            let mut row = row?.1;
+            let mut row = row?;
             row.links = links.get(&row.id).copied().unwrap_or_default();
             row.found_via = found_via.remove(&row.id);
             Ok(row)
@@ -456,28 +462,85 @@ pub struct Counts {
 /// A paper, live or in Trash.
 pub(crate) fn find_by_id(conn: &Connection, id: Uuid) -> Result<Option<Paper>> {
     let mut stmt = conn.prepare_cached(&select("WHERE id = ?1"))?;
-    let found = stmt.query_row([id.to_string()], read_row).optional()?;
-    Ok(found.map(|(paper, _)| paper))
+    Ok(stmt.query_row([id.to_string()], read_paper).optional()?)
 }
 
-/// One paper's row, read with `COLUMNS`: the paper view's form and the list's.
-fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
-    fn json<T: for<'de> Deserialize<'de> + Default>(row: &Row, i: usize) -> rusqlite::Result<T> {
-        let text: String = row.get(i)?;
-        Ok(serde_json::from_str(&text).unwrap_or_default())
-    }
-    fn own<T: for<'de> Deserialize<'de>>(row: &Row, i: usize) -> rusqlite::Result<Option<T>> {
-        let text: Option<String> = row.get(i)?;
-        Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
-    }
-    let id = id_at(row, 0)?.unwrap_or_default();
-    let label = |i: usize| row.get::<_, String>(i);
+fn json<T: for<'de> Deserialize<'de> + Default>(row: &Row, i: usize) -> rusqlite::Result<T> {
+    let text: String = row.get(i)?;
+    Ok(serde_json::from_str(&text).unwrap_or_default())
+}
+
+/// The sources' labels from column `at`, your corrections from `own`, and what's shown of the two.
+fn read_labels(row: &Row, at: usize, own: usize) -> rusqlite::Result<(Labels, OwnLabels, Labels)> {
+    let label = |i: usize| row.get::<_, String>(at + i);
     let labels = Labels {
-        study_type: StudyType::from_column(&label(16)?),
-        species: Species::from_column(&label(17)?),
-        peer_review: PeerReview::from_column(&label(18)?),
-        retraction: Retraction::from_column(&label(19)?),
+        study_type: StudyType::from_column(&label(0)?),
+        species: Species::from_column(&label(1)?),
+        peer_review: PeerReview::from_column(&label(2)?),
+        retraction: Retraction::from_column(&label(3)?),
     };
+    let yours = |i: usize| -> rusqlite::Result<Option<OwnText>> {
+        let text: Option<String> = row.get(own + i)?;
+        Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
+    };
+    let own = OwnLabels {
+        study_type: yours(0)?.map(|o| o.into(StudyType::from_column)),
+        species: yours(1)?.map(|o| o.into(Species::from_column)),
+        peer_review: yours(2)?.map(|o| o.into(PeerReview::from_column)),
+        retraction: yours(3)?.map(|o| o.into(Retraction::from_column)),
+    };
+    let shown = Labels {
+        study_type: own
+            .study_type
+            .as_ref()
+            .map_or(labels.study_type, |o| o.value),
+        species: own.species.as_ref().map_or(labels.species, |o| o.value),
+        peer_review: own
+            .peer_review
+            .as_ref()
+            .map_or(labels.peer_review, |o| o.value),
+        retraction: own
+            .retraction
+            .as_ref()
+            .map_or(labels.retraction, |o| o.value),
+    };
+    Ok((labels, own, shown))
+}
+
+/// Back in the Inbox: it entered later than its first save (D149).
+fn is_back(status: Status, inbox_since: Option<Hlc>, created: Hlc) -> bool {
+    status == Status::Inbox && inbox_since.is_some_and(|since| since > created)
+}
+
+/// A paper as a list shows it, read with `ROW`.
+fn read_row(row: &Row) -> rusqlite::Result<PaperRow> {
+    let status = status_of(&row.get::<_, String>(5)?);
+    let (created, inbox_since): (Hlc, Option<Hlc>) = (row.get(7)?, row.get(8)?);
+    let authors: Vec<Author> = json(row, 2)?;
+    Ok(PaperRow {
+        id: id_at(row, 0)?.unwrap_or_default(),
+        title: row.get(1)?,
+        authors: authors.into_iter().map(|a| a.name).collect(),
+        journal: row.get(3)?,
+        year: row.get(4)?,
+        labels: read_labels(row, 9, 13)?.2,
+        status,
+        details_verified: row.get(6)?,
+        saved_at: created.ms as f64,
+        inbox_since: inbox_since.map(|since| since.ms as f64),
+        categories: json(row, 17)?,
+        findings: row.get(18)?,
+        takeaway: row.get(19)?,
+        back: is_back(status, inbox_since, created),
+        // A list fills these in for all its rows at once (`rows`).
+        links: 0,
+        found_via: None,
+    })
+}
+
+/// A whole paper, read with `COLUMNS`.
+fn read_paper(row: &Row) -> rusqlite::Result<Paper> {
+    let (labels, own, shown) = read_labels(row, 16, 29)?;
     let (preprint, notices) = labels.evidence();
     let sources: Vec<String> = json(row, 24)?;
     let record = Record {
@@ -506,68 +569,21 @@ fn read_row(row: &Row) -> rusqlite::Result<(Paper, PaperRow)> {
         notices,
         ..Record::default()
     };
-    let own_labels = OwnLabels {
-        study_type: own::<OwnText>(row, 29)?.map(|o| o.into(StudyType::from_column)),
-        species: own::<OwnText>(row, 30)?.map(|o| o.into(Species::from_column)),
-        peer_review: own::<OwnText>(row, 31)?.map(|o| o.into(PeerReview::from_column)),
-        retraction: own::<OwnText>(row, 32)?.map(|o| o.into(Retraction::from_column)),
-    };
-    let shown = Labels {
-        study_type: own_labels
-            .study_type
-            .as_ref()
-            .map_or(labels.study_type, |o| o.value),
-        species: own_labels
-            .species
-            .as_ref()
-            .map_or(labels.species, |o| o.value),
-        peer_review: own_labels
-            .peer_review
-            .as_ref()
-            .map_or(labels.peer_review, |o| o.value),
-        retraction: own_labels
-            .retraction
-            .as_ref()
-            .map_or(labels.retraction, |o| o.value),
-    };
     let status = status_of(&row.get::<_, String>(25)?);
-    let details_verified: bool = row.get(26)?;
     let created: Hlc = row.get(27)?;
     let deleted: Option<String> = row.get(28)?;
-    let inbox_since: Option<Hlc> = row.get(33)?;
-    let back = status == Status::Inbox && inbox_since.is_some_and(|since| since > created);
-    let list_row = PaperRow {
-        id,
-        title: record.title.clone(),
-        authors: record.authors.iter().map(|a| a.name.clone()).collect(),
-        journal: record.journal.clone(),
-        year: record.year,
-        labels: shown,
-        status,
-        details_verified,
-        saved_at: created.ms as f64,
-        inbox_since: inbox_since.map(|since| since.ms as f64),
-        categories: json(row, 34)?,
-        findings: row.get(35)?,
-        takeaway: row.get(36)?,
-        back,
-        // A list fills these in for all its rows at once (`rows`).
-        links: 0,
-        found_via: None,
-    };
-    let paper = Paper {
-        id,
+    Ok(Paper {
+        id: id_at(row, 0)?.unwrap_or_default(),
         read: read_link(&record),
         record,
         labels: shown,
-        own: own_labels,
+        own,
         status,
-        details_verified,
+        details_verified: row.get(26)?,
         saved_at: created.ms as f64,
         deleted: deleted.is_some(),
-        back,
-    };
-    Ok((paper, list_row))
+        back: is_back(status, row.get(33)?, created),
+    })
 }
 
 /// A correction as stored: the label column's text and when.

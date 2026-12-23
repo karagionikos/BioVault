@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::{Connection, OptionalExtension, Row};
+use rusqlite::{Connection, OptionalExtension, Params, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use specta::Type;
@@ -198,10 +198,18 @@ pub(crate) fn stored(conn: &Connection, id: Uuid) -> Result<Option<Stored>> {
 
 /// The links out of Trash that touch this very node, newest first.
 pub(crate) fn touching(conn: &Connection, node: Uuid) -> Result<Vec<Stored>> {
-    let mut stmt = conn.prepare_cached(&format!(
-        "{STORED} WHERE (from_id = ?1 OR to_id = ?1) AND deleted_at IS NULL ORDER BY created_at DESC"
-    ))?;
-    let links = stmt.query_map([node.to_string()], read)?;
+    let of = "(from_id = ?1 OR to_id = ?1) AND deleted_at IS NULL ORDER BY created_at DESC";
+    list(conn, of, [node.to_string()])
+}
+
+/// Every link out of Trash, oldest first.
+pub(crate) fn all(conn: &Connection) -> Result<Vec<Stored>> {
+    list(conn, "deleted_at IS NULL ORDER BY created_at", [])
+}
+
+fn list(conn: &Connection, which: &str, params: impl Params) -> Result<Vec<Stored>> {
+    let mut stmt = conn.prepare_cached(&format!("{STORED} WHERE {which}"))?;
+    let links = stmt.query_map(params, read)?;
     Ok(links
         .filter_map(rusqlite::Result::transpose)
         .collect::<rusqlite::Result<_>>()?)

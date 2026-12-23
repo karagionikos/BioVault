@@ -639,16 +639,15 @@ input::-ms-clear {
   overflow: hidden;
 }
 
-/* ---- Home: the plain dotted ground before step 1.7 (D111, D145) --------------------------- */
+/* ---- Home: over the map, blurred (D102, D145) --------------------------------------------- */
 .home {
+  position: absolute;
+  inset: 0;
   display: flex;
   justify-content: center;
   align-items: center;
   height: 100%;
   padding: var(--space-16);
-  background-color: var(--map-ground);
-  background-image: radial-gradient(var(--map-grid) var(--map-grid-dot-radius), transparent 0);
-  background-size: var(--map-grid-pitch) var(--map-grid-pitch);
 }
 /* Centred in the canvas and lifted a little, as on S1 (D145, D178). */
 .home-column {
@@ -1694,6 +1693,25 @@ input::-ms-clear {
   font-weight: var(--type-button-weight);
   color: var(--text-primary);
 }
+/* On a page or the map (EmptyState): the title is a panel's, over a line at most 360 wide. */
+.empty:not(.compact) {
+  gap: var(--space-4);
+}
+.empty:not(.compact) .empty-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.empty:not(.compact) .empty-text > p:not(.empty-title) {
+  /* 360 of its 14 px letters. */
+  max-width: calc(360em / 14);
+}
+.empty:not(.compact) .empty-title {
+  font-family: var(--type-panel-title-family);
+  font-size: var(--type-panel-title-size);
+  line-height: var(--type-panel-title-line-height);
+}
 /* Compact (a pane, a section): the line under the title in metadata's size (EmptyState). */
 .empty.compact .empty-title + p {
   font-size: var(--type-metadata-size);
@@ -1836,6 +1854,17 @@ input::-ms-clear {
   line-height: var(--type-caption-line-height);
   color: var(--text-secondary);
 }
+/* The heading of a group of items (Menu: "Layers"). */
+.menu-group {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  font-family: var(--type-section-header-family);
+  font-size: var(--type-section-header-size);
+  line-height: var(--type-section-header-line-height);
+  font-weight: var(--type-section-header-weight);
+  letter-spacing: var(--type-section-header-tracking);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
 .menu-separator {
   height: var(--border-width-hairline);
   margin: var(--space-1) 0;
@@ -1900,6 +1929,8 @@ input::-ms-clear {
   inset: 0;
   z-index: var(--z-dialog);
   display: grid;
+  /* As high as the window, so a long dialog scrolls inside. */
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   background: var(--scrim);
 }
@@ -2500,7 +2531,7 @@ textarea.note-field {
   color: var(--text-secondary);
 }
 
-/* The list pane over Home's ground (ListPane, D111, D186). */
+/* The list pane over the map (ListPane, D123, D186). */
 .list-view {
   position: absolute;
   inset: 0;
@@ -2881,12 +2912,8 @@ mark {
   margin: var(--space-4);
 }
 
-/* Home under the panes: its column centres in the space they leave, and hides under 480 (D186).
-   A toast centres in that space too, never under a pane (Toast). --over-panel is the paper
-   view's width beside the list pane (layout.css's), or 0. */
-.home {
-  container: home / inline-size;
-}
+/* --over-panel is the paper view's width beside the list pane (layout.css's), or 0. What lies over the
+   map, and a toast, keeps to the map the panes leave (Toast, MapControls). */
 .canvas:has(.list-view) {
   --over-panel: 0px;
 }
@@ -2897,17 +2924,8 @@ mark {
     min(var(--size-panel-max), 100cqi - var(--list-pane-width) - var(--size-map-min))
   );
 }
-.canvas:has(.list-pane) .home {
-  padding-left: calc(var(--list-pane-width) + var(--space-6));
-  padding-right: calc(var(--over-panel) + var(--space-6));
-}
 .canvas:has(.list-view) > .toast {
   left: calc(var(--list-pane-width) + (100% - var(--list-pane-width) - var(--over-panel)) / 2);
-}
-@container home (width < 480px) {
-  .home-column {
-    visibility: hidden;
-  }
 }
 
 /* ---- Links, leads and attachments (step 1.5: C11, C13, C14; D199–D209) -------------------- */
@@ -3788,5 +3806,502 @@ h2.claim:hover {
   .link-row.leaving,
   .paper-row.leaving {
     display: none;
+  }
+}
+
+/* ---- The map (step 1.7: S7, C17–C20; D169–D172, D194–D196) -------------------------------- */
+.map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--map-ground);
+}
+/* The ground's dots pan with the map and never scale (D169). */
+.map-ground {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--map-grid) var(--map-grid-dot-radius), transparent 0);
+  background-size: var(--map-grid-pitch) var(--map-grid-pitch);
+}
+.map-picture,
+.map-blur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.map-picture > canvas {
+  display: block;
+}
+/* The canvas has its own ring, drawn around the dot (D171). */
+.map-picture:focus {
+  outline: none;
+}
+.map-picture.grab {
+  cursor: grab;
+}
+.map-picture.grabbing {
+  cursor: grabbing;
+}
+.map-picture.pointer {
+  cursor: pointer;
+}
+.map-picture.crosshair {
+  cursor: crosshair;
+}
+/* Home ↔ Map (F8, D145): the blurred picture and the live one cross-fade; nothing blurs per frame. */
+.map-ground,
+.map-picture,
+.map-blur {
+  transition: opacity var(--duration-slow) var(--easing-enter);
+}
+.map-blur {
+  opacity: 0;
+  pointer-events: none;
+}
+.map.home-map:not(.bare) .map-blur {
+  opacity: var(--opacity-home-map);
+}
+.map.home-map:not(.bare) :is(.map-picture, .map-ground) {
+  opacity: 0;
+}
+/* What lies over the map keeps to what no pane covers (D134). */
+.map-over {
+  container-type: inline-size;
+  position: absolute;
+  inset-block: 0;
+  left: var(--list-pane-width);
+  right: var(--over-panel, 0px);
+  pointer-events: none;
+}
+.map-chrome > *,
+.map-message {
+  pointer-events: auto;
+}
+.map-point {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.map-message {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.map-tools {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: var(--z-chrome);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.map-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--size-control-m);
+  height: var(--size-control-m);
+  padding: 0;
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+  font-family: var(--type-body-family);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.map-tool .icon {
+  color: var(--text-secondary);
+}
+.map-tool:hover {
+  background: linear-gradient(var(--surface-hover) 0 0) var(--surface-raised);
+}
+.map-tool[aria-expanded="true"],
+.filter-pill {
+  background: linear-gradient(var(--selection) 0 0) var(--surface-raised);
+}
+.map-tool:hover .icon,
+.map-tool[aria-expanded="true"] .icon {
+  color: var(--text-primary);
+}
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  height: var(--size-control-m);
+  padding-right: calc(var(--space-1) / 2);
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-float);
+}
+.filter-pill button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 100%;
+  padding: 0 0 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: none;
+  font-family: var(--type-button-family);
+  font-size: var(--type-button-size);
+  line-height: var(--type-button-line-height);
+  font-weight: var(--type-button-weight);
+  color: var(--text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.filter-pill .filter-pill-clear {
+  justify-content: center;
+  width: var(--size-hit-min);
+  height: var(--size-hit-min);
+  margin-left: var(--space-1);
+  padding: 0;
+  border-radius: var(--radius-s);
+  color: var(--text-secondary);
+}
+.filter-pill .filter-pill-clear:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+/* The docked search (D121, D122): 360 to 600, centred on the map you see, and clear of the Legend. */
+.map-dock {
+  position: absolute;
+  bottom: var(--space-6);
+  left: 50%;
+  z-index: var(--z-chrome);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: clamp(
+    var(--size-search-docked-min),
+    100cqi - 2 * var(--space-16),
+    var(--size-search-docked-max)
+  );
+  height: var(--size-control-l);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: var(--border-width-hairline) solid var(--border-control);
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+  transform: translateX(-50%);
+  color: var(--text-tertiary);
+}
+:root[data-input="keyboard"] .map-dock:has(.search-input:focus) {
+  outline: var(--border-width-focus) solid var(--focus-ring);
+  outline-offset: var(--size-focus-offset);
+}
+.map-dock-count {
+  flex: none;
+  font-family: var(--type-metadata-family);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+}
+.map-legend {
+  position: absolute;
+  bottom: var(--space-6);
+  left: var(--space-4);
+  z-index: var(--z-chrome);
+}
+.legend-button {
+  padding: 0 var(--space-3);
+}
+/* Its icon alone on a map under 640, and over the bar where they'd meet (F7). */
+@container (width >= 640px) {
+  .map-dock {
+    width: clamp(
+      var(--size-search-docked-min),
+      100cqi - 2 * (var(--space-4) + var(--space-16) + var(--space-10)),
+      var(--size-search-docked-max)
+    );
+  }
+}
+@container (width < 640px) {
+  .legend-word {
+    display: none;
+  }
+  .legend-button {
+    padding: 0;
+  }
+}
+@container (width < 472px) {
+  .map-legend {
+    bottom: calc(var(--space-6) + var(--size-control-l) + var(--space-2));
+  }
+}
+@container (width < 392px) {
+  .map-dock {
+    width: calc(100cqi - 2 * var(--space-4));
+  }
+}
+.legend-panel {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: var(--size-popover);
+  max-width: calc(100cqi - 2 * var(--space-4));
+  max-height: calc(var(--legend-room, 100vh) - var(--space-1) - var(--space-2));
+  padding: var(--space-4);
+  overflow-y: auto;
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  transform-origin: bottom left;
+  animation: open-from-trigger var(--duration-fast) var(--easing-enter);
+}
+.legend-title {
+  font-family: var(--type-section-header-family);
+  font-size: var(--type-section-header-size);
+  line-height: var(--type-section-header-line-height);
+  font-weight: var(--type-section-header-weight);
+  letter-spacing: var(--type-section-header-tracking);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.legend-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--size-control-s);
+}
+.legend-row svg {
+  flex: none;
+  height: var(--size-icon-l);
+}
+.legend-paper {
+  fill: var(--map-paper);
+}
+.legend-inbox {
+  fill: var(--map-paper-muted-fill);
+  stroke: var(--map-paper-muted-stroke);
+  stroke-width: var(--map-paper-muted-stroke-width);
+}
+.legend-halo {
+  fill: var(--map-paper-selected-halo);
+}
+.legend-ring {
+  fill: none;
+  stroke: var(--map-paper-retracted-ring);
+  stroke-width: var(--map-paper-retracted-ring-width);
+}
+.legend-pin path {
+  fill: none;
+  stroke: var(--map-pin);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.legend-finding {
+  fill: var(--map-finding-fill);
+}
+.legend-note {
+  fill: var(--map-note-fill);
+}
+.legend-lead {
+  fill: var(--map-lead-fill);
+  stroke: var(--map-lead-stroke);
+  stroke-width: var(--map-lead-stroke-width);
+  stroke-linejoin: round;
+}
+.legend-resolved {
+  opacity: var(--map-lead-resolved-alpha);
+}
+.legend-line path {
+  fill: none;
+  stroke: var(--map-link-stroke);
+  stroke-width: var(--map-link-width);
+}
+.legend-line .legend-arrow {
+  fill: var(--map-link-stroke);
+  stroke: none;
+}
+.legend-line .legend-chevron {
+  stroke-width: var(--map-link-chevron-width);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.legend-line .legend-double {
+  stroke-width: var(--map-link-contradicts-width);
+}
+.legend-line .legend-heavy {
+  stroke: var(--map-link-same-mechanism-stroke);
+  stroke-width: var(--map-link-same-mechanism-width);
+  stroke-linecap: round;
+}
+.legend-line .legend-thin {
+  stroke: var(--map-link-related-stroke);
+  stroke-width: var(--map-link-related-width);
+}
+.legend-line .legend-tether {
+  stroke: var(--map-tether-stroke);
+  stroke-width: var(--map-tether-width);
+}
+/* What a dot says under the pointer (MapHoverCard): it only shows. */
+.hover-card {
+  position: absolute;
+  z-index: var(--z-chrome);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: var(--size-popover);
+  padding: var(--space-4);
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-popover);
+  pointer-events: none;
+  animation: hover-card-in var(--duration-fast) var(--easing-enter);
+}
+@keyframes hover-card-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-card {
+    animation: none;
+  }
+}
+.hover-card :is(.row-title, .row-words) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.hover-card .row-words.resolved {
+  color: var(--text-secondary);
+}
+.hover-card .labels .labels {
+  display: contents;
+}
+.hover-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-secondary);
+}
+/* A clicked line (LinkPopover). */
+.link-popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.link-popover-type {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--type-button-weight);
+}
+.link-popover-type .icon {
+  color: var(--text-secondary);
+}
+.link-popover-ends {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  margin: 0 calc(var(--space-2) * -1);
+}
+.link-popover-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--size-control-m);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.link-popover-end:hover {
+  background: var(--surface-hover);
+}
+.link-popover-end .caption {
+  flex: none;
+  width: calc(var(--space-8) + var(--space-1));
+}
+.link-popover-end .one-line {
+  flex: 1;
+  min-width: 0;
+}
+.link-popover-end .icon {
+  color: var(--text-tertiary);
+}
+.link-popover-end .badge {
+  flex: none;
+}
+.link-popover-end .badge .icon {
+  color: inherit;
+}
+.link-popover-note {
+  padding-left: var(--space-3);
+  border-left: var(--border-width-focus) solid var(--your-words-rule);
+  font-family: var(--type-abstract-family);
+  font-size: var(--type-abstract-size);
+  line-height: var(--type-abstract-line-height);
+  font-style: italic;
+  color: var(--your-words-text);
+  overflow-wrap: anywhere;
+}
+.link-popover-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.button.danger-text,
+.button.danger-text .icon {
+  color: var(--danger);
+}
+/* A toast stands clear of the docked bar (Toast). */
+.canvas:has(.map-dock) > .toast {
+  bottom: calc(var(--space-6) + var(--size-control-l) + var(--space-4));
+}
+/* The move itself: the heading and the stats line go in the first 40% and come in the last; the
+   controls take the other half; the box is the docked bar's from start to end. */
+.home.to-map :is(.greeting, .stats-line),
+.home.to-home :is(.greeting, .stats-line) {
+  animation: home-words calc(var(--duration-slow) * 0.4) var(--easing-exit) both;
+}
+.home.to-home :is(.greeting, .stats-line) {
+  animation-direction: reverse;
+  animation-delay: calc(var(--duration-slow) * 0.6);
+}
+@keyframes home-words {
+  to {
+    opacity: 0;
+  }
+}
+.home:is(.to-map, .to-home) .search-area {
+  visibility: hidden;
+}
+.map.to-map :is(.map-tools, .map-legend) {
+  animation: map-controls-in calc(var(--duration-slow) / 2) var(--easing-enter)
+    calc(var(--duration-slow) / 2) both;
+}
+.map.to-home :is(.map-tools, .map-legend) {
+  animation: home-words calc(var(--duration-slow) / 2) var(--easing-exit) both;
+}
+@keyframes map-controls-in {
+  from {
+    opacity: 0;
   }
 }

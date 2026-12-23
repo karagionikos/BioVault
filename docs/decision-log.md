@@ -1576,6 +1576,101 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D66, D200, D211, D225, D226.
 
+### P1 step 1.7: its interface patch (2026-12-23)
+- ✅ D228 **The map stays behind Home in both scopes, and step 1.7 comes before sitting 16.** Nikos chose both:
+  - **Home's map stays when Find papers is chosen.** Since D122 it faded away then. The words in the box say where you're searching, and Home no longer changes behind you as you switch. 🟡 The sidebar's Home row stays selected too: you're still on Home.
+  - **The order from here:** step 1.6's development (done), step 1.7's patch and development, then sitting 16, sitting 17, and sitting 18 with step 1.8's patch, then M1's two-week test.
+
+  Canvas: Grid-S-Home-Find. Refines D102, D122, D145, D215.
+- 🟡 D229 **How the map and the panes work together** (my calls)
+  - **The panes open over the live map.** Closing the Vault or Categories pane leaves you on the map, not on Home.
+  - **One search and one set of filters** for the map and the Vault pane. What the open list shows is what stays bright. Enter in the docked bar opens the pane with your words: the list of matches. Going Home clears both.
+  - **Focus mode keeps the paper and its direct neighbours bright.** docs/07's two-step version, with its toggle, is left out: in a linked vault two steps are most of the map.
+  - **Esc or × ends focus mode; a click on the ground doesn't,** so a pan that turns out to be a click costs nothing. Opening a lead, a new one included, is focus mode too.
+  - **The camera goes to the paper you open, at the same zoom.** From the keyboard it cuts instead of easing, as lists do (D156).
+  - **The first layout is done before you see it,** with no animation. **Tidy up keeps the geography:** each group starts from where it is.
+  - **A paper you process settles beside what it's linked to once you leave it,** never while it's open. A pinned one stays.
+  - **Until you first open the map,** the picture behind Home follows the window's size. After that nothing rescales it (D134).
+  - **On a narrow map** the docked bar gives way between 640 and about 840 of visible map, so it never meets the Legend button; under 472 the button stands above it.
+  - **On the map, a screen reader hears "Processed: " and the title,** since there's no toast there.
+  - **The map's keys are in the shortcuts list:** six lines, and Shift F10 opens a dot's menu too.
+
+  Cards: MapControls, MapNode, ListPane, ShortcutsDialog. Canvas: S1-L-Shortcuts. Refines D33, D73, D93, D122, D134, D136, D156, D171, D178, D195.
+- ✅ D230 **Step 1.7's interface patch.** 🟡 (my calls) Built from the cards and boards of D169–D172, D194–D196 and D210, against `command-contract.md`: three commands.
+  - **Each label is one small picture,** painted once from the interface's own fonts, not `BitmapText` (D126): the halo lies under all of its lines, and Greek, Chinese or Arabic titles fall back as they do everywhere else.
+  - **Every shape is drawn in its true colour from one sheet,** so nothing is tinted and D126's lost alpha can't happen.
+  - **A finding with links of its own faces them,** so its line never crosses its paper.
+  - **The focus ring is always outside the halo,** which grows with the dot; a label starts past the ring or the pin.
+  - **Two libraries:** PixiJS 8.24 (MIT) and d3-force 3 (ISC), with nine small ones PixiJS brings. All inside the licence policy; their rows are in `THIRD_PARTY_NOTICES.md`.
+  - **Found on the way, and mended:** a long dialog in a short window ran off its foot, and now scrolls inside; a page's empty state had its title at the wrong size, its words off centre and its parts too close (EmptyState); two boards gave its line 400 where the card says 360.
+
+  Cards: MapLabels, MapNode, MapLink, Toast, Sidebar. Canvas: S7-01-Empty, S7-11-WebGL. Refines D72, D86, D126, D169, D194.
+
+### P1 step 1.7: the handover (2026-12-23)
+- ✅ D231 (my calls but the first answer, which Nikos approved) **Step 1.7's patch is applied, and the core answers its contract:** three commands, and `map_position` for where each dot sits (schema 8). The bindings the core generates are the patch's own.
+
+  **The contract's three questions:**
+  - **1. Tidy up is logged as one operation a dot:** `set_field`, field `place`, value `{x, y, pinned}`, on the paper or lead. A dot that didn't move writes nothing. **Human-owned, approved by Nikos on 2026-12-23 as built** (`apply_place` in `src/oplog.rs`); [05](05-sync-spec.md#operation) has it. The rule stays last writer wins, on the whole place.
+    - Tidying 1,100 dots takes 30 to 45 ms and adds 312 KB to the log. Its Undo adds as much.
+    - One operation for all of them would take about a quarter of that. But every rule of 05 finds an entity's operations by its id, and such an operation would belong to none: the last writer of a dot, the purge and the simulator would each need an exception.
+  - **2. Two devices laying out the same vault at once: accepted,** as the contract proposes. Each dot goes to its last writer, so both devices always end with the same map. If both had the same data there is nothing to mix either: the layout has no chance in it, and `map` answers in the same order on both, which a test holds. A mix needs vaults that differed; Tidy up mends it, and P2 looks at it again.
+  - **3. `map` is quick enough whole:** 56 to 84 ms at most in the core, with 1,000 papers, 2,000 findings and 3,000 links, and 94 to 99 ms until the interface has it. More than half is reading the paper rows, abstracts included, which the [roadmap](10-roadmap.md#carried-over-from-the-step-14-handover) already has a fix for.
+
+  **Where the build departs from the contract:** whether the Leads layer shows is kept on this device, in `local`, until step 1.8 builds the synced settings, as the contact email is (D151).
+
+  **Fixed in the patch:** a dot you put down while Tidy up was laying out jumped to the layout's place, and stayed pinned there. At 1,000 papers that is a window of 2 seconds.
+
+  **Tried in the real window** on a made-up vault of 1,000 papers, 100 leads and 3,000 links: the first layout is there 2.7 s after the page. Zooming, panning and dragging keep the screen's 75 frames a second, with none dropped. Tidy up moved every dot but the pinned one, and Undo put all of them back. After a restart each dot was where it was left. **Not tried:** the phone, and the cards one by one.
+
+  Refines D73, D86, D195, D230.
+
+### P1 step 1.7: built (2026-12-23)
+- ✅ D232 (my calls) **Step 1.7 is built.** Nothing was left to ask: the design had settled every question.
+
+  **From earlier steps:**
+  - **A list row is read without its abstract and references** (`ROW` in `src/papers.rs`). With 1,000 papers `map` takes 40 ms at most, where D231 measured 56 to 84.
+  - **The map lights and counts every match of a search,** not only the 200 a list shows: `search_vault` also names them all (`matches`). The list itself still filters its 200.
+  - `ort` 2.0, tauri-specta 2.0 and specta 2.0 still aren't released, so their rows wait.
+
+  **Compared with the cards and the boards of D169–D172, D194–D196, D210 and D228–D230,** and tried in the real window on a made-up vault of 120 papers in three groups. Fixed:
+  - **A new vault's first map was tiny, in a corner.** Its first papers are saved on another page, and the map was framed while it was hidden and had no size. Now it is framed only while it's seen, and again with each change until you first open it (D229). A restart hid this, so nothing had shown it before.
+  - **A new dot fades in from nothing** as it grows. It started at a third of its strength; with reduced motion it was simply there, and now it fades without growing (D124). Its links and its ring come with it.
+  - A dragged dot keeps its retracted ring.
+  - **A line's popover, and the type picker, stay inside what you see of the map,** 8 from the point (LinkPopover, LinkTypePicker). They could lie over the paper view.
+  - Changing only a link's note there showed the old note until you opened it again.
+  - A key puts away the hover card, which no longer says where the pointer is; with reduced motion the card shows at once (MapHoverCard).
+  - Zooming with the wheel closes a line's popover and lets the line rest.
+  - Frame all, pressed while Tidy up is still moving the dots, frames where they come to rest, not where they are on the way (MapControls).
+  - Titles overlapped after Tidy up: they were chosen while the dots still moved. Now the dots come to rest first, as the camera already did (D194).
+  - Shift F10 on a lead you're still writing offered Link to… and Pin, for a lead the vault doesn't have yet. It opens the ground's menu, and the lead is announced as "New lead".
+  - A paper with no title is announced as "Untitled".
+  - **The map draws itself again when the graphics card comes back** (after sleep, or a driver's restart). It stayed empty until something moved.
+
+  **Differences kept:**
+  - Enter on the map eases the camera, as a click does. D229's "from the keyboard it cuts" is about ↑ ↓ in a list, which swap papers quickly (D156).
+  - One board cuts a title inside a word ("for the trea…"); the build cuts between words, as the others do.
+
+  **F-12's "done when"** holds on the last build: with 1,000 papers and 3,000 links, zooming and panning keep the screen's 75 frames a second with none dropped, and after a restart every dot is where it was. That Tidy up keeps pinned dots in place was seen in D231, and tests check it.
+
+  **Not tried:** the phone (step 2.2).
+
+  Refines D73, D124, D171, D195, D211, D226, D229, D231.
+
+- ✅ D233 (my calls) **Step 1.7's closing review.** Nikos asked for a review of the whole step before closing it, and for every finding to be fixed. Each bug has a test that failed first.
+
+  **Two rules say more now:**
+  - **Undo after Tidy up leaves a dot you put down since.** Tidy up moves nothing pinned, so a dot pinned by then is your own doing, and its Undo isn't about it (D195).
+  - **A paper processed on a page without the map settles at once, and again with each link you add there.** Nobody sees it move. The map knew only what was open on the map, so in the Inbox the dot went early and links added after that didn't count (D230). Waiting there until you leave it would lose the move if you close BioVault first. On the map it waits as before, now also when the paper is open at one of its findings.
+
+  **Fixed:**
+  - After following a link in the paper view, opening again what you came from did nothing: on the map its dot was selected while the paper view kept the other paper. The same from the lists, since step 1.5 (D200). Each opening now starts a new way back.
+  - "See it on the map" played again, and moved the camera, each time you came back to the map. D136 says once.
+  - A dot you hold stays under your pointer while the vault changes or Tidy up ends. It went back, and was pinned there.
+  - On the map a dot didn't fill when its moment had waited for you to stop typing and nothing else changed after that (D184).
+  - Home → Map → Home within one move cut the way back short (D145).
+
+  Refines D136, D145, D184, D195, D200, D230.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

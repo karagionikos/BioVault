@@ -25,6 +25,7 @@ const MIGRATIONS: &[(&str, &str)] = migrations![
     "0005_paper_identifier_indexes",
     "0006_links_leads_and_attachments",
     "0007_related_and_vault_search",
+    "0008_map_positions",
 ];
 
 /// The schema version this build writes. Devices sync only when theirs match (docs/05 § Versioning).

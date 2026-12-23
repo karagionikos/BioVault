@@ -137,7 +137,7 @@ Binary content (images, later PDFs) is stored as files named by content hash (SH
 | a_kind, a_id, b_kind, b_id | A pair you marked not related, stored once, the lower id first, so it holds from either end. Add and remove operations on the paper you were on, an observed-remove set like the one above (D225). Since 1.6 |
 
 ### Map position (D73)
-| node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame). `node_kind` ∈ paper, lead: findings, notes and sketches take their place from their parent (D96).
+| node_kind, node_id, x, y, pinned (bool) | Synced; written only when layout settles or you drag (not every animation frame). `node_kind` ∈ paper, lead: findings, notes and sketches take their place from their parent (D96). `x` and `y` are whole px at zoom 1, so both devices agree to the pixel. The three are **one value**, the field `place` of the paper or lead, written by one op a dot ([05](05-sync-spec.md#operation), D231). Kept in Trash, so a restored paper is where it was. In a table of its own, since moving a dot is no edit of the paper. Since 1.7 |
 
 ### Fingerprint (D39, D52, D61)
 | node_id, model (the checksum of the model's file), content_hash, vector (blob, 768 × f32) |
@@ -161,7 +161,7 @@ Snapshotting features at decision time is what makes later training honest (no l
 | id, kind (`query, topic, author`), value, filters (json) |
 
 ### Settings
-- **Synced:** contact email, followed items (P3), feed filters, theme choice. Until step 1.8 the contact email is kept on the device with the keys, in the `local` table, by step 1.3's form (D151); it moves to the synced settings at 1.8.
+- **Synced:** contact email, followed items (P3), feed filters, theme choice, the map's Leads layer (D195). Until step 1.8 two of these are kept on the device, in the `local` table: the contact email, by step 1.3's form (D151), and the Leads layer (D231). They move to the synced settings at 1.8.
 - **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)

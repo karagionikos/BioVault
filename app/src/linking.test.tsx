@@ -196,6 +196,8 @@ const core = vi.hoisted(() => {
     ),
     categories: vi.fn(() => Promise.resolve([{ id: "s", name: "Sleep", parent: null, count: 1 }])),
     suggestCategories: vi.fn(() => Promise.resolve({ shown: [], ignored: [] })),
+    // The map has tests of its own (map.test.tsx): here it never answers.
+    map: vi.fn(() => new Promise<never>(() => {})),
     vault: vi.fn(() => Promise.resolve(Object.keys(papers).map(row))),
     inbox: vi.fn(() => Promise.resolve([row("p1")])),
     recognize: vi.fn((text: string): Promise<unknown> =>
@@ -239,7 +241,9 @@ const core = vi.hoisted(() => {
     }),
     related: vi.fn((): Promise<unknown> => Promise.resolve([])),
     ignoreRelated: vi.fn(() => Promise.resolve(null)),
-    searchVault: vi.fn((): Promise<unknown> => Promise.resolve({ hits: [], more: false })),
+    searchVault: vi.fn((): Promise<unknown> =>
+      Promise.resolve({ hits: [], matches: [], more: false }),
+    ),
     links: vi.fn((node: Ref) =>
       Promise.resolve(
         db.links.filter((l) => !l.gone && [l.from, l.to].some(mine(node))).map(outLink),
@@ -749,6 +753,19 @@ describe("a paper's links (C11, D200)", () => {
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
   });
 
+  it("after following a lead's link, the lead's own menu opens it again", async () => {
+    addLead("l1", "Early beats high.");
+    addLink("k1", "Related", P("p2"), L("l1"));
+    db.leads[0].state = "Open";
+    await openInbox();
+    const row = await screen.findByRole("row", { name: /Early beats high/ });
+    fireEvent.click(row);
+    await screen.findByRole("heading", { level: 2, name: "Early beats high." });
+    fireEvent.click(await section("Links").findByRole("row", { name: /Efficacy/ }));
+    await screen.findByRole("heading", { level: 2, name: "Efficacy of melatonin" });
+    await pick(within(row).getByRole("button", { name: "More" }), "Link to");
+    expect(await screen.findByRole("dialog", { name: /^Link/ })).toBeTruthy();
+  });
   it("a finding followed to is focused and tinted for a moment", async () => {
     addLink("k1", "Extends", P("p2"), F("f1"));
     await openPaper("p2");

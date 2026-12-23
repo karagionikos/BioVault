@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commands, type End, type Link, type NodeRef } from "../bindings.gen";
 import { endMeta, groupLinks, oneWay, seenFrom, typeOf, wordsFrom } from "../lib/links";
 import { count, noticeWords } from "../lib/format";
-import { useShell, type Shell } from "../state";
+import { useShell } from "../state";
 import { RetractionBadge } from "./badges";
 import { Empty } from "./feedback";
 import { Section } from "./Frame";
@@ -14,26 +14,7 @@ import { ChangeType } from "./LinkTo";
 import { MenuButton, type MenuItem } from "./overlays";
 import { useLeaving } from "./fresh";
 import { useRowGrid } from "./rowGrid";
-
-/** To Trash, "Moved the link to Trash · Undo" (D200), from its row's More and its Del. */
-function deleteLink(shell: Shell, id: string) {
-  void commands.deleteLink(id).then(
-    () =>
-      shell.toast({
-        text: "Moved the link to Trash",
-        action: {
-          label: "Undo",
-          undo: true,
-          // Refused when the two share a link of that type again: the core says so.
-          run: () =>
-            void commands
-              .restoreLink(id)
-              .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
-        },
-      }),
-    () => shell.toast({ text: "Couldn't delete the link. Nothing changed.", icon: "error" }),
-  );
-}
+import { deleteLink } from "./unlink";
 
 export function LinksSection({
   node,

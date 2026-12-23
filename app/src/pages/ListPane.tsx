@@ -1,7 +1,7 @@
 // The list pane (S8, D123, D140, D173, D186): the Vault, every paper newest saved first, and
-// Categories, the tree; opening a category shows its sub-categories, then its papers and theirs. From
-// step 1.6 its field finds papers, findings and leads by words or by meaning (D211). Before step 1.7 it opens over Home's dotted ground (D111). A paper opens in the paper
-// view on the right, and the pane stays.
+// Categories, the tree; opening a category shows its sub-categories, then its papers and theirs. Its
+// field finds papers, findings and leads by words or by meaning (D211). It lies over the map, where what
+// it shows stays bright (D195). A paper opens in the paper view on the right, and the pane stays.
 
 import {
   useCallback,
@@ -14,15 +14,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { trashedToast } from "../adder";
 import {
   commands,
   type CategoryNode,
   type Lead,
-  type Paper,
   type PaperRow,
-  type Species,
-  type StudyType,
   type VaultHit,
 } from "../bindings.gen";
 import { CategoryChip, CutName, MiniLabel } from "../components/categories";
@@ -30,15 +26,15 @@ import { Empty } from "../components/feedback";
 import { Icon } from "../components/Icon";
 import { MenuButton, Popover, Tip, type MenuItem } from "../components/overlays";
 import { PaperGrid, type Row } from "../components/PaperList";
-import { PaperPanel } from "../components/PaperPanel";
 import { RowMore } from "../components/PaperView";
-import { idOf, MOST_HITS, useCutTitles, useVaultSearch } from "../components/searching";
+import { idOf, MOST_HITS, passed, useCutTitles, useVaultSearch } from "../components/searching";
 import { Marked, MatchLine, VaultField } from "../components/VaultSearch";
 import { LeadMark } from "../components/LeadView";
-import { deleteLead, leadMenu, reopen, type LeadAsk } from "../components/leads";
+import { leadMenu, reopen } from "../components/leads";
 import { RetractionBadge, StatusDot, Unverified } from "../components/badges";
-import { Switch, YearRange } from "../components/forms";
-import { count, isRetracted, speciesWords, studyTypeWords } from "../lib/format";
+import { FiltersForm } from "../components/Filters";
+import { applied, isFiltered, noFilters, passing, type Filters } from "../lib/filters";
+import { count, isRetracted } from "../lib/format";
 import {
   buildTree,
   byName,
@@ -55,9 +51,7 @@ import {
 } from "../lib/processing";
 import { leadLine, linksWord, resolver } from "../lib/links";
 import { readDone, readingLine } from "../lib/related";
-import { yearError } from "../lib/results";
 import {
-  afterLeaving,
   useFocusAfterDelete,
   useMoments,
   useReading,
@@ -66,42 +60,24 @@ import {
   type Page,
   type Then,
 } from "../state";
-
-type Filters = {
-  status: "all" | "inbox" | "processed";
-  study: StudyType[];
-  species: Species[];
-  peer: boolean;
-  from: string;
-  to: string;
-  category: string | null;
-  sub: boolean;
-};
-const none: Filters = {
-  status: "all",
-  study: [],
-  species: [],
-  peer: false,
-  from: "",
-  to: "",
-  category: null,
-  sub: true,
-};
+import type { Space } from "./space";
 
 /** The orders of a list; a search's own is its best match first. */
 type Order = Sort | "best";
 const orderWords: Record<Order, string> = { ...sortWords, best: "best match first" };
 
-/** What the pane has open: a paper, at the finding a search found, or a lead. */
-type Opened = { kind: "paper" | "lead"; id: string; finding?: string | null; ask?: LeadAsk };
-
 export function ListPane({
   view,
   request,
+  space,
+  onLit,
   onClose,
 }: {
   view: Extract<Page, "vault" | "categories">;
   request: Then | null;
+  space: Space;
+  /** What stays bright on the map: the rows of a search, a filter or a category; else `null`. */
+  onLit: (ids: ReadonlySet<string> | null) => void;
   onClose: () => void;
 }) {
   const shell = useShell();
@@ -113,15 +89,8 @@ export function ListPane({
   const [last, setLast] = useState<string | null>(null);
   if (open && open !== last) setLast(open);
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const [opened, setOpened] = useState<Opened | null>(null);
-  const paper = opened?.kind === "paper" ? opened.id : null;
-  const setPaper = (id: string | null) => setOpened(id ? { kind: "paper", id } : null);
-  /** The open paper, entered by hand, whose details are being edited (D150). */
-  const [editing, setEditing] = useState<Paper | null>(null);
-  const [focusTitle, setFocusTitle] = useState(0);
-  const [filters, setFilters] = useState<Filters>(none);
+  const { opened, filters, setFilters, query, edit, deleted, leadDeleted, askLead } = space;
   const [sort, setSort] = useState<Sort>("saved");
-  const [query, setQuery] = useState("");
   /** How the results are sorted: a new search starts at its best match. */
   const [hitOrder, setHitOrder] = useState<Order>("best");
   const field = useRef<HTMLInputElement>(null);
@@ -141,9 +110,12 @@ export function ListPane({
   }, []);
   useVault(load);
 
-  const search = (words: string) => {
-    setQuery(words);
-    if (!words.trim()) setHitOrder("best");
+  const search = space.setQuery;
+  if (!query.trim() && hitOrder !== "best") setHitOrder("best");
+  /** Each category starts at its top: its field is empty. */
+  const openCategory = (id: string | null) => {
+    setOpen(id);
+    if (id) search("");
   };
   // Home's words come with the focus, so you can go on typing (D211): once the vault is loaded, and its
   // field with it.
@@ -165,8 +137,6 @@ export function ListPane({
     }
     if (request?.search) {
       setOpen(null);
-      setFilters(none);
-      search(request.search);
       setToField((n) => n + 1);
     }
   }
@@ -174,17 +144,7 @@ export function ListPane({
   const [shownView, setShownView] = useState(view);
   if (view !== shownView) {
     setShownView(view);
-    if (!asked) {
-      setOpen(null);
-      search("");
-    }
-    setFilters(none);
-  }
-  // So does each category: its field is empty.
-  const [shownOpen, setShownOpen] = useState(open);
-  if (open !== shownOpen) {
-    setShownOpen(open);
-    if (open) search("");
+    if (!asked) setOpen(null);
   }
 
   const category = open ? (nodes.find((n) => n.id === open) ?? null) : null;
@@ -193,32 +153,10 @@ export function ListPane({
       ? subTree(category.id, nodes)
       : new Set([category.id])
     : null;
-  const pick = filters.category
-    ? filters.sub
-      ? subTree(filters.category, nodes)
-      : new Set([filters.category])
-    : null;
-  const years = yearError(filters.from, filters.to) ? { from: "", to: "" } : filters;
-  const passes = (p: PaperRow) => {
-    if (inView && !p.categories.some((c) => inView.has(c))) return false;
-    if (pick && !p.categories.some((c) => pick.has(c))) return false;
-    const status = shownStatus(p.status, moments.held.has(p.id));
-    if (filters.status === "inbox" && status !== "Inbox") return false;
-    if (filters.status === "processed" && status !== "Processed") return false;
-    if (filters.study.length && !filters.study.includes(p.labels.study_type)) return false;
-    if (filters.species.length && !filters.species.includes(p.labels.species)) return false;
-    if (filters.peer && p.labels.peer_review !== "peer_reviewed") return false;
-    if (years.from && (p.year ?? 0) < Number(years.from)) return false;
-    if (years.to && (p.year ?? 9999) > Number(years.to)) return false;
-    return true;
-  };
-  const filtered =
-    filters.status !== "all" ||
-    filters.study.length + filters.species.length > 0 ||
-    filters.peer ||
-    !!filters.from ||
-    !!filters.to ||
-    !!filters.category;
+  const statusOf = (p: PaperRow) => shownStatus(p.status, moments.held.has(p.id));
+  const filter = passing(filters, nodes, statusOf);
+  const passes = (p: PaperRow) => (!inView || p.categories.some((c) => inView.has(c))) && filter(p);
+  const filtered = isFiltered(filters);
 
   // Search (D211): what your words find takes the list's place, once it has answered.
   const { reading, busy } = useReading();
@@ -263,33 +201,21 @@ export function ListPane({
   const body = useRef<HTMLDivElement>(null);
   useCutTitles(body, !!found);
 
-  const edit = (p: Paper) =>
-    afterLeaving(() => {
-      setPaper(p.id);
-      setEditing(p);
-    });
   const focusAfterDelete = useFocusAfterDelete(".list-pane", items);
-  const leadDeleted = (id: string) => {
-    if (id === opened?.id) setOpened(null);
-    focusAfterDelete(id);
-    deleteLead(shell, id, () => {
-      setOpened({ kind: "lead", id });
-      setFocusTitle((n) => n + 1);
-    });
-  };
-  const askLead = (id: string, what: "link" | "edit") =>
-    afterLeaving(() => {
-      setEditing(null);
-      setOpened((o) => ({ kind: "lead", id, ask: { what, n: (o?.ask?.n ?? 0) + 1 } }));
-    });
-  const deleted = (id: string) => {
-    if (id === paper) setPaper(null);
-    focusAfterDelete(id);
-    trashedToast(shell, id, () => {
-      setPaper(id);
-      setFocusTitle((n) => n + 1);
-    });
-  };
+  const { onDelete } = space;
+  useEffect(() => onDelete(focusAfterDelete));
+  const lit =
+    found?.failed || (!found && !filtered && !category)
+      ? null
+      : found
+        ? passed(found.matches, papers, passes, !filtered && !category)
+        : items.map((i) => i.id);
+  const litKey = lit?.join(" ");
+  useEffect(
+    () => onLit(litKey === undefined ? null : new Set(litKey.split(" ").filter(Boolean))),
+    [litKey, onLit],
+  );
+  useEffect(() => () => onLit(null), [onLit]);
 
   const leadRow = (l: Lead, hit: VaultHit): Row => ({
     key: l.id,
@@ -369,16 +295,8 @@ export function ListPane({
   const openRow = (i: number, how: "click" | "enter" | "keys") => {
     const r = rows[i];
     if (!r) return;
-    afterLeaving(() => {
-      setOpened({ kind: r.lead ? "lead" : "paper", id: r.key, finding: items[i].hit?.finding });
-      setEditing(null);
-      if (how !== "keys") setFocusTitle((n) => n + 1);
-    });
-  };
-
-  const closePaper = () => {
-    setPaper(null);
-    document.querySelector<HTMLElement>('.list-pane [role=row][aria-selected="true"]')?.focus();
+    const finding = items[i].hit?.finding;
+    space.open({ kind: r.lead ? "lead" : "paper", id: r.key, finding }, how);
   };
 
   const parent = category?.parent ? nodes.find((n) => n.id === category.parent) : null;
@@ -520,7 +438,7 @@ export function ListPane({
         <button
           type="button"
           className="button secondary small"
-          onClick={() => setFilters({ ...none, sub: filters.sub })}
+          onClick={() => setFilters({ ...noFilters, sub: filters.sub })}
         >
           Clear all
         </button>
@@ -549,157 +467,127 @@ export function ListPane({
   );
 
   return (
-    <div
-      className="list-view"
+    <section
+      className="list-pane"
+      aria-label={title}
+      data-region="pane"
       onKeyDown={(e) => {
-        // The paper first, from wherever the focus is, then the list (D140).
-        if (e.key !== "Escape" || e.defaultPrevented) return;
-        e.preventDefault();
-        if (opened) closePaper();
-        else onClose();
+        if (
+          e.key === "Backspace" &&
+          category &&
+          !(e.target as HTMLElement).closest("input,textarea")
+        ) {
+          e.preventDefault();
+          openCategory(category.parent);
+        }
       }}
     >
-      <section
-        className="list-pane"
-        aria-label={title}
-        data-region="pane"
-        onKeyDown={(e) => {
-          if (
-            e.key === "Backspace" &&
-            category &&
-            !(e.target as HTMLElement).closest("input,textarea")
-          ) {
-            e.preventDefault();
-            setOpen(category.parent);
-          }
-        }}
-      >
-        <header className="list-header">
-          {category && (
-            <button
-              type="button"
-              className="text-button back-link"
-              onClick={() => setOpen(category.parent)}
-            >
-              <Icon name="back" />
-              {parent ? parent.name : "Categories"}
-            </button>
-          )}
-          <div className="list-title-row">
-            <h2 className="list-title" tabIndex={-1} ref={heading}>
-              {title}
-            </h2>
-            <span className="count">{count(total)}</span>
-            {view === "categories" && !category && (
-              <Tip text="New category">
-                <button
-                  type="button"
-                  className="button quiet icon-only"
-                  aria-label="New category"
-                  onClick={() => setRenaming("new")}
-                >
-                  <Icon name="add" />
-                </button>
-              </Tip>
-            )}
-            <Tip text="Close the list" keys={["Esc"]}>
+      <header className="list-header">
+        {category && (
+          <button
+            type="button"
+            className="text-button back-link"
+            onClick={() => openCategory(category.parent)}
+          >
+            <Icon name="back" />
+            {parent ? parent.name : "Categories"}
+          </button>
+        )}
+        <div className="list-title-row">
+          <h2 className="list-title" tabIndex={-1} ref={heading}>
+            {title}
+          </h2>
+          <span className="count">{count(total)}</span>
+          {view === "categories" && !category && (
+            <Tip text="New category">
               <button
                 type="button"
                 className="button quiet icon-only"
-                aria-label="Close the list"
-                onClick={onClose}
+                aria-label="New category"
+                onClick={() => setRenaming("new")}
               >
-                <Icon name="close" />
+                <Icon name="add" />
               </button>
             </Tip>
-          </div>
-        </header>
-        {view === "categories" && !category ? (
-          <CategoryTree
-            nodes={nodes}
-            selected={last}
-            closed={closed}
-            setClosed={setClosed}
-            renaming={renaming}
-            setRenaming={setRenaming}
-            onOpen={(id) => setOpen(id)}
-          />
-        ) : (
-          <>
-            {/* An empty vault or category has nothing to filter: no bar (S8's empty states). */}
-            {(category ? category.count > 0 : papers.length > 0) && bar}
-            <p className="sr-only" role="status">
-              {found && !found.failed && `${count(rows.length)} ${resultsWord(rows.length)}`}
-            </p>
-            <div className="list-body" ref={body}>
-              {category && subs.length > 0 && !found && (
-                <div className="sub-categories">
-                  <MiniLabel>Sub-categories</MiniLabel>
-                  <ul>
-                    {subs.map((s) => (
-                      <li key={s.id}>
-                        <button
-                          type="button"
-                          className="sub-row"
-                          onClick={() => setOpen(s.id)}
-                          onKeyDown={(e) => {
-                            const all = [
-                              ...(e.currentTarget
-                                .closest("ul")
-                                ?.querySelectorAll<HTMLElement>(".sub-row") ?? []),
-                            ];
-                            const i = all.indexOf(e.currentTarget);
-                            if (e.key === "ArrowDown") {
-                              e.preventDefault();
-                              (
-                                all[i + 1] ??
-                                e.currentTarget
-                                  .closest(".list-body")
-                                  ?.querySelector<HTMLElement>('[role=row][tabindex="0"]')
-                              )?.focus();
-                            } else if (e.key === "ArrowUp") {
-                              e.preventDefault();
-                              (all[i - 1] ?? field.current)?.focus();
-                            }
-                          }}
-                        >
-                          <Icon name="chevron-right" />
-                          <CutName text={s.name} path={pathText(pathOf(s.id, nodes))} />
-                          <span className="count">{count(s.count)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="vault-filters bare-caption">
-                    <Caption shown={rows.length} order={order} />
-                  </div>
-                </div>
-              )}
-              {list}
-            </div>
-          </>
-        )}
-      </section>
-      {opened && (
-        <PaperPanel
-          editing={editing}
-          onEditing={setEditing}
-          target={
-            opened.kind === "lead"
-              ? { kind: "lead", id: opened.id, ask: opened.ask }
-              : { kind: "paper", id: opened.id }
-          }
-          finding={opened.finding}
-          onLeadDeleted={leadDeleted}
-          focusKey={focusTitle}
-          onClose={closePaper}
-          onDeleted={deleted}
-          onOpenCategory={(id) => {
-            shell.go("categories", { category: id });
-          }}
+          )}
+          <Tip text="Close the list" keys={["Esc"]}>
+            <button
+              type="button"
+              className="button quiet icon-only"
+              aria-label="Close the list"
+              onClick={onClose}
+            >
+              <Icon name="close" />
+            </button>
+          </Tip>
+        </div>
+      </header>
+      {view === "categories" && !category ? (
+        <CategoryTree
+          nodes={nodes}
+          selected={last}
+          closed={closed}
+          setClosed={setClosed}
+          renaming={renaming}
+          setRenaming={setRenaming}
+          onOpen={openCategory}
         />
+      ) : (
+        <>
+          {/* An empty vault or category has nothing to filter: no bar (S8's empty states). */}
+          {(category ? category.count > 0 : papers.length > 0) && bar}
+          <p className="sr-only" role="status">
+            {found && !found.failed && `${count(rows.length)} ${resultsWord(rows.length)}`}
+          </p>
+          <div className="list-body" ref={body}>
+            {category && subs.length > 0 && !found && (
+              <div className="sub-categories">
+                <MiniLabel>Sub-categories</MiniLabel>
+                <ul>
+                  {subs.map((s) => (
+                    <li key={s.id}>
+                      <button
+                        type="button"
+                        className="sub-row"
+                        onClick={() => openCategory(s.id)}
+                        onKeyDown={(e) => {
+                          const all = [
+                            ...(e.currentTarget
+                              .closest("ul")
+                              ?.querySelectorAll<HTMLElement>(".sub-row") ?? []),
+                          ];
+                          const i = all.indexOf(e.currentTarget);
+                          if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            (
+                              all[i + 1] ??
+                              e.currentTarget
+                                .closest(".list-body")
+                                ?.querySelector<HTMLElement>('[role=row][tabindex="0"]')
+                            )?.focus();
+                          } else if (e.key === "ArrowUp") {
+                            e.preventDefault();
+                            (all[i - 1] ?? field.current)?.focus();
+                          }
+                        }}
+                      >
+                        <Icon name="chevron-right" />
+                        <CutName text={s.name} path={pathText(pathOf(s.id, nodes))} />
+                        <span className="count">{count(s.count)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="vault-filters bare-caption">
+                  <Caption shown={rows.length} order={order} />
+                </div>
+              </div>
+            )}
+            {list}
+          </div>
+        </>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -761,44 +649,7 @@ function FilterBar({
 }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const applied: { label: string; clear: () => void }[] = [];
-  if (filters.status !== "all")
-    applied.push({
-      label: filters.status === "inbox" ? "Inbox" : "Processed",
-      clear: () => setFilters({ ...filters, status: "all" }),
-    });
-  filters.study.forEach((s) =>
-    applied.push({
-      label: studyTypeWords[s],
-      clear: () => setFilters({ ...filters, study: filters.study.filter((x) => x !== s) }),
-    }),
-  );
-  filters.species.forEach((s) =>
-    applied.push({
-      label: speciesWords[s],
-      clear: () => setFilters({ ...filters, species: filters.species.filter((x) => x !== s) }),
-    }),
-  );
-  if (filters.peer)
-    applied.push({
-      label: "Peer-reviewed only",
-      clear: () => setFilters({ ...filters, peer: false }),
-    });
-  const { from, to } = filters;
-  const yearProblem = yearError(from, to);
-  if ((from || to) && !yearProblem)
-    applied.push({
-      label: from && to ? `${from}–${to}` : from ? `From ${from}` : `Up to ${to}`,
-      clear: () => setFilters({ ...filters, from: "", to: "" }),
-    });
-  if (filters.category)
-    applied.push({
-      label: nodes.find((n) => n.id === filters.category)?.name ?? "Category",
-      clear: () => setFilters({ ...filters, category: null }),
-    });
-  const studies = Object.keys(studyTypeWords).filter((k) => k !== "unknown") as StudyType[];
-  const species = Object.keys(speciesWords).filter((k) => k !== "unknown") as Species[];
-  const tree = flatten(buildTree(nodes));
+  const on = applied(filters, nodes);
   const orders: Order[] = searching
     ? ["best", "saved", "year", "title"]
     : ["saved", "year", "title"];
@@ -829,15 +680,19 @@ function FilterBar({
           onClick={() => setOpen(!open)}
         >
           <Icon name="filter" />
-          {applied.length ? `Filters · ${applied.length}` : "Filters"}
+          {on.length ? `Filters · ${on.length}` : "Filters"}
         </button>
       </div>
-      {applied.length > 0 && (
+      {on.length > 0 && (
         <div className="applied-filters">
-          {applied.map((a) => (
+          {on.map((a) => (
             <span key={a.label} className="filter-chip">
               {a.label}
-              <button type="button" aria-label={`Remove filter: ${a.label}`} onClick={a.clear}>
+              <button
+                type="button"
+                aria-label={`Remove filter: ${a.label}`}
+                onClick={() => setFilters(a.without)}
+              >
                 <Icon name="close" />
               </button>
             </span>
@@ -845,7 +700,7 @@ function FilterBar({
           <button
             type="button"
             className="button quiet small"
-            onClick={() => setFilters({ ...none, sub: filters.sub })}
+            onClick={() => setFilters({ ...noFilters, sub: filters.sub })}
           >
             Clear all
           </button>
@@ -854,125 +709,14 @@ function FilterBar({
       {!bare && caption}
       {open && (
         <Popover label="Filters" anchor={button} onClose={() => setOpen(false)}>
-          <div className="filters-form">
-            {/* VaultFilterBar's order: Category with Include sub-categories, Status, Study type,
-                Species, Year, Peer-reviewed only. In a category's list the list is the category. */}
-            {!inCategory && (
-              <div className="form-row">
-                <label className="form-label" htmlFor="filter-category">
-                  Category
-                </label>
-                <select
-                  id="filter-category"
-                  className="select-field"
-                  value={filters.category ?? ""}
-                  onChange={(e) => setFilters({ ...filters, category: e.target.value || null })}
-                >
-                  <option value="">Any</option>
-                  {tree.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {" ".repeat(n.depth)}
-                      {n.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={filters.sub}
-                onChange={(e) => setFilters({ ...filters, sub: e.target.checked })}
-              />
-              Include sub-categories
-            </label>
-            <div className="form-row">
-              <span className="form-label">Status</span>
-              <div className="segmented" role="radiogroup" aria-label="Status">
-                {(["all", "inbox", "processed"] as const).map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    role="radio"
-                    aria-checked={filters.status === s}
-                    className={`segment${filters.status === s ? " checked" : ""}`}
-                    onClick={() => setFilters({ ...filters, status: s })}
-                  >
-                    {s === "all" ? "All" : s === "inbox" ? "Inbox" : "Processed"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <MultiSelect
-              label="Study type"
-              words={studyTypeWords}
-              keys={studies}
-              chosen={filters.study}
-              onChange={(study) => setFilters({ ...filters, study })}
-            />
-            <MultiSelect
-              label="Species"
-              words={speciesWords}
-              keys={species}
-              chosen={filters.species}
-              onChange={(sp) => setFilters({ ...filters, species: sp })}
-            />
-            <div className="form-row">
-              <span className="form-label">Year</span>
-              <YearRange
-                from={filters.from}
-                to={filters.to}
-                invalid={!!yearProblem}
-                onChange={(years) => setFilters({ ...filters, ...years })}
-              />
-            </div>
-            {yearProblem && (
-              <p className="form-note error" role="alert">
-                <Icon name="error" />
-                {yearProblem}
-              </p>
-            )}
-            <Switch
-              label="Peer-reviewed only"
-              checked={filters.peer}
-              onChange={(peer) => setFilters({ ...filters, peer })}
-            />
-          </div>
+          <FiltersForm
+            filters={filters}
+            setFilters={setFilters}
+            nodes={nodes}
+            inCategory={inCategory}
+          />
         </Popover>
       )}
-    </div>
-  );
-}
-
-function MultiSelect<K extends string>({
-  label,
-  words,
-  keys,
-  chosen,
-  onChange,
-}: {
-  label: string;
-  words: Record<K, string>;
-  keys: K[];
-  chosen: K[];
-  onChange: (k: K[]) => void;
-}) {
-  return (
-    <div className="form-row">
-      <span className="form-label">{label}</span>
-      <MenuButton
-        label={label}
-        text={chosen.length ? chosen.map((k) => words[k]).join(", ") : "Any"}
-        trailing="chevron-down"
-        className={`button select field-select wide${chosen.length ? " chosen" : ""}`}
-        items={keys.map((k) => ({
-          label: words[k],
-          checked: chosen.includes(k),
-          stay: true,
-          onSelect: () =>
-            onChange(chosen.includes(k) ? chosen.filter((x) => x !== k) : [...chosen, k]),
-        }))}
-      />
     </div>
   );
 }

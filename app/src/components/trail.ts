@@ -14,7 +14,7 @@ export type Stop = {
 };
 
 /**
- * The links you followed from what a list opened. `root` names what the list has open: when it
+ * The links you followed from what a list or the map opened. `root` names that opening: when it
  * changes, the way back is a new one.
  */
 export function useTrail(root: string) {

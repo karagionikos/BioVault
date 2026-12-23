@@ -45,11 +45,13 @@ const ref = (end: End): NodeRef => ({ kind: end.kind, id: end.id });
 export function LinkTo({
   anchor,
   from,
+  align = "end",
   onClose,
   onLinked,
 }: {
   anchor: RefObject<HTMLElement | null>;
   from: End;
+  align?: "start" | "end";
   onClose: () => void;
   onLinked: (link: Link) => void;
 }) {
@@ -67,9 +69,7 @@ export function LinkTo({
         ? `Link your finding ${from.number ?? 1} to`
         : "Link this lead to";
   const link = async (kind: LinkType, swap: boolean, note: string) => {
-    const back = startsBack(from) !== swap;
-    const [a, b] = back ? [target!.end, from] : [from, target!.end];
-    const made = await commands.createLink(ref(a), ref(b), kind, note);
+    const made = await create(from, target!.end, kind, swap, note);
     close();
     onLinked(made.link);
     linkedToast(shell, made);
@@ -81,7 +81,7 @@ export function LinkTo({
       onClose={onClose}
       wide
       flush
-      align="end"
+      align={align}
     >
       {target ? (
         <TypePicker
@@ -97,6 +97,48 @@ export function LinkTo({
       ) : (
         <Find from={from} header={header} query={query} setQuery={setQuery} onPick={setTarget} />
       )}
+    </Popover>
+  );
+}
+
+/** `from`: where you started; `swap`: turned round in the picker. */
+function create(from: End, to: End, kind: LinkType, swap: boolean, note: string) {
+  const back = startsBack(from) !== swap;
+  const [a, b] = back ? [to, from] : [from, to];
+  return commands.createLink(ref(a), ref(b), kind, note);
+}
+
+/** A link drawn on the map (D98, D196): the picker alone where it was dropped, both ends known. */
+export function LinkBetween({
+  anchor,
+  from,
+  to,
+  taken,
+  onClose,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  from: End;
+  to: End;
+  taken: LinkType[];
+  onClose: () => void;
+}) {
+  const shell = useShell();
+  return (
+    <Popover label="Link" anchor={anchor} onClose={onClose} wide flush align="start">
+      <TypePicker
+        title="Link"
+        from={from}
+        to={to}
+        ends
+        taken={taken}
+        action="Link"
+        onCancel={onClose}
+        onDone={async (kind, swap, note) => {
+          const made = await create(from, to, kind, swap, note);
+          onClose();
+          linkedToast(shell, made);
+        }}
+      />
     </Popover>
   );
 }
@@ -157,9 +199,11 @@ export function ChangeType({
   link,
   near,
   taken,
+  align = "end",
   onClose,
 }: {
   anchor: RefObject<HTMLElement | null>;
+  align?: "end" | "center";
   link: Link;
   /** The end you see it from: the sentence reads from it. */
   near: End;
@@ -175,7 +219,7 @@ export function ChangeType({
     anchor.current?.focus();
   };
   return (
-    <Popover label="Change type" anchor={anchor} onClose={onClose} wide flush align="end">
+    <Popover label="Change type" anchor={anchor} onClose={onClose} wide flush align={align}>
       <TypePicker
         title="Change type"
         from={near}

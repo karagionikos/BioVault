@@ -14,8 +14,10 @@ import {
 } from "./bindings.gen";
 import type { Toast } from "./components/feedback";
 
-/** The pages, and the list pane's two views over Home (S8, D186): Vault and Categories. */
-export type Page = "home" | "find" | "inbox" | "vault" | "categories";
+/** The pages: Home, the map, and the list pane's two views beside it (S7, S8, D186) among them. */
+export type Page = "home" | "map" | "find" | "inbox" | "vault" | "categories";
+/** The pages the map is in front on, bare or beside a list. */
+export const withMap = (page: Page) => page === "map" || page === "vault" || page === "categories";
 
 export type Then = {
   query?: string;
@@ -29,8 +31,12 @@ export type Then = {
   category?: string;
   /** Categories: rename this row (a restored category's Rename, D181). */
   rename?: string;
-  /** Vault: search it for these words (Home's box in My vault, D99, D211). */
+  /** Vault: search it for these words (Home's box in My vault, D99, D211). Map: its docked bar's. */
   search?: string;
+  /** Vault: search within the filters that are on (the map's docked bar, D195). */
+  within?: boolean;
+  /** Map: bring this paper into view and play its moment (D136). */
+  show?: string;
 };
 
 /**
@@ -66,6 +72,8 @@ export type Shell = {
   /** A request failed with no connection; a request that succeeds clears it (D145). */
   reportOffline: (offline: boolean) => void;
   emailSaved: boolean;
+  /** The map is in front: what happens to a dot shows there, with no toast (D136). */
+  onMap?: boolean;
 };
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -195,30 +203,35 @@ export function useLookup(paper: string | null): Lookup | null {
 // takeaway and a category; the interface plays the moment then, but never under your typing.
 // Until it plays, the paper is held: lists and the sidebar's count still show it in the Inbox.
 // Once played, its row's dot fills.
-const held = new Set<string>();
+let held: ReadonlySet<string> = new Set();
 /** Held papers the core already calls processed: the sidebar's count keeps them in the Inbox. */
 const heldDone = new Set<string>();
 const played = new Set<string>();
 const momentWatchers = new Set<() => void>();
 const tell = () => momentWatchers.forEach((w) => w());
+/** A new set when it changes, so the map, which is drawn from it, is drawn again. */
+function hold(id: string, on: boolean) {
+  if (held.has(id) === on) return;
+  held = new Set(on ? [...held, id] : [...held].filter((other) => other !== id));
+}
 
 /** Its moment waits, or has played: the same paper open on another page plays it once (D184). */
 export const momentTaken = (id: string) => held.has(id) || played.has(id);
 /** You're typing the takeaway of a paper that has a category: if it becomes processed, wait. */
 export function holdMoment(id: string, done = false) {
-  held.add(id);
+  hold(id, true);
   if (done) heldDone.add(id);
   tell();
 }
 export function playMoment(id: string) {
-  held.delete(id);
+  hold(id, false);
   heldDone.delete(id);
   played.add(id);
   tell();
 }
 /** Nothing to play (it isn't processed), or it went back to the Inbox: its next moment plays again. */
 export function forgetMoment(id: string) {
-  held.delete(id);
+  hold(id, false);
   heldDone.delete(id);
   played.delete(id);
   tell();
