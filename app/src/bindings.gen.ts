@@ -11,10 +11,19 @@ export const commands = {
 	inbox: (options?: InvokeOptions) => __TAURI_INVOKE<PaperRow_Serialize[]>("inbox", undefined, options),
 	paper: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Paper_Serialize>("paper", { id }, options),
 	settings: (options?: InvokeOptions) => __TAURI_INVOKE<SettingsForm_Serialize>("settings", undefined, options),
-	/** Saves the form; searches use the new email and keys from now on. */
-	saveSettings: (settings: Settings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_settings", { settings }, options),
-	/** Later: keeps what was typed on the device, never as a setting (D161). */
-	saveSettingsDraft: (settings: Settings_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_settings_draft", { settings }, options),
+	/**
+	 * Keeps one setting, trimmed, as you leave its field (D236); `null` or nothing left empties it.
+	 * Refused, and the old one stays: an email that isn't whole or is empty, a name over 40 characters.
+	 */
+	setSetting: (setting: Setting, value: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_setting", { setting, value }, options),
+	/** Later, with an email that isn't whole: kept on the device, never as a setting (D161). */
+	saveEmailDraft: (text: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_email_draft", { text }, options),
+	/** This step of the first run is done, and so is every one before it (D235). */
+	finishSetup: (step: SetupStep, options?: InvokeOptions) => __TAURI_INVOKE<null>("finish_setup", { step }, options),
+	/** Try again (D159): opens the vault, as at launch. Refused with the reason, in words to show. */
+	retryVault: (options?: InvokeOptions) => __TAURI_INVOKE<null>("retry_vault", undefined, options),
+	/** Shows the folder the vault is in, in File Explorer. */
+	showVaultFolder: (options?: InvokeOptions) => __TAURI_INVOKE<null>("show_vault_folder", undefined, options),
 	/** The identifier typed or pasted text holds (D147, D149). */
 	recognize: (text: string, input: Input, options?: InvokeOptions) => __TAURI_INVOKE<Recognized_Serialize>("recognize", { text, input }, options),
 	/**
@@ -31,6 +40,8 @@ export const commands = {
 	recentSearches: (options?: InvokeOptions) => __TAURI_INVOKE<RecentSearch[]>("recent_searches", undefined, options),
 	forgetSearch: (query: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("forget_search", { query }, options),
 	clearSearches: (options?: InvokeOptions) => __TAURI_INVOKE<null>("clear_searches", undefined, options),
+	/** Clear search history's Undo (D236): the list as it was. */
+	restoreSearches: (searches: RecentSearch[], options?: InvokeOptions) => __TAURI_INVOKE<null>("restore_searches", { searches }, options),
 	/** The paper you have that a result is, if any: `Likely` asks "Is this the same as …?" (D142). */
 	check: (record: SourceRecord_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Match | null>("check", { record }, options),
 	/**
@@ -217,13 +228,45 @@ export const commands = {
 	 * them in one write. The map shows them already, so nothing is told to ask again.
 	 */
 	savePlaces: (places: Placed[], options?: InvokeOptions) => __TAURI_INVOKE<null>("save_places", { places }, options),
-	/** The map's Leads layer, on or off (D195). Kept on this device until step 1.8 syncs it (D231). */
+	/** The map's Leads layer, on or off (D195): one of the settings that will sync (D234). */
 	showLeads: (shown: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_leads", { shown }, options),
+	stats: (options?: InvokeOptions) => __TAURI_INVOKE<Stats>("stats", undefined, options),
+	/**
+	 * Everything you deleted by itself in the last 30 days, last deleted first (D241). Not what went
+	 * with something else, nor notes and attachments (D214).
+	 */
+	trash: (options?: InvokeOptions) => __TAURI_INVOKE<TrashItem_Serialize[]>("trash", undefined, options),
+	/** Brings it back, with what it belongs to when that's in Trash too (D241). */
+	restoreFromTrash: (item: TrashRef, options?: InvokeOptions) => __TAURI_INVOKE<Restored_Serialize>("restore_from_trash", { item }, options),
+	/** Undo of a Restore: deletes exactly these again, so their 30 days start again (D245). */
+	undoRestore: (brought: TrashRef[], options?: InvokeOptions) => __TAURI_INVOKE<null>("undo_restore", { brought }, options),
+	holdings: (options?: InvokeOptions) => __TAURI_INVOKE<Holdings_Serialize>("holdings", undefined, options),
+	/**
+	 * Asks where with Windows' own dialog, then writes it (D242, docs/12). Answers when it's over; one
+	 * at a time.
+	 */
+	export: (format: ExportFormat, options?: InvokeOptions) => __TAURI_INVOKE<Exported>("export", { format }, options),
+	cancelExport: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_export", undefined, options),
+	/** Show in folder: the last file this format wrote since BioVault started. */
+	showExport: (format: ExportFormat, options?: InvokeOptions) => __TAURI_INVOKE<null>("show_export", { format }, options),
+	/**
+	 * Asks which zip with Windows' own dialog, then reads and checks it, writing nothing (D243,
+	 * docs/12). `null`: you closed the dialog. What it found is what `import_vault` takes.
+	 */
+	chooseImport: (options?: InvokeOptions) => __TAURI_INVOKE<ImportCheck | null>("choose_import", undefined, options),
+	/** Imports the zip `choose_import` checked last: all of it, or nothing. */
+	importVault: (options?: InvokeOptions) => __TAURI_INVOKE<Imported>("import_vault", undefined, options),
+	/** Stops an import that runs, or lets go of the zip that was checked. */
+	cancelImport: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_import", undefined, options),
+	/** Opens `THIRD_PARTY_NOTICES.txt`, installed beside BioVault, in your text editor (D239). */
+	openNotices: (options?: InvokeOptions) => __TAURI_INVOKE<null>("open_notices", undefined, options),
 };
 
 /** Events */
 export const events = {
 	detailsEvent: makeEvent<DetailsEvent, DetailsEvent>("details-event"),
+	exportEvent: makeEvent<ExportEvent, ExportEvent>("export-event"),
+	importEvent: makeEvent<ImportEvent, ImportEvent>("import-event"),
 	lookupEvent: makeEvent<LookupEvent, LookupEvent>("lookup-event"),
 	readingEvent: makeEvent<ReadingEvent, ReadingEvent>("reading-event"),
 	searchEvent: makeEvent<SearchEvent_Serialize, SearchEvent_Deserialize>("search-event"),
@@ -320,11 +363,12 @@ export type AppState_Deserialize = {
 	vault_error?: string | null,
 	schema_version: number,
 	counts?: Counts_Deserialize | null,
-	/**
-	 *  The contact email is missing: step 1.3's form opens (D151; the OpenAlex key is optional
-	 *  since D178).
-	 */
-	settings_needed: boolean,
+	/**  The build's own version, "0.1.0" (About). */
+	version: string,
+	/**  Your one name, for Home's greeting and the sidebar's foot (D235). */
+	name?: string | null,
+	/**  The first run's first unfinished step (D235). `You` until there is an email. */
+	setup: SetupStep,
 };
 
 /**  What the shell needs at launch. */
@@ -333,11 +377,12 @@ export type AppState_Serialize = {
 	vault_error: string | null,
 	schema_version: number,
 	counts: Counts_Serialize | null,
-	/**
-	 *  The contact email is missing: step 1.3's form opens (D151; the OpenAlex key is optional
-	 *  since D178).
-	 */
-	settings_needed: boolean,
+	/**  The build's own version, "0.1.0" (About). */
+	version: string,
+	/**  Your one name, for Home's greeting and the sidebar's foot (D235). */
+	name: string | null,
+	/**  The first run's first unfinished step (D235). `You` until there is an email. */
+	setup: SetupStep,
 };
 
 /**  A link or an image kept with a paper, a finding or a lead (F-08, D202). */
@@ -412,6 +457,18 @@ export type CategoryRestored = {
 	renamed: string | null,
 };
 
+/**  What a whole vault's zip holds, out of Trash. */
+export type Contents = {
+	papers: number,
+	findings: number,
+	links: number,
+	leads: number,
+	categories: number,
+	images: number,
+	/**  Images the vault had already lost when it was exported (D245). */
+	missing: number,
+};
+
 export type Counts = Counts_Serialize | Counts_Deserialize;
 
 export type Counts_Deserialize = {
@@ -460,6 +517,26 @@ export type End = {
 	resolved_by: string | null,
 };
 
+/**  An export started, or moved on: at most four times a second. */
+export type ExportEvent = {
+	format: ExportFormat,
+	/**  Bytes for `Vault`, papers for the rest. */
+	done: number | null,
+	total: number | null,
+};
+
+export type ExportFailure = "DriveFull" | "NotAllowed" | "Other";
+
+export type ExportFormat = "Vault" | "Markdown" | "BibTex" | "Ris";
+
+export type Exported = { kind: "Saved"; 
+/**  The file's or the folder's name. */
+name: string; 
+/**  Images your vault has lost, which aren't in it (D245). */
+missing: number } | 
+/**  You closed Windows' dialog, or pressed Cancel. Nothing is left. */
+{ kind: "Cancelled" } | { kind: "Failed"; why: ExportFailure };
+
 /**
  *  Why a source gave no answer (D145, D159, D164). The interface words each one; until a real
  *  answer of a spent OpenAlex budget is recorded, it reads as `RateLimited`, "Couldn't reach".
@@ -490,8 +567,63 @@ export type Finding = {
 	blocks: Block[],
 };
 
+/**
+ *  What decides whether there's something to export, and whether an import may start (D242, D243).
+ *  Trash left out.
+ */
+export type Holdings = Holdings_Serialize | Holdings_Deserialize;
+
+/**
+ *  What decides whether there's something to export, and whether an import may start (D242, D243).
+ *  Trash left out.
+ */
+export type Holdings_Deserialize = {
+	papers: number,
+	leads: number,
+	categories: number,
+	/**  When you last exported your whole vault, on this device (Unix ms). */
+	last_exported?: number | null,
+};
+
+/**
+ *  What decides whether there's something to export, and whether an import may start (D242, D243).
+ *  Trash left out.
+ */
+export type Holdings_Serialize = {
+	papers: number,
+	leads: number,
+	categories: number,
+	/**  When you last exported your whole vault, on this device (Unix ms). */
+	last_exported: number | null,
+};
+
 /**  An identifier typed or pasted to add a paper (F-03, D147). */
 export type Identifier = { kind: "Doi"; value: string } | { kind: "Pmid"; value: string } | { kind: "Pmcid"; value: string } | { kind: "OpenAlex"; value: string };
+
+export type ImportCheck = { kind: "Ready"; 
+/**  The file's name. */
+name: string; 
+/**  Unix ms. */
+exported_at: number | null; contents: Contents } | { kind: "Refused"; why: ImportRefusal };
+
+/**  A zip was chosen, or its check or its import moved on: at most four times a second. */
+export type ImportEvent = {
+	step: ImportStep,
+	/**  0 to 100. */
+	percent: number,
+};
+
+export type ImportRefusal = "NotBioVault" | "Damaged" | "Newer";
+
+export type ImportStep = 
+/**  The zip you chose is being read and checked. */
+"Checking" | "Importing";
+
+export type Imported = { kind: "Done"; contents: Contents } | { kind: "Cancelled" } | 
+/**  One of its operations can't be applied: the file is damaged (D245). */
+{ kind: "Damaged" } | 
+/**  The vault isn't empty any more. */
+{ kind: "NotEmpty" };
 
 /**
  *  Where the text was typed (D149): the search box searches bare digits, the Add by DOI or PMID
@@ -936,6 +1068,28 @@ export type RelatedItem_Serialize = {
 	why: Why[],
 };
 
+export type Restored = Restored_Serialize | Restored_Deserialize;
+
+export type Restored_Deserialize = { kind: "Back"; 
+/**  Everything it brought back, itself first: what Undo deletes again (D245). */
+brought: TrashRef[]; 
+/**  Where a paper went: `Inbox` or `Processed`. `null` for the rest. */
+status?: Status | null; 
+/**  A category's new name, when its own was taken meanwhile (D181). */
+renamed?: string | null } | 
+/**  It can't come back, and why, in words to show. It stays in Trash. */
+{ kind: "Refused"; why: string };
+
+export type Restored_Serialize = { kind: "Back"; 
+/**  Everything it brought back, itself first: what Undo deletes again (D245). */
+brought: TrashRef[]; 
+/**  Where a paper went: `Inbox` or `Processed`. `null` for the rest. */
+status: Status | null; 
+/**  A category's new name, when its own was taken meanwhile (D181). */
+renamed: string | null } | 
+/**  It can't come back, and why, in words to show. It stays in Trash. */
+{ kind: "Refused"; why: string };
+
 export type Retraction = "retracted" | "withdrawn_preprint" | "expression_of_concern" | "correction" | "none" | "unknown";
 
 /**  Whether two records are one paper. */
@@ -999,37 +1153,37 @@ export type SearchUpdate_Serialize = {
 	pages: SourcePage_Serialize[],
 };
 
-/**  Step 1.3's form (D151): the contact email and the API keys, as kept on this device. */
-export type Settings = Settings_Serialize | Settings_Deserialize;
+export type Setting = "Name" | "Email" | "OpenAlexKey" | "NcbiKey";
 
-/**  Step 1.3's form (D151): what's saved, and the draft Later kept (D161). */
+/**  Settings and the first run (D234, D235): what's kept, and what still needs a look. */
 export type SettingsForm = SettingsForm_Serialize | SettingsForm_Deserialize;
 
-/**  Step 1.3's form (D151): what's saved, and the draft Later kept (D161). */
+/**  Settings and the first run (D234, D235): what's kept, and what still needs a look. */
 export type SettingsForm_Deserialize = {
-	saved: Settings_Deserialize,
-	draft?: Settings_Deserialize | null,
-};
-
-/**  Step 1.3's form (D151): what's saved, and the draft Later kept (D161). */
-export type SettingsForm_Serialize = {
-	saved: Settings_Serialize,
-	draft: Settings_Serialize | null,
-};
-
-/**  Step 1.3's form (D151): the contact email and the API keys, as kept on this device. */
-export type Settings_Deserialize = {
+	name?: string | null,
 	email?: string | null,
+	/**  What Later kept of an email that isn't whole (D161): filled in next time, never used. */
+	email_draft?: string | null,
 	openalex_api_key?: string | null,
 	ncbi_api_key?: string | null,
+	/**  The sources that refused their key, until it changes (D159): `OpenAlex`, `PubMed` for NCBI's. */
+	refused: Source[],
 };
 
-/**  Step 1.3's form (D151): the contact email and the API keys, as kept on this device. */
-export type Settings_Serialize = {
+/**  Settings and the first run (D234, D235): what's kept, and what still needs a look. */
+export type SettingsForm_Serialize = {
+	name: string | null,
 	email: string | null,
+	/**  What Later kept of an email that isn't whole (D161): filled in next time, never used. */
+	email_draft: string | null,
 	openalex_api_key: string | null,
 	ncbi_api_key: string | null,
+	/**  The sources that refused their key, until it changes (D159): `OpenAlex`, `PubMed` for NCBI's. */
+	refused: Source[],
 };
+
+/**  The first run's steps (D235). */
+export type SetupStep = "Welcome" | "You" | "Keys" | "Done";
 
 /**  A suggestion as it was shown: which, and its place, from 1. */
 export type Shown = {
@@ -1186,6 +1340,20 @@ export type SourceRecord_Serialize = {
 
 export type Species = "mixed" | "in_vitro" | "human" | "animal" | "unknown";
 
+/**  The counts behind Settings' three figures (D240), Trash left out. The interface works them out. */
+export type Stats = {
+	papers: number,
+	processed: number,
+	/**
+	 *  For each processed paper, the links that touch it or one of its findings, added up: a link
+	 *  between two of them counts for both.
+	 */
+	links: number,
+	/**  Related suggestions you've seen (D222), and those of them you linked and didn't undo. */
+	suggested: number,
+	linked: number,
+};
+
 /**  A paper's derived status (docs/03): `Processed` from step 1.4, when processing exists. */
 export type Status = "Inbox" | "Processed";
 
@@ -1226,6 +1394,63 @@ export type Topic = {
 	domain: string,
 	score: number | null,
 };
+
+/**  Something you deleted (F-13, D241). */
+export type TrashItem = TrashItem_Serialize | TrashItem_Deserialize;
+
+/**  Something you deleted (F-13, D241). */
+export type TrashItem_Deserialize = {
+	id: string,
+	/**  When (Unix ms). It goes for good 30 days later. */
+	deleted_at: number | null,
+	what: Trashed_Deserialize,
+};
+
+/**  Something you deleted (F-13, D241). */
+export type TrashItem_Serialize = {
+	id: string,
+	/**  When (Unix ms). It goes for good 30 days later. */
+	deleted_at: number | null,
+	what: Trashed_Serialize,
+};
+
+export type TrashKind = "Paper" | "Finding" | "Link" | "Lead" | "Category";
+
+/**  Something that was, or is again, in Trash. */
+export type TrashRef = {
+	kind: TrashKind,
+	id: string,
+};
+
+export type Trashed = Trashed_Serialize | Trashed_Deserialize;
+
+export type Trashed_Deserialize = { kind: "Paper"; title: string; authors: string[]; year?: number | null; 
+/**  As it was when you deleted it. */
+status: Status; retraction: Retraction; 
+/**  What comes back with it. */
+findings: number; links: number } | { kind: "Finding"; 
+/**  Its takeaway, or its key result while that is empty. */
+text: string; yours: boolean; 
+/**  The paper it's from. */
+authors: string[]; year?: number | null; paper_trashed: boolean } | 
+/**  Its ends as a list says them. `trashed`: which of the two are in Trash too, or their paper is. */
+{ kind: "Link"; link: LinkType; from: End; to: End; from_trashed: boolean; to_trashed: boolean } | { kind: "Lead"; text: string; links: number } | { kind: "Category"; name: string; 
+/**  The category it's in, and whether that one is in Trash too. */
+parent?: string | null; parent_trashed: boolean; papers: number; categories: number };
+
+export type Trashed_Serialize = { kind: "Paper"; title: string; authors: string[]; year: number | null; 
+/**  As it was when you deleted it. */
+status: Status; retraction: Retraction; 
+/**  What comes back with it. */
+findings: number; links: number } | { kind: "Finding"; 
+/**  Its takeaway, or its key result while that is empty. */
+text: string; yours: boolean; 
+/**  The paper it's from. */
+authors: string[]; year: number | null; paper_trashed: boolean } | 
+/**  Its ends as a list says them. `trashed`: which of the two are in Trash too, or their paper is. */
+{ kind: "Link"; link: LinkType; from: End; to: End; from_trashed: boolean; to_trashed: boolean } | { kind: "Lead"; text: string; links: number } | { kind: "Category"; name: string; 
+/**  The category it's in, and whether that one is in Trash too. */
+parent: string | null; parent_trashed: boolean; papers: number; categories: number };
 
 /**  The vault changed: the interface queries again what it shows (docs/04). */
 export type VaultChanged = null;

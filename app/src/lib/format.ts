@@ -26,6 +26,10 @@ export const searchedSources: Source[] = ["PubMed", "EuropePmc", "OpenAlex"];
 /** Every count in English grouping: "1,284" (D160). */
 export const count = (n: number) => new Intl.NumberFormat("en").format(n);
 
+/** "1 paper", "66 papers". */
+export const some = (n: number, one: string, many = `${one}s`) =>
+  `${count(n)} ${n === 1 ? one : many}`;
+
 /** "3 Dec 2026", as the Inbox row says when a paper was saved. (The bindings type a time as
  *  `number | null`, since a JSON number can't be NaN.) */
 export const day = (ms: number | null) =>
@@ -42,6 +46,10 @@ export const shortDay = (ms: number | null, now = Date.now()) =>
     : new Date(ms).getFullYear() === new Date(now).getFullYear()
       ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(new Date(ms))
       : day(ms);
+
+/** "Good evening, Nikos", by this computer's clock (D235). */
+export const greeting = (name: string, hour = new Date().getHours()) =>
+  `Good ${hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 18 ? "afternoon" : "evening"}, ${name}`;
 
 /** "PubMed", "PubMed and OpenAlex", "PubMed, Europe PMC and OpenAlex". */
 export function list(words: string[]): string {
@@ -204,6 +212,13 @@ export function needsYou(error: SourceError): string | null {
   return `${sourceNames[error.source]} didn't accept your key`;
 }
 
+/** Where in Settings that fix is (D234): the field it's about. */
+export const fixAt = (source: Source) =>
+  ({
+    section: "sources",
+    field: source === "OpenAlex" ? "openalex" : source === "PubMed" ? "ncbi" : "email",
+  }) as const;
+
 /** Every failure was no connection: the shell is offline (D145). */
 export const allOffline = (failures: { kind: Failure }[]) =>
   failures.length > 0 && failures.every((f) => f.kind === "Offline");
@@ -265,7 +280,7 @@ export const firstAuthorYear = (r: { authors: { name: string }[]; year?: number 
     .join(" ");
 
 /**
- * An email's form (D151, D178), by the core's rule (`local::valid_email`): one @, a name, a domain of dot-separated parts that ends in letters
+ * An email's form (D151, D178), by the core's rule (`settings::valid_email`): one @, a name, a domain of dot-separated parts that ends in letters
  * ("name@example.org"), no spaces and no "..". Whether the address exists, no app can tell.
  */
 export const validEmail = (email: string) => {

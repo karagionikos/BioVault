@@ -3,7 +3,7 @@
 //! beside the vault file; the database holds the hash.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     io::Write,
     path::{Path, PathBuf},
@@ -80,7 +80,7 @@ fn image_type(data: &[u8]) -> Option<&'static str> {
 }
 
 /// An image's file: its hash, and the extension an image viewer goes by.
-fn file_name(hash: &str, mime: &str) -> Result<String> {
+pub(crate) fn file_name(hash: &str, mime: &str) -> Result<String> {
     let extension = match mime {
         "image/png" => "png",
         "image/jpeg" => "jpg",
@@ -91,12 +91,12 @@ fn file_name(hash: &str, mime: &str) -> Result<String> {
     Ok(format!("{hash}.{extension}"))
 }
 
-fn hash(data: &[u8]) -> String {
+pub(crate) fn hash(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
 
 /// A web address's site without "www.", as the interface reads it. `None`: it isn't one.
-fn site(url: &str) -> Option<String> {
+pub(crate) fn site(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let web = ["http", "https"]
         .iter()
@@ -155,6 +155,13 @@ fn attachment(conn: &Connection, id: Uuid) -> Result<Attachment> {
     Ok(found.ok_or("That attachment isn't there any more.")?)
 }
 
+/// An image's hash: what its file is named by.
+pub(crate) fn blob(conn: &Connection, id: Uuid) -> Result<String> {
+    let mut stmt = conn.prepare_cached("SELECT blob_hash FROM attachment WHERE id = ?1")?;
+    let hash: Option<String> = stmt.query_row([id.to_string()], |row| row.get(0))?;
+    Ok(hash.unwrap_or_default())
+}
+
 /// What one node has itself: found via first, then newest first.
 pub(crate) fn of(conn: &Connection, node: Uuid) -> Result<Vec<Attachment>> {
     let mut stmt = conn.prepare_cached(&format!(
@@ -211,7 +218,7 @@ pub(crate) fn add_link(w: &mut Writer, owner: NodeRef, url: &str, found_via: boo
 
 /// Writes the file and waits until it's on the disk, since the op that names it will be. Read-only:
 /// your image viewer opens this file, and saving over it would leave its name wrong.
-fn keep(file: &Path, data: &[u8]) -> Result<()> {
+pub(crate) fn keep(file: &Path, data: &[u8]) -> Result<()> {
     if fs::read(file).is_ok_and(|kept| kept == data) {
         return Ok(());
     }
@@ -221,8 +228,12 @@ fn keep(file: &Path, data: &[u8]) -> Result<()> {
     // A damaged copy goes first: it's read-only.
     let _ = fs::remove_file(file);
     let mut out = fs::File::create(file)?;
-    out.write_all(data)?;
-    out.sync_all()?;
+    if let Err(e) = out.write_all(data).and_then(|()| out.sync_all()) {
+        // Half a file on a full disk helps nobody, and the purge wouldn't know it.
+        drop(out);
+        let _ = fs::remove_file(file);
+        return Err(e.into());
+    }
     let mut rights = out.metadata()?.permissions();
     rights.set_readonly(true);
     Ok(fs::set_permissions(file, rights)?)
@@ -276,7 +287,8 @@ impl Vault {
         let size = u32::try_from(data.len())?;
         let hash = hash(data);
         let file = self.files.join(file_name(&hash, mime)?);
-        self.transact(|w| {
+        let new = !file.exists();
+        let done = self.transact(|w| {
             links::check_node(w, owner)?;
             keep(&file, data)?;
             let id = w.create(
@@ -286,18 +298,17 @@ impl Vault {
                        "size": size}),
             )?;
             attachment(&w.tx, id).map(Some)
-        })
+        });
+        if done.is_err() && new {
+            let _ = fs::remove_file(&file);
+        }
+        done
     }
 
     /// An attached image's file and what's in it; refused when it's missing or damaged.
     pub fn image(&self, id: Uuid) -> Result<(PathBuf, Vec<u8>)> {
         let mime = attachment(&self.conn, id)?.mime;
-        let kept: Option<String> = self.conn.query_row(
-            "SELECT blob_hash FROM attachment WHERE id = ?1",
-            [id.to_string()],
-            |row| row.get(0),
-        )?;
-        let kept = kept.unwrap_or_default();
+        let kept = blob(&self.conn, id)?;
         let file = self.files.join(file_name(&kept, &mime)?);
         let data = fs::read(&file)?;
         match hash(&data) == kept {
@@ -333,6 +344,44 @@ impl Vault {
     }
 }
 
+/// The images an import copies, by their hashes: kept in `local`, since a cut-off import isn't in the
+/// log.
+pub(crate) const IMPORTING: &str = "importing";
+
+/// Takes away the image files that no attachment names any more. Only those this vault's own log or
+/// its last import once named: the folder may hold another vault's, whose file you moved away.
+pub(crate) fn sweep(conn: &Connection, files: &Path) -> Result<()> {
+    let hashes = |sql: &str| -> Result<HashSet<String>> {
+        let mut stmt = conn.prepare(sql)?;
+        let hashes = stmt.query_map([], |row| row.get(0))?;
+        Ok(hashes.collect::<rusqlite::Result<_>>()?)
+    };
+    let Ok(folder) = fs::read_dir(files) else {
+        return Ok(()); // no image yet
+    };
+    let mut left: Vec<PathBuf> = folder.flatten().map(|entry| entry.path()).collect();
+    let named = |set: &HashSet<String>, file: &Path| {
+        let stem = file.file_stem().and_then(|stem| stem.to_str());
+        stem.is_some_and(|stem| set.contains(stem))
+    };
+    let kept = hashes("SELECT DISTINCT blob_hash FROM attachment WHERE blob_hash IS NOT NULL")?;
+    left.retain(|file| !named(&kept, file));
+    if left.is_empty() {
+        return Ok(());
+    }
+    let ours = hashes(&format!(
+        "SELECT value ->> 'blob_hash' FROM op_log
+             WHERE kind = 'attachment' AND action = 'create' AND value ->> 'blob_hash' IS NOT NULL
+             UNION SELECT image.value FROM local, json_each(local.value) image
+             WHERE local.key = '{IMPORTING}'"
+    ))?;
+    for file in left.iter().filter(|file| named(&ours, file)) {
+        // One that is open somewhere goes next time.
+        let _ = fs::remove_file(file);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -364,6 +413,28 @@ mod tests {
         ] {
             assert_eq!(site(url).as_deref(), expected, "{url}");
         }
+    }
+
+    #[test]
+    fn an_image_that_couldnt_be_attached_leaves_no_file() {
+        let dir = std::env::temp_dir().join(format!("biovault-test-{}", Uuid::now_v7()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut vault = Vault::open(&dir.join("vault.db")).unwrap();
+        let paper = paper(&mut vault);
+        let refuse = "CREATE TRIGGER full BEFORE INSERT ON attachment
+                      BEGIN SELECT RAISE(ABORT, 'full'); END";
+        vault.conn.execute_batch(refuse).unwrap();
+        assert!(vault.attach_image(paper, "x.png", PNG).is_err());
+        let file = vault
+            .files
+            .join(file_name(&hash(PNG), "image/png").unwrap());
+        assert!(!file.exists());
+        // One that was there may be another vault's.
+        fs::write(&file, PNG).unwrap();
+        assert!(vault.attach_image(paper, "x.png", PNG).is_err());
+        assert!(file.exists());
+        drop(vault);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

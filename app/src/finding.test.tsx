@@ -123,12 +123,13 @@ const core = vi.hoisted(() => {
     appState: vi.fn(() =>
       Promise.resolve({
         vault_error: null,
-        schema_version: 1,
         counts: { papers: 3, inbox: 1, last_saved: null },
-        settings_needed: false,
+        version: "0.8.0",
+        name: null,
+        setup: "Done",
       }),
     ),
-    settings: vi.fn(() => Promise.resolve({ saved: { email: "a" }, draft: null })),
+    settings: vi.fn(() => Promise.resolve({ email: "a", refused: [] })),
     online: vi.fn(() => Promise.resolve(true)),
     recentSearches: vi.fn(() => Promise.resolve([])),
     search: vi.fn(() => Promise.resolve(null)),
@@ -233,6 +234,8 @@ const core = vi.hoisted(() => {
       detailsEvent: on("detailsEvent"),
       searchEvent: on("searchEvent"),
       lookupEvent: on("lookupEvent"),
+      exportEvent: on("lookupEvent"),
+      importEvent: on("lookupEvent"),
       readingEvent: on("readingEvent"),
     },
   };
@@ -451,6 +454,7 @@ describe("Related (C12, D201)", () => {
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first, { key: "Enter" });
     const back = await screen.findByRole("button", { name: /^Back to/ });
+    await waitFor(() => expect(commands.related).toHaveBeenLastCalledWith("p2"));
     let answer: (found: unknown) => void = () => {};
     commands.related.mockReturnValueOnce(new Promise((r) => (answer = r)));
     fireEvent.click(back);
@@ -803,6 +807,7 @@ describe("vault search (S8, D211)", () => {
   it("Home's switch: Find papers at first, then the one you used last; My vault opens the pane", async () => {
     state.hits = [hit("p2")];
     const { unmount } = render(<App />);
+    await screen.findByRole("navigation", { name: "BioVault" });
     const chosen = () => screen.getByRole("radio", { checked: true }).textContent;
     expect(chosen()).toBe("Find papers");
     // One Tab stop, ← → between the two.
@@ -811,6 +816,7 @@ describe("vault search (S8, D211)", () => {
     expect(document.activeElement?.textContent).toBe("My vault");
     unmount();
     render(<App />);
+    await screen.findByRole("navigation", { name: "BioVault" });
     expect(chosen()).toBe("My vault");
     const box = screen.getByRole("searchbox", { name: "Search your vault" });
     fireEvent.change(box, { target: { value: "efficacy" } });

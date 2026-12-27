@@ -45,12 +45,14 @@ impl Vault {
             [],
             |row| row.get(0),
         )?;
-        Ok(Self {
+        let mut vault = Self {
             conn,
             files: path.with_file_name("attachments"),
             device: device.parse()?,
             suggested: HashMap::new(),
-        })
+        };
+        vault.adopt_settings()?;
+        Ok(vault)
     }
 
     /// Creates an entity with these fields (column names of its table) and returns its new id.
@@ -105,6 +107,13 @@ pub(crate) struct Writer<'a> {
 }
 
 impl Writer<'_> {
+    /// After others' ops came in: the next stamp is later than every one of theirs.
+    pub fn catch_up(&mut self) -> Result<()> {
+        let sql = "SELECT max(id) FROM op_log";
+        self.last = self.tx.query_row(sql, [], |row| row.get(0))?;
+        Ok(())
+    }
+
     pub fn create(&mut self, kind: Kind, fields: Value) -> Result<Uuid> {
         let id = Uuid::now_v7();
         self.op(kind, id, Action::Create, None, fields, None)?;
@@ -229,24 +238,7 @@ mod tests {
     }
 
     fn ops(conn: &Connection) -> Vec<Op> {
-        let mut stmt = conn
-            .prepare("SELECT id, kind, entity, action, field, value, base FROM op_log ORDER BY id")
-            .unwrap();
-        stmt.query_map([], |row| {
-            let text = |i| row.get::<_, String>(i);
-            Ok(Op {
-                id: row.get(0)?,
-                kind: text(1)?.parse().unwrap(),
-                entity: text(2)?.parse().unwrap(),
-                action: text(3)?.parse().unwrap(),
-                field: row.get(4)?,
-                value: serde_json::from_str(&text(5)?).unwrap(),
-                base: row.get(6)?,
-            })
-        })
-        .unwrap()
-        .map(|row| row.unwrap())
-        .collect()
+        oplog::all(conn).unwrap()
     }
 
     #[test]
@@ -476,6 +468,7 @@ mod tests {
         vault.dismiss_related(paper, on, two).unwrap();
         vault.restore_related(paper, two.node).unwrap();
         vault.dismiss_related(paper, on, two).unwrap();
+        vault.show_leads(false).unwrap();
         // Two dots on the map, one of them moved.
         for (node, x) in [(from, 1), (to, 2), (from, -3)] {
             let place = Place {

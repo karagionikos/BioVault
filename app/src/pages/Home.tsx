@@ -9,7 +9,7 @@ import { AddPopover, SearchBox } from "../adding";
 import type { Counts } from "../bindings.gen";
 import { Icon } from "../components/Icon";
 import { MenuButton } from "../components/overlays";
-import { count, day } from "../lib/format";
+import { count, day, greeting } from "../lib/format";
 import { lastScope, rememberScope, useShell, type Scope } from "../state";
 
 const prompts = [
@@ -18,6 +18,8 @@ const prompts = [
   "Which paper is on your mind?",
 ];
 const prompt = prompts[Math.floor(Math.random() * prompts.length)];
+/** By name about one time in three (D102): chosen once, as the app starts. */
+const byName = Math.random() < 1 / 3;
 
 const scopes: { scope: Scope; label: string; placeholder: string }[] = [
   { scope: "vault", label: "My vault", placeholder: "Search your vault" },
@@ -29,12 +31,18 @@ export function Home({
   active,
   moving = null,
   focusKey,
+  name = null,
+  named = false,
 }: {
   counts: Counts | null;
   active: boolean;
   /** On its way to the map or back (D145): the box is the docked bar's for the length of it. */
   moving?: "to-map" | "to-home" | null;
   focusKey: number;
+  /** Your one name (D235). */
+  name?: string | null;
+  /** The first run has just ended: by name, this once for sure. */
+  named?: boolean;
 }) {
   const shell = useShell();
   const [query, setQuery] = useState("");
@@ -73,7 +81,7 @@ export function Home({
       }}
     >
       <div className="home-column">
-        <h1 className="greeting">{prompt}</h1>
+        <h1 className="greeting">{name && (named || byName) ? greeting(name) : prompt}</h1>
         <SearchBox
           className="search-box home-box"
           inputRef={input}

@@ -26,6 +26,7 @@ const MIGRATIONS: &[(&str, &str)] = migrations![
     "0006_links_leads_and_attachments",
     "0007_related_and_vault_search",
     "0008_map_positions",
+    "0009_settings",
 ];
 
 /// The schema version this build writes. Devices sync only when theirs match (docs/05 § Versioning).
@@ -54,11 +55,7 @@ fn migrate(conn: &mut Connection) -> Result<()> {
         let version: u32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
         // An older app would misread a newer schema, and could damage it.
         if version > SCHEMA_VERSION {
-            return Err(format!(
-                "this vault has schema version {version}, newer than this app's \
-                 {SCHEMA_VERSION}: update BioVault"
-            )
-            .into());
+            return Err("A newer BioVault has changed it: update BioVault first.".into());
         }
         let Some((_, sql)) = MIGRATIONS.get(version as usize) else {
             return Ok(());

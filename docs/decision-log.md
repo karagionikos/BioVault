@@ -1671,6 +1671,217 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D136, D145, D184, D195, D200, D230.
 
+### Design sitting 16 (2026-12-23)
+- ✅ D234 **Settings is a dialog** (Nikos), over whatever you were doing.
+  - 🟡 800 × 720, or the window less 48 above and below: seven sections on the left (General, Sources and keys, Keyboard shortcuts, Stats, Export and import, Trash, About), the open one on the right, Close at the foot. One size for every section; only the right side scrolls.
+  - 🟡 The gear opens it at General. A notice's "Sources and keys" link opens that section, with the focus in the field it means.
+  - 🟡 The sections are one Tab stop: ↑ ↓ open them at once, Tab goes into the section.
+  - 🟡 **What will sync** (from Phase 2): the name, the email, the Leads layer. The keys, both widths and the search history stay on the device.
+  - Trash and Export and import have their places; their contents come at sitting 17.
+
+  Cards: Settings (new), Dialog, Sidebar. Canvas: S11-L-1 to S11-L-9, S11-S-1, S11-S-2. Refines D102, D142, D151.
+- ✅ D235 **First run is three short steps, and there is one name** (Nikos). It replaces "Before you search".
+  - **Steps:** 1, what BioVault is, the research-only notice and the privacy note; 2, your name (optional) and your contact email; 3, the OpenAlex and NCBI keys, both optional.
+  - 🟡 **Later,** in step 2, goes to Home without the email. What you typed is kept, and the next launch opens at step 2, until there is an email. Searching works meanwhile; only Unpaywall's free copies wait.
+  - 🟡 Each finished step is kept, so closing the app partway resumes at the first unfinished one. A vault set up before step 1.8 sees the steps once, with its email and keys filled in.
+  - 🟡 It fills the window, on the map's dotted ground, with no sidebar; the card keeps one size, so the buttons don't move.
+  - **One name** for Home's greeting and the sidebar: "Good evening, Nikos" and "Nikos's vault". 🟡 Up to 40 characters; always 's; too long for the sidebar, it is cut with "…" and its tooltip has the whole. The first Home after the first run always greets you by name, then about one time in three. Morning from 5:00, afternoon from 12:00, evening from 18:00.
+
+  Cards: FirstRun (new), Sidebar, FormRow. Canvas: S9-L-1 to S9-L-6, S9-S-Keys, S11-Name. Refines D65, D102, D151, D161, D178.
+- 🟡 D236 **No Save button: each setting is kept as you leave it** (accepted with the opening)
+  - A field is kept on leaving it or on Enter, a choice at once. "Saved" shows at the end of its label's line for 5 s.
+  - An email that isn't whole isn't kept, and says so: "Not saved: use a whole email address, like name@example.org." The last good one stays in use. The first Close stops there once, so you see it; the next closes.
+  - A key its source refused says so under its field until it changes; an emptied field removes the key.
+  - **Clear search history** clears at once, with Undo in the toast. With no searches it is off and says why.
+
+  Cards: Settings, FormRow, SecretField, RecentSearches. Canvas: S11-L-2, -4, -5, -6, -7. Refines D146, D159, D161, D168.
+- 🟡 D237 **The keyboard shortcuts are a section of Settings** (accepted with the opening): the same twenty-six, in four groups (Everywhere, In a list, In a paper, On the map). `?` and the sidebar's keyboard button open Settings there. The dialog of its own goes at step 1.8.
+
+  Cards: ShortcutsDialog, Sidebar. Canvas: S11-L-8, S11-S-2. Refines D178, D229.
+- 🟡 D238 **The paper view's and the list's widths are a choice as well as a drag** (accepted with the opening)
+  - Narrow, Default, Wide. The paper view: 480, a third, up to 760. The list: 320, a quarter (320 to 400), 480.
+  - The list's right edge becomes draggable, from 320 to 480. After a drag none of the three is chosen; a double-click on the edge is Default.
+  - A window too small for the choice gives it what fits: the paper view keeps 480 and the map 240.
+
+  Cards: Settings, ResizeHandle, ListPane. Canvas: S11-L-1, S11-L-3, S8-L-List-Wide. Refines D121, D123, D127, D161, D189.
+- ✅ D239 **Licenses: a text file installed beside BioVault, and one line in About that opens it** (Nikos). The app itself shows no license text, so the scrolling licences dialog (D142) isn't built.
+  - 🟡 The line: "BioVault is built with other people's open-source work. Open the notices." The file is `THIRD_PARTY_NOTICES.txt`; it opens in your text editor. If it can't: a toast, "Couldn't open the notices. They're in BioVault's folder."
+  - 🟡 The file holds the full texts the roadmap's 1.8 row lists, and the fonts' and icons'. Written when the app is built, from `THIRD_PARTY_NOTICES.md`, so the two can't drift.
+  - 🟡 About also has the version, the research-only notice and the privacy note, in the first run's words.
+  - A phone has no folder beside the app: looked at again in Phase 2.
+
+  Cards: Settings. Canvas: S11-L-9. Refines D63, D65, D142.
+- 🟡 D240 **Stats are three plain figures with the counts behind them** (accepted with the opening): no charts, goals, streaks or history.
+  - **Papers processed:** processed out of all your papers, Trash left out.
+  - **Links per processed paper:** typed links that touch a processed paper or its findings, averaged; a link between two of them counts for both.
+  - **Suggestions linked:** related suggestions you linked, out of those you've seen (D222). An answer you undid doesn't count.
+  - **No data yet** is "—" and what brings the figure. 0% is a figure. Rounding never says 0% or 100% unless it is ("<1%", ">99%").
+  - Loading shows still shapes, only after 160 ms; a failure says so once, with Retry.
+
+  Cards: StatTile (new). Canvas: S14-L-1 to S14-L-5. Refines D78, D222.
+
+**Tokens (🟡, with D234 and D238):** `size-dialog-xl` 800, `size-dialog-xl-height` 720, `size-list-pane-max` 480. 196 in all; they reach the repo with step 1.8's patch and the final export.
+
+### Design sitting 17 (2026-12-23)
+- ✅ D241 **Trash is one list in Settings, and only the 30 days delete for good** (Nikos: no Empty Trash for now). Emptying by hand needs a sync rule, since the phone could still hold what you emptied or bring it back; it is looked at again in Phase 2, with D164's true undo.
+  - 🟡 Last deleted first, no filter, and nothing opens: a row says what it is, what comes back with it and the days left.
+  - 🟡 A deleted paper is one row; its findings and links come back with it and aren't listed. Restoring something whose paper is in Trash too brings the paper back; a link brings back both its ends. A category's parents come back as D181 says.
+  - 🟡 Notes and attachments aren't listed (D214): they have Undo only.
+  - 🟡 Restore works at once. The toast says where it went, "Restored to your vault · Undo", and the focus goes to the next row (D218). Undo is a new delete, so its 30 days start again.
+  - 🟡 A link is refused when the two got one of its type meanwhile; its row says so.
+  - 🟡 "Less than a day left" replaces "0 days left: goes tonight". What has run out goes when BioVault starts and once an hour after.
+  - 🟡 The row's marks (dot, ◇, glyphs) sit in one 16 wide column, so every row's words line up.
+
+  Cards: Trash (new), TrashRow, Settings, DestructiveDialog (not used in Phase 1), Toast, EmptyState. Canvas: S12-L-1 to S12-L-8, S12-S-Worst, C6-Trash-rows. Refines D53, D139, D142, D156, D181, D214, D218.
+- ✅ D242 **Export: your whole vault is one zip** (Nikos), with `vault.json` and the images; Markdown, BibTeX and RIS beside it.
+  - 🟡 A button for each format; Windows asks where to save, with a dated name ready.
+  - 🟡 Your API keys are never in an export. The whole vault's has your name, your email and Trash.
+  - 🟡 Markdown, BibTeX and RIS take every paper out of Trash, processed or not.
+  - 🟡 One export at a time; it says how far, can be cancelled, and goes on if you close Settings. Nothing half-written is left.
+  - 🟡 "Last exported 3 Dec 2026" shows under your whole vault, kept on this device. There is no reminder.
+
+  Cards: ExportImport (new), Toast. Canvas: S13-L-1 to S13-L-4, S13-S-Export. Refines D47, D53, D202.
+- 🟡 D243 **Import: only into an empty vault, and you see what the file holds first**
+  - Empty means no papers, leads or categories; what is in Trash doesn't count. Otherwise the button is off and says why, so the dialog that would have refused it (D142) isn't needed.
+  - The file is read and checked, then a box says what is in it. Nothing is written until Import, and then all of it or nothing.
+  - A name or an email you already typed stays; the file fills in what is empty.
+  - Settings can't be closed while it runs.
+  - It is only in Settings, not in the first run.
+
+  Cards: ExportImport, Settings, Dialog. Canvas: S13-L-5 to S13-L-9. Refines D53, D142, D223, D235.
+- ✅ D244 **In Markdown, categories are nested tags** (Nikos), with all papers in one folder, so a paper in several categories keeps them all.
+  - 🟡 What each file holds, field by field, is in `export-formats.md`: one note for each paper and lead, its findings first, your takeaway set apart, links both ways in the app's words, images beside them.
+  - 🟡 BibTeX and RIS have no volume, issue or pages, since the core doesn't keep them; Zotero can fill them in from the DOI.
+
+  Canvas: S13-Files. Refines D53, D144.
+
+**No new tokens** (196).
+
+### The coding side's answers to sitting 17 (2026-12-23)
+- ✅ D245 **The whole vault's zip carries the operation log, and an import replays it** (Nikos; **human-owned**, D77). He chose it knowing that the log also keeps the text of what the 30 days deleted, so the zip holds that too. This answers question 1 of sitting 17's `export-formats.md`, now [12](12-export-formats.md).
+  - **Why not new operations with the old stamps, as proposed:** a `create` takes its date and its device from its own stamp, so each entity would get a second operation under an id the old device already used for other content. Once devices sync, one could pass for the other and edits could be lost. Also set aside: a new `import` operation that carries the old stamps. It leaves deleted text out, but it is one more rule for sync and the simulator.
+  - **What it keeps:** every date, the device, the Inbox's order, each text's version and, for the timelapse, when each paper was processed. A new device's first sync in Phase 2 needs the same replay.
+  - **Tried** on a made-up vault of 1,000 papers and 21,070 operations: the tables came out identical, and the next edit was stamped after all of them, by the new device. It took 3 s with the search index built once at the end, and 14 s with each text change updating it. The log was about 9 MB before compression.
+
+  🟡 (my calls; the first two are **human-owned**, approved by Nikos on 2026-12-23)
+  - **What is in this vault's Trash and also in the file becomes the file's (D243) by new operations,** stamped now, after the replay: its delete here is later than what the file has for it.
+  - **A name or an email you already have is written again after the replay,** so it stays (D243).
+  - **The log is `log.jsonl`,** one operation a line. `vault.json` stays: it is the copy other programs can read, and what the box counts.
+  - **A lost or damaged image doesn't spoil a backup.** BioVault keeps an attachment's row without its image (D214), so the export names such images in `missing_images` and an import accepts them. Any other missing image still means a damaged file.
+  - **References aren't checked,** since suggestion events outlive the papers they name. An operation that can't be applied refuses the file instead.
+  - **A file from a newer schema is refused** as one from a newer BioVault: its log can name fields this one doesn't have.
+  - **Question 2, the zip:** `zip` 9.10.1 (MIT) in the core, with Deflate only; the JSON is compressed, the images are stored as they are. It caught a changed byte, a cut-off file and a file that isn't a zip, and it passes the licence policy. Windows' save dialog needs `tauri-plugin-dialog` 2.9 (MIT or Apache-2.0) in `biovault-tauri`, not tried yet. Both come with step 1.8.
+  - **Question 3, Undo of a Restore: a new delete, as proposed.** The old date put back would lose to the Restore when devices sync. Restore answers everything it brought back (a paper, parent categories, a link's ends), so Undo deletes exactly that.
+  - **For sitting 18:** the words under "Your whole vault" say that the file also holds what was deleted for good, and S13-Files shows `log.jsonl`.
+
+  Refines D53, D63, D181, D214, D241, D242, D243.
+
+### Design sitting 18 (2026-12-23)
+- ✅ D246 **The mark stands beside the name in two places** (Nikos): the first run's first step, and Settings, About. 48 tall, `space-4` from the words.
+  - 🟡 Nowhere else in the app: not on Home (D197), in the title bar (D192) or in the sidebar.
+  - 🟡 The wordmark is "BioVault" in the `wordmark` style, in `text-primary`: one style, one colour, one size. No drawing of it, no other colour, never stretched, never in accent. A headline that says the name in a sentence isn't the wordmark.
+  - 🟡 The name is in one place in the interface's code, so changing it (R-13) is changing one word.
+
+  Cards: FirstRun, Settings, the README's wordmark section, Logos. Canvas: S9-L-1-Welcome, S11-L-9-About. Refines D191, D197, D235, D239.
+- 🟡 D247 **The words that D245 asked for**
+  - Under "Your whole vault": "One zip with everything: papers, your words, links, leads, images, Trash, and the text of what was deleted for good."
+  - Images your vault has lost are said where you export ("2 images are missing from your vault, so they aren't in it.") and again before you import. An export with some missing still counts as done.
+  - An import shows a percentage, since it replays the log and not paper by paper.
+  - S13-Files shows `log.jsonl`.
+
+  Cards: ExportImport. Canvas: S13-Files, S13-L-1 to S13-L-9, S13-S-Export. Refines D242, D243, D245.
+- 🟡 D248 **The final checks: every value in Phase 1's design is a token** (CP-3). Read by a script: 74 cards and the 305 boards after sitting 1's sketches, then every new screen of the patched app.
+  - Fixed: 49 cards had no list of the theme keys they use; three buttons were under 24 on boards from sittings 8 and 11; one board still said "Paste DOI"; one caption was too faint.
+  - What stays: the annotations' teal and white, which aren't the product's; text under 4.5:1 only on buttons that are off.
+  - Nothing Nikos chose was changed.
+
+  Cards: a "Theme keys" line on 49 cards; PageLayout. Canvas: C20-2-Filters, S7-07-Filtered, S3-States, S5-States, S1-L-Focus-Home. Refines D163, D212.
+- 🟡 D249 **Step 1.8's interface comes as a tested patch** (D180), with its command contract and the final export (Export 5, 196 tokens).
+  - In it: the first run, Settings with its seven sections, Trash, export and import, Home's greeting by name, and what was left for step 1.8: Try again and Show the vault's folder, a toast with Retry when a change can't be saved, and the list's edge that can be dragged.
+  - Step 1.3's form and the shortcuts dialog go.
+  - Windows' save and open dialogs are opened by the core, so the interface gets no new package and the window no new permission.
+  - Restore answers everything it brought back, in one list; Undo sends that list back (D245).
+
+  Cards: ResizeHandle, ListPane, FirstRun, Settings, Trash, ExportImport. Refines D159, D161, D180, D198, D238, D245.
+- 🟡 D250 **What the build settled**
+  - A retracted paper shows its badge in Trash too (D216).
+  - Tab inside a dialog stops only where Tab should: a list of sections is one stop, not seven.
+  - "Saved" beside a field never moves the field.
+  - After the first run Home fades in; the card doesn't fade out separately.
+  - An export and an import are said to a screen reader once at the start and once at the end, not at every step.
+  - More failures have words: a file that can't be read, a vault that isn't empty any more, an import that failed.
+  - At 1280 wide the list has no room to be dragged: it keeps its 320, so the map keeps its 240.
+
+  Cards: TrashRow, FirstRun, ExportImport. Canvas: S12-L-3, S14-L-4, and Home behind Settings now sits where the app has it (D145). Refines D140, D145, D216, D235, D236, D243.
+
+**No new tokens** (196).
+
+### P1 step 1.8: built (2026-12-27)
+- ✅ D251 (my calls but the three **human-owned** rules, which Nikos approved) **The coding side's handover of step 1.8.** The patch is applied and the core built to its contract. The bindings come out the same, but for one comment that was out of date (where the Leads layer is kept).
+
+  **The contract's three questions**
+  - **`brought` is enough for a category.** Deleting it again takes its live sub-categories, the ones it had gone with; one deleted earlier by itself stays in Trash, untouched. A test holds that.
+  - **One more refused restore:** what you choose is gone for good meanwhile, since the purge runs once an hour. It says "It isn't in Trash any more: its 30 days are over." Something already back isn't refused: it answers `Back` with itself.
+  - **A percentage isn't needed for the check.** With 300 MB of images, 1,000 papers and 9,300 operations, on the owner's PC (release build, SSD): export 0.7 s, check 2.1 s, import 3.0 s. "Checking the file…" with Cancel is enough.
+
+  **Human-owned (D77), approved by Nikos on 2026-12-27 as built:**
+  - **Settings that sync are one entity,** `setting`, whose id is all zeros, so two devices never make two of them. It takes `set_field` only; the last writer wins for each field ([05](05-sync-spec.md#operation)).
+  - **The log is the purge's tombstone:** what has operations and is in no table was purged. No list of its own, and no purge queue in [03](03-data-model.md).
+  - **An import into a vault with a past** (things in Trash, say): every field of the file's own entities ends as the file has it, by new operations; what you had put on them here goes to Trash; a category move that would make a ring is skipped, not a reason to refuse the file.
+
+  **Where the build departs from the contract or the patch**
+  - The box before an import counts from the log, tried out in memory, not from `vault.json`: the same numbers, and a log that can't be applied is found before anything is written.
+  - An export's line reads "Exporting…" until its size is known; it read "0 of 0 MB" for a moment. Its last step is always told, so it doesn't wait at "126 of 216 MB" while the disk finishes.
+  - The dialog plugin is left out of the Android build: it can't pick a folder there, and its Android half would have to be built in (D227). Export and import on the phone need their own way when its Settings come. The bridge compiles for Android as it is; no phone build was made.
+
+  **My calls**
+  - **The notices** (D239): `npm run installer` writes `THIRD_PARTY_NOTICES.txt` from `THIRD_PARTY_NOTICES.md` and from the license files of all 369 crates and npm packages in the app. 11 bring no text of their own and are listed with their license. ONNX Runtime's text comes from its 1.32.0 package, while the library is 1.31.0: `ort-sys` downloads none.
+  - **`serde_json` reads numbers exactly** (`float_roundtrip`), or a dot's place could come back a hair off after an import.
+  - **A source that refused its key** is remembered until that key changes or BioVault closes, not longer.
+
+  **Tried by hand on Windows,** in a test copy with a vault of its own: the first run by keyboard; all four exports through Windows' dialogs; the zip into an empty vault, which then gave the same answers, but for the name and email already typed there; a damaged zip refused; Cancel in the middle of an export and of an import; the notes in Obsidian 1.12.7, with no broken link and every image, property, tag and callout read; Trash, Undo, the notices, a refused key, and a damaged vault with Try again. Not tried: the `.bib` and `.ris` in Zotero, which isn't installed here.
+
+  Refines D77, D159, D234, D239, D241, D243, D245, D247, D249.
+
+- ✅ D252 (my calls but G4, which Nikos confirmed) **Step 1.8 is built, and G4 is confirmed (Nikos, 2026-12-27):** Phase 1's design is complete, by `G4-checklist.md`: the list, the patch and its contract. Nothing was left to ask: D251's answers and Nikos's approval had settled every question.
+
+  **From earlier steps:** the branch has `main` in it. `ort` 2.0, tauri-specta 2.0 and specta 2.0 still aren't released, so their rows wait.
+
+  **Compared with the cards of D234–D250,** and tried in the real window. Fixed:
+  - **In the first run, a field you empty after going Back is emptied.** The name you had typed before stayed kept.
+  - **Closing the window ends a running export or import first,** and waits until its half-written file or copied images are gone (F-14). Both could stay behind.
+  - **Until the vault answers, only the frame with its title bar shows.** The whole app flashed by for a moment before a first run.
+  - A setting that couldn't be kept after Settings closed says so in the toast, with Retry (D159, D236). Nothing said it.
+  - After Restore the focus goes to the next row that is still in Trash. It could go to one that came back too.
+  - The panes' edges say which pane they resize and between which widths, and Enter gives the default back (ResizeHandle).
+  - Undo of a removed link or attachment says the core's own reason when it's refused.
+  - Show in folder, and Show the vault's folder, say when they couldn't.
+
+  **Tried by hand on Windows,** in a test copy with a vault of its own: the first run, Back included; closing the window with 162 MB of an export written, and at 49% of an import (nothing was left of either); a whole export of 216 MB and its import; a vault another program holds, with Try again. The installer was built and holds the notices; it wasn't run.
+
+  **Not tried:** a full disk in the real app (tests check its words), Zotero (not on this computer), a touch screen, Windows 11's window layouts, the phone (step 2.2).
+
+  Refines D121, D159, D235, D236, D241, D243, D251.
+
+- ✅ D253 (my calls) **Step 1.8's closing review and audit.** Nikos asked for both before closing it, and for every finding to be fixed. Each bug has a test that failed first, but for the frozen window, which was measured in the real app.
+
+  **Fixed:**
+  - **A lone brace in a title broke the BibTeX file.** BibTeX counts a brace even after a backslash, so the papers after it were lost: of 43 papers with awkward titles, a reader found 19. Each brace now gets an unseen partner, as Zotero writes it ([12](12-export-formats.md)).
+  - **The window froze while a command waited for the vault,** during a long import for example, and Cancel waited with it: 7.4 s, now 0.06 s. What Settings reads, and Try again, wait on a thread of their own.
+  - What you type in a setting while it's being kept stays. The kept value replaced it.
+  - A pane's edge let go of by Windows, as with touch, no longer follows the pointer.
+  - The Leads layer's switch reads its own value, not the whole map.
+  - "1 paper", "3 papers" is written in one place (`some` in `app/src/lib/format.ts`), and the log is read in one (`oplog::all`), for an export too.
+  - **No image is left behind,** as D221 wanted. One that couldn't be attached takes its file with it. An import notes on this device which images it will copy, so what a power cut leaves goes when BioVault next starts. Only a power cut in the very moment you attach an image can still leave that one. The sweep takes only what the vault's own log or that note names: after you move a damaged vault's file away, the folder holds that vault's images.
+  - **A drive that stops answering keeps the window open for 10 seconds at most.** Then it closes, and what was half-written may stay on that drive.
+  - Four of the interface's tests failed now and then on a busy computer, since each looked a moment too early. They wait for what they need now; the app was right each time.
+
+  **Tried with awkward text** (quotes, HTML, wiki links, Windows' reserved names, dates, emoji, line ends of other systems) in every field of 43 papers and leads, through all four exports: each of the 86 notes' properties parse, no title becomes a number or a date, no two files share a name, and BibTeX and RIS give all 43 papers. The purge removes 1,000 papers, their findings and links in 0.04 s.
+
+  **Kept as it is:** `[[…]]` in your own text stays a link in the notes: it is written as you typed it ([12](12-export-formats.md)).
+
+  Refines D221, D236, D242, D252.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

@@ -13,6 +13,7 @@ import {
   type SourceError,
 } from "./bindings.gen";
 import type { Toast } from "./components/feedback";
+import type { SettingsAt } from "./settings/SettingsDialog";
 
 /** The pages: Home, the map, and the list pane's two views beside it (S7, S8, D186) among them. */
 export type Page = "home" | "map" | "find" | "inbox" | "vault" | "categories";
@@ -53,9 +54,12 @@ export function afterLeaving(go: () => void) {
 
 /**
  * What the window does before it closes, in `TitleBar`: a page adds what it still has to tell the
- * core (Related's unanswered suggestions, D66).
+ * core (Related's unanswered suggestions, D66). It waits for the ones that take time (an export).
  */
-export const closing = new Set<() => void>();
+export const closing = new Set<() => void | Promise<void>>();
+
+/** Your recent searches changed in Settings (D236): Find papers shows them. */
+export const searchesChanged = new Set<() => void>();
 
 // Where Home's box searches: the one you used last, on this device (D99). At first, new papers.
 export type Scope = "vault" | "find";
@@ -67,7 +71,8 @@ export type Shell = {
   toast: (toast: Toast) => void;
   /** Moves to a page: with a query (Find papers), a paper to open, or a paper to add by hand (Inbox). */
   go: (page: Page, then?: Then) => void;
-  openSettings: () => void;
+  /** Settings: at General, or at a section, with the caret in a field (D234). */
+  openSettings: (at?: SettingsAt) => void;
   online: boolean;
   /** A request failed with no connection; a request that succeeds clears it (D145). */
   reportOffline: (offline: boolean) => void;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The interface's behaviour (docs/09 § UI): the grid's keys (D156), the manual form (D147), step
-// 1.3's form (D151), the paper view in 1.3 (D150, D157) and the Esc order (D140). The core is
+// The interface's behaviour (docs/09 § UI): the grid's keys (D156), the manual form (D147),
+// the paper view in 1.3 (D150, D157) and the Esc order (D140). The core is
 // mocked: these test what the interface does with its answers.
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -26,8 +26,6 @@ const core = vi.hoisted(() => {
       online: vi.fn(),
       paper: vi.fn(),
       settings: vi.fn(),
-      saveSettings: vi.fn(() => Promise.resolve(null)),
-      saveSettingsDraft: vi.fn(() => Promise.resolve(null)),
       addManual: vi.fn(),
       editManual: vi.fn(),
       deletePaper: vi.fn(() => Promise.resolve(null)),
@@ -65,6 +63,8 @@ const core = vi.hoisted(() => {
       detailsEvent: on("detailsEvent"),
       searchEvent: on("searchEvent"),
       lookupEvent: on("lookupEvent"),
+      exportEvent: on("exportEvent"),
+      importEvent: on("importEvent"),
     },
   };
 });
@@ -78,7 +78,6 @@ import type { Paper, PaperRow, SourceRecord } from "./bindings.gen";
 import { Dialog, MenuButton, Tip } from "./components/overlays";
 import { PaperGrid, type Row } from "./components/PaperList";
 import { PaperView } from "./components/PaperView";
-import { SettingsDialog } from "./dialogs/SettingsDialog";
 import { PanelLabels } from "./components/badges";
 import { FindPapers } from "./pages/FindPapers";
 import { Inbox } from "./pages/Inbox";
@@ -191,67 +190,6 @@ describe("the manual form (D147)", () => {
     expect(document.activeElement?.textContent).toBe("Cancel"); // the safe choice holds focus
     fireEvent.click(dialog.querySelector(".destructive")!);
     await waitFor(() => expect(cancel).toHaveBeenCalled());
-  });
-});
-
-describe("step 1.3's form (D151, D161)", () => {
-  beforeEach(() => {
-    core.commands.settings.mockResolvedValue({
-      saved: { email: null, openalex_api_key: null, ncbi_api_key: null },
-      draft: null,
-    });
-  });
-
-  it("Save needs a valid email, and saves without an OpenAlex key", async () => {
-    const close = vi.fn();
-    withShell(<SettingsDialog atLaunch onClose={close} />);
-    await screen.findByRole("dialog", { name: "Before you search" });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText(/Add your contact email/);
-    expect(core.commands.saveSettings).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Contact email/), {
-      target: { value: "me@example.org" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(close).toHaveBeenCalledWith(true));
-    expect(core.commands.saveSettings).toHaveBeenCalledWith({
-      email: "me@example.org",
-      openalex_api_key: null,
-      ncbi_api_key: null,
-    });
-  });
-
-  it("typing doesn't move focus to another field (D178)", async () => {
-    withShell(<SettingsDialog atLaunch onClose={vi.fn()} />);
-    await screen.findByRole("dialog", { name: "Before you search" });
-    const email = screen.getByLabelText(/Contact email/);
-    await waitFor(() => expect(document.activeElement).toBe(email));
-    fireEvent.change(email, { target: { value: "n" } });
-    expect(document.activeElement).toBe(email);
-    const key = screen.getByLabelText(/OpenAlex API key/);
-    key.focus();
-    fireEvent.change(key, { target: { value: "a" } });
-    expect(document.activeElement).toBe(key);
-  });
-
-  it("asks only for the email: the OpenAlex key is optional (D178)", async () => {
-    withShell(<SettingsDialog atLaunch onClose={vi.fn()} />);
-    await screen.findByRole("dialog");
-    expect(screen.getByText(/an OpenAlex key is optional/)).toBeTruthy();
-    expect(screen.queryByText(/OpenAlex API key.*required/)).toBeNull();
-  });
-
-  it("Later keeps a draft and saves no setting", async () => {
-    const close = vi.fn();
-    withShell(<SettingsDialog atLaunch onClose={close} />);
-    await screen.findByRole("dialog");
-    fireEvent.change(screen.getByLabelText(/Contact email/), { target: { value: "half@" } });
-    fireEvent.click(screen.getByRole("button", { name: "Later" }));
-    await waitFor(() => expect(close).toHaveBeenCalledWith(false));
-    expect(core.commands.saveSettingsDraft).toHaveBeenCalledWith(
-      expect.objectContaining({ email: "half@" }),
-    );
-    expect(core.commands.saveSettings).not.toHaveBeenCalled();
   });
 });
 
@@ -701,7 +639,7 @@ describe("Find papers (D146)", () => {
       await save("Yes");
       await waitFor(() => expect(said()).toEqual({ text: "Already in your vault" }));
       expect(core.commands.saveResult).not.toHaveBeenCalled();
-      expect(core.commands.paper).toHaveBeenCalledWith("mine");
+      await waitFor(() => expect(core.commands.paper).toHaveBeenCalledWith("mine"));
       expect(await screen.findByText("In vault · processed")).toBeTruthy();
     });
 
@@ -798,11 +736,12 @@ describe("offline is checked, not assumed (D145, D178)", () => {
   it("shows the card when the check says so, and an older check never overrules a newer one", async () => {
     core.commands.appState.mockResolvedValue({
       vault_error: null,
-      schema_version: 3,
       counts: { papers: 0, inbox: 0, last_saved: null },
-      settings_needed: false,
+      version: "0.8.0",
+      name: null,
+      setup: "Done",
     });
-    core.commands.settings.mockResolvedValue({ saved: { email: "me@example.org" }, draft: null });
+    core.commands.settings.mockResolvedValue({ email: "me@example.org", refused: [] });
     core.commands.inbox.mockResolvedValue([]);
     const answers: ((up: boolean) => void)[] = [];
     core.commands.online.mockImplementation(() => new Promise((r) => answers.push(r)));
@@ -822,11 +761,12 @@ describe("the shell's regions (D140)", () => {
   it("Tab and F6 go sidebar → list pane → main area; F6 lands on the tree's row", async () => {
     core.commands.appState.mockResolvedValue({
       vault_error: null,
-      schema_version: 4,
       counts: { papers: 0, inbox: 0, last_saved: null },
-      settings_needed: false,
+      version: "0.8.0",
+      name: null,
+      setup: "Done",
     });
-    core.commands.settings.mockResolvedValue({ saved: { email: "me@example.org" }, draft: null });
+    core.commands.settings.mockResolvedValue({ email: "me@example.org", refused: [] });
     core.commands.inbox.mockResolvedValue([]);
     core.commands.online.mockResolvedValue(true);
     core.commands.vault.mockResolvedValue([]);

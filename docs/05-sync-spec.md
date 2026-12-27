@@ -45,11 +45,22 @@ Each add is a member of its own, named by its op. A remove lists in `adds` the a
 
 **A dot's place (D231, approved by Nikos on 2026-12-23)** is written by `set_field` on its paper or lead, with `field` `place` and `value` `{x, y, pinned}`: one value, so the three win or lose together. Each dot has an op of its own, also when Tidy up moves all of them, and a dot that didn't move has none. A place isn't a column of the paper or lead: applying it writes `map_position` ([03](03-data-model.md)) and leaves `updated_at` alone. No other kind takes it.
 
+**Settings (D251, step 1.8; human-owned, approved by Nikos on 2026-12-27).** The settings your devices share are one entity of kind `setting`, whose id is all zeros, so every device has the same one from the start. It takes `set_field` and nothing else, with `field` `name`, `email` or `leads_shown`. It is never created, deleted or restored.
+
 **The interface supplies `base`:** the version of the text the edit started from, sent with the save. That is the version the block showed when you began, and while you keep typing, the version your own last save returned; saves go one at a time, so each has its answer before the next (D189). A version that arrives from a sync while you're in the block is never taken as `base`. If the core looked it up at save time, a sync arriving mid-edit would make the save look sequential and silently overwrite the other device's text (D89).
 
 Ops are stored in `op_log` and applied to tables in HLC order. Applying the same op twice has no effect (idempotent). **The op log is kept in full** — no compaction in v1 (my call): at the target scale it stays small, and the timelapse replays it (D74).
 
 **Ops are recorded from the very first build of Phase 1**, even though sync arrives in Phase 2 — so the vault you build on desktop syncs without any migration.
+
+**An import replays the log (D245, decided by Nikos on 2026-12-23).** The zip of your whole vault carries `op_log` whole ([12](12-export-formats.md)), and an import records and applies its ops in HLC order, as a new device's first sync would. Each op keeps its id, and so its stamp and its device; one this vault already has is skipped. So there is no import action, and nothing writes an entity's dates by hand. This device's clock goes past the newest stamp it took in. The log also keeps the text of purged entities, so the zip does too.
+
+Two things an import then writes itself, as new ops of this device, stamped now (approved by Nikos on 2026-12-23): an entity in this vault's Trash that the file also has is brought back to the file's version, since its delete here is later; and a name or an email you already have is set again, so it stays (D243).
+
+How step 1.8 built those two (D251; human-owned, approved by Nikos on 2026-12-27). They only come up when this vault has ops of its own, which an empty one can: it may have had things you deleted.
+- **Every field of the file's entities is compared after the replay,** not only whether they're in Trash: one this vault changed later gets the file's value back by a new op, and so do the sets and the places on the map.
+- **What you added here to one of the file's entities** (a finding on its paper, say) goes to Trash. It was in Trash with it before.
+- **A category move that would make a ring is skipped,** as in the table below, instead of refusing the whole import: with two logs in one, neither vault made the ring by itself.
 
 ### Version vector
 For each known device: the highest HLC seen from it. Comparing vectors tells each side exactly which ops the other is missing.
@@ -65,12 +76,14 @@ For each known device: the highest HLC seen from it. Comparing vectors tells eac
 | Category tree moves | LWW on `parent_id` + **cycle check at apply time** | If applying a move would create a cycle, skip it (deterministic on both devices, so they agree) |
 | Map positions | LWW on the whole place: `x`, `y` and `pinned` together (D231) | Recorded only on settle/drag to avoid flooding the log |
 | Deletion | `delete` sets `deleted_at`; `restore` clears it; LWW between them | Edits to a deleted item still apply (so restore brings back the latest content) |
-| Purge | Local, after 30 days from the delete op's HLC | Purge is not an op; both devices reach the same result independently. A purged entity leaves a **tombstone** (id + purged flag) so later-arriving ops for it are ignored |
+| Purge | Local, after 30 days from the delete op's HLC | Purge is not an op; both devices reach the same result independently. **The op log is the tombstone** (D251; human-owned, approved by Nikos on 2026-12-27): an entity whose ops are in the log and which no table has was purged, so there is no list of its own to keep. In Phase 2, later-arriving ops for one are ignored that way |
 | Suggestion events | Append-only | No conflicts possible: both devices' answers are kept, and the latest of a pair counts ([08](08-ml.md#4--your-own-link-model-p3-d66-d70)) |
 | Fingerprints | Derived data keyed by `(node, model, content_hash)` | Identical on both sides; dedupe |
 | Derived paper status | Recomputed locally after applying ops | Never synced as a decision |
 
 **Open for Phase 2 (D164): a true undo of a fresh save.** D161 asks that Undo right after a save remove the paper for good, not move it to Trash. That would be a delete followed at once by a purge. With one device it leaves nothing behind; once devices pair, a device that already received the paper keeps it in Trash for its own 30 days, so it changes the purge rule above. Nikos decides it with sync in Phase 2. Until then Undo after a save moves the paper to Trash (D149), and the rule above stands.
+
+**Open for Phase 2 (D241): emptying Trash by hand.** In Phase 1 only the 30 days delete for good. Emptying by hand would be a purge of one device's own: the other could still hold what you emptied, or bring it back. Nikos decides it with sync in Phase 2, beside the true undo above.
 
 **Open for Phase 2 (D174): two categories with one name.** The core keeps names unique under a parent on each device, but two devices can each create "Sleep" under the same parent, or move one there, before they sync. After the merge both are live. What happens then is a merge rule Nikos decides with sync in Phase 2.
 

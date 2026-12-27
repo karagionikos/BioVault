@@ -21,7 +21,7 @@ import {
   type LinkType,
   type NodeRef,
 } from "../bindings.gen";
-import { count, isRetracted } from "../lib/format";
+import { isRetracted, some } from "../lib/format";
 import {
   capital,
   compactMeta,
@@ -38,6 +38,7 @@ import { RetractionBadge, StatusDot } from "./badges";
 import { Empty } from "./feedback";
 import { Icon } from "./Icon";
 import { Popover } from "./overlays";
+import { kept } from "../lib/kept";
 
 const ref = (end: End): NodeRef => ({ kind: end.kind, id: end.id });
 
@@ -150,7 +151,7 @@ function linkedToast(shell: Shell, made: LinkMade) {
     action: {
       label: "Undo",
       undo: true,
-      run: () => void commands.deleteLink(made.link.id),
+      run: () => void kept(() => commands.deleteLink(made.link.id)),
     },
   });
 }
@@ -246,8 +247,7 @@ export function ChangeType({
   );
 }
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-  n ? `${count(n)} ${n === 1 ? one : many}` : null;
+const plural = (n: number, one: string) => (n ? some(n, one) : null);
 
 /** LinkTarget: your papers with their matching findings under them, then leads. */
 function Find({

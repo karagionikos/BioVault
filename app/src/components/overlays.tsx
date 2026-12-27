@@ -590,6 +590,7 @@ function PopoverBody({
 export function Dialog({
   title,
   wide,
+  size,
   onCancel,
   footer,
   children,
@@ -597,6 +598,8 @@ export function Dialog({
 }: {
   title: string;
   wide?: boolean;
+  /** Settings (D234): one size of its own, and its content draws its own body. */
+  size?: "settings";
   onCancel: () => void;
   footer: ReactNode;
   children: ReactNode;
@@ -627,7 +630,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`dialog${wide ? " wide" : ""}`}
+        className={`dialog${wide ? " wide" : ""}${size ? ` ${size}` : ""}`}
         onKeyDown={(e) => {
           trapTab(e, root.current);
           if (e.key === "Escape" && !e.defaultPrevented) {
@@ -639,7 +642,7 @@ export function Dialog({
         <h2 id={titleId} className="dialog-title" tabIndex={-1}>
           {title}
         </h2>
-        <div className="dialog-body">{children}</div>
+        {size ? children : <div className="dialog-body">{children}</div>}
         <div className="dialog-footer">{footer}</div>
       </div>
     </div>

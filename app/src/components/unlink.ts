@@ -1,6 +1,7 @@
 // Deleting a link: from its row, and from its line on the map.
 
 import { commands } from "../bindings.gen";
+import { refused } from "../lib/kept";
 import type { Shell } from "../state";
 
 /** To Trash, "Moved the link to Trash · Undo" (D200). */
@@ -16,7 +17,7 @@ export function deleteLink(shell: Shell, id: string) {
           run: () =>
             void commands
               .restoreLink(id)
-              .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
+              .catch((why: unknown) => shell.toast({ text: refused(why), icon: "error" })),
         },
       }),
     () => shell.toast({ text: "Couldn't delete the link. Nothing changed.", icon: "error" }),

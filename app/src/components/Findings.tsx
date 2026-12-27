@@ -32,6 +32,7 @@ import { Notice } from "./feedback";
 import { Icon } from "./Icon";
 import { FindingLinks } from "./Links";
 import { MenuButton, type MenuItem } from "./overlays";
+import { kept } from "../lib/kept";
 
 const labelOf: Record<BlockKind, string> = {
   KeyResult: "Key result",
@@ -326,7 +327,9 @@ function FindingView({
   if (waiting.length < locals.length) setLocals(waiting);
   const addKey = () => {
     if (!view.id) return;
-    void commands.addBlock(view.id, "KeyResult", null, null, "").then((b) => onFocusBlock(b.id));
+    void kept(() => commands.addBlock(view.id!, "KeyResult", null, null, "")).then((b) =>
+      onFocusBlock(b.id),
+    );
   };
 
   /** The block's siblings at its own level: top-level blocks, or its note's subnotes. */
@@ -340,7 +343,7 @@ function FindingView({
     const rest = sib.filter((s) => s.id !== b.id);
     const after = to === 0 ? null : rest[to - 1].id;
     const lastOf = after && !b.parent ? (kids(after).at(-1)?.id ?? after) : after;
-    void commands.moveBlock(b.id, lastOf, b.parent).then(() => onFocusBlock(b.id!));
+    void kept(() => commands.moveBlock(b.id!, lastOf, b.parent)).then(() => onFocusBlock(b.id!));
   };
   const move = (b: Shown, dir: -1 | 1) => moveTo(b, place(b) + dir);
   const canIndent = (b: Shown) => {
@@ -352,15 +355,15 @@ function FindingView({
     if (!b.id || !canIndent(b)) return;
     const at = tops.findIndex((s) => s.id === b.id);
     const parent = tops[at - 1];
-    void commands
-      .moveBlock(b.id, kids(parent.id).at(-1)?.id ?? null, parent.id)
-      .then(() => onFocusBlock(b.id!));
+    void kept(() => commands.moveBlock(b.id!, kids(parent.id).at(-1)?.id ?? null, parent.id)).then(
+      () => onFocusBlock(b.id!),
+    );
   };
   const outdent = (b: Shown) => {
     if (!b.id || !b.parent) return;
     const sib = kids(b.parent);
     const after = sib.filter((s) => s.id !== b.id).at(-1)?.id ?? b.parent;
-    void commands.moveBlock(b.id, after, null).then(() => onFocusBlock(b.id!));
+    void kept(() => commands.moveBlock(b.id!, after, null)).then(() => onFocusBlock(b.id!));
   };
   const remove = (b: Shown) => {
     if (b.local) {
@@ -373,11 +376,15 @@ function FindingView({
     if (!b.id || b.kind === "Takeaway") return;
     const at = blocks.findIndex((x) => x.id === b.id);
     const next = blocks[at - 1] ?? blocks[at + 1];
-    void commands.deleteBlock(b.id).then(() => {
+    void kept(() => commands.deleteBlock(b.id!)).then(() => {
       if (next?.id) onFocusBlock(next.id, Infinity);
       toast({
         text: b.kind === "KeyResult" ? "Deleted the key result" : "Deleted a note",
-        action: { label: "Undo", undo: true, run: () => void commands.restoreBlock(b.id!) },
+        action: {
+          label: "Undo",
+          undo: true,
+          run: () => void kept(() => commands.restoreBlock(b.id!)),
+        },
       });
     });
   };
@@ -421,13 +428,14 @@ function FindingView({
     findingMenu.push({
       label: "Move up",
       icon: "chevron-up",
-      onSelect: () => void commands.moveFinding(view.id!, at >= 2 ? saved[at - 2] : null),
+      onSelect: () =>
+        void kept(() => commands.moveFinding(view.id!, at >= 2 ? saved[at - 2] : null)),
     });
   if (view.id && at >= 0 && at < saved.length - 1)
     findingMenu.push({
       label: "Move down",
       icon: "chevron-down",
-      onSelect: () => void commands.moveFinding(view.id!, saved[at + 1]),
+      onSelect: () => void kept(() => commands.moveFinding(view.id!, saved[at + 1])),
     });
   findingMenu.push(...more);
   if (view.id)

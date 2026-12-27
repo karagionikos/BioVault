@@ -13,8 +13,7 @@ use uuid::Uuid;
 use crate::{
     Nullable, Result,
     db::id_at,
-    find,
-    findings::{self, BlockKind},
+    find, findings,
     labels::Retraction,
     leads::{self, LeadState},
     oplog::{Hlc, Kind},
@@ -95,6 +94,17 @@ impl LinkType {
 
     fn one_way(self) -> bool {
         matches!(self, LinkType::Supports | LinkType::Extends)
+    }
+
+    /// Its name, as the interface has it (app/src/lib/links.ts).
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            LinkType::Supports => "Supports",
+            LinkType::Extends => "Extends",
+            LinkType::Contradicts => "Contradicts",
+            LinkType::SameMechanism => "Same mechanism",
+            LinkType::Related => "Related",
+        }
     }
 }
 
@@ -224,13 +234,23 @@ fn shared(conn: &Connection, a: NodeRef, b: NodeRef, but: Option<Uuid>) -> Resul
         .collect())
 }
 
-fn check_free(
+/// Whether two nodes have a link of this type already, without `but`.
+pub(crate) fn taken(
     conn: &Connection,
     (a, b): (NodeRef, NodeRef),
     kind: LinkType,
     but: Option<Uuid>,
+) -> Result<bool> {
+    Ok(shared(conn, a, b, but)?.contains(&kind))
+}
+
+fn check_free(
+    conn: &Connection,
+    ends: (NodeRef, NodeRef),
+    kind: LinkType,
+    but: Option<Uuid>,
 ) -> Result<()> {
-    match shared(conn, a, b, but)?.contains(&kind) {
+    match taken(conn, ends, kind, but)? {
         true => Err("These two already share a link of that type.".into()),
         false => Ok(()),
     }
@@ -238,12 +258,20 @@ fn check_free(
 
 /// A node with what a list says about it. `None`: it's in Trash, or its paper is.
 pub(crate) fn end(conn: &Connection, node: NodeRef) -> Result<Option<End>> {
+    let shown = any_end(conn, node)?.filter(|(_, trashed)| !trashed);
+    Ok(shown.map(|(end, _)| end))
+}
+
+/// The same for a node that may be in Trash, and whether it is, or its paper. `None`: it's gone for
+/// good.
+pub(crate) fn any_end(conn: &Connection, node: NodeRef) -> Result<Option<(End, bool)>> {
     if node.kind == NodeKind::Lead {
-        let Some(lead) = leads::stored(conn, node.id)?.filter(|l| !l.deleted) else {
+        let Some(lead) = leads::stored(conn, node.id)? else {
             return Ok(None);
         };
+        let trashed = lead.deleted;
         let by = leads::resolver(conn, &lead)?.map(|link| link.id);
-        return Ok(Some(End {
+        let end = End {
             kind: node.kind,
             id: node.id,
             text: lead.text,
@@ -255,37 +283,27 @@ pub(crate) fn end(conn: &Connection, node: NodeRef) -> Result<Option<End>> {
             retraction: Retraction::Clear,
             lead: Some(leads::state(by)),
             resolved_by: by,
-        }));
+        };
+        return Ok(Some((end, trashed)));
     }
-    let of = match node.kind {
-        NodeKind::Finding => findings::paper_of(conn, node.id)?,
-        _ => Some(node.id),
+    let home = match node.kind {
+        NodeKind::Finding => findings::home(conn, node.id)?,
+        _ => Some((node.id, false)),
     };
-    let Some(paper) = of
-        .map(|id| papers::find_by_id(conn, id))
-        .transpose()?
-        .flatten()
-        .filter(|p| !p.deleted)
-    else {
+    let Some((of, trashed)) = home else {
+        return Ok(None);
+    };
+    let Some(paper) = papers::find_by_id(conn, of)? else {
         return Ok(None);
     };
     let (text, number) = match node.kind {
         NodeKind::Finding => {
-            let finding = findings::finding(conn, node.id)?;
-            let words = |kind| {
-                let block = finding.blocks.iter().find(|b| b.kind == kind);
-                block.map(|b| b.text.trim()).filter(|t| !t.is_empty())
-            };
-            let text = words(BlockKind::Takeaway).or_else(|| words(BlockKind::KeyResult));
-            let place = findings::findings_of(conn, paper.id, None)?
-                .iter()
-                .position(|(id, _)| *id == node.id);
-            let text = text.unwrap_or_default().to_owned();
-            (text, place.map(|i| i as u32 + 1))
+            let (text, _) = findings::says(&findings::finding(conn, node.id)?);
+            (text, Some(findings::number(conn, node.id)?))
         }
         _ => (paper.record.title, None),
     };
-    Ok(Some(End {
+    let end = End {
         kind: node.kind,
         id: node.id,
         text,
@@ -297,7 +315,8 @@ pub(crate) fn end(conn: &Connection, node: NodeRef) -> Result<Option<End>> {
         retraction: paper.labels.retraction,
         lead: None,
         resolved_by: None,
-    }))
+    };
+    Ok(Some((end, trashed || paper.deleted)))
 }
 
 /// The link with both its ends, if it and they are out of Trash.
@@ -337,19 +356,20 @@ pub(crate) fn nodes_of(conn: &Connection, node: NodeRef) -> Result<Vec<Uuid>> {
     Ok(nodes)
 }
 
+/// SQL: every node out of Trash (`shows`), with its paper. For a `WITH`.
+pub(crate) const LIVE: &str = "live (id, paper) AS (
+    SELECT id, id FROM paper WHERE deleted_at IS NULL
+    UNION ALL SELECT f.id, p.id FROM finding f JOIN paper p ON p.id = f.paper_id
+        WHERE f.deleted_at IS NULL AND p.deleted_at IS NULL
+    UNION ALL SELECT id, NULL FROM lead WHERE deleted_at IS NULL)";
+
 /// How many links each paper has, its findings' included, each link once.
 pub(crate) fn counts(conn: &Connection) -> Result<HashMap<Uuid, u32>> {
-    let mut stmt = conn.prepare_cached(
-        "WITH live (id, paper) AS (
-             SELECT id, id FROM paper WHERE deleted_at IS NULL
-             UNION ALL SELECT f.id, p.id FROM finding f JOIN paper p ON p.id = f.paper_id
-                 WHERE f.deleted_at IS NULL AND p.deleted_at IS NULL
-             UNION ALL SELECT id, NULL FROM lead WHERE deleted_at IS NULL
-         )
-         SELECT a.paper, b.paper FROM link k
+    let mut stmt = conn.prepare_cached(&format!(
+        "WITH {LIVE} SELECT a.paper, b.paper FROM link k
          JOIN live a ON a.id = k.from_id JOIN live b ON b.id = k.to_id
          WHERE k.deleted_at IS NULL",
-    )?;
+    ))?;
     let ends = stmt.query_map([], |row| Ok([id_at(row, 0)?, id_at(row, 1)?]))?;
     let mut counts = HashMap::new();
     for papers in ends {
@@ -448,6 +468,25 @@ fn event_of(w: &Writer, link: Uuid) -> Result<Option<Uuid>> {
     let sql = "SELECT suggestion_event_id FROM link WHERE id = ?1";
     let event = w.tx.query_row(sql, [link.to_string()], |row| id_at(row, 0));
     Ok(event.optional()?.flatten())
+}
+
+/// Moves a link to Trash. One made from a suggestion takes that answer back in the log too.
+pub(crate) fn delete(w: &mut Writer, id: Uuid) -> Result<()> {
+    w.delete(Kind::Link, id)?;
+    match event_of(w, id)? {
+        Some(event) => related::log_again(w, event, "undone", None),
+        None => Ok(()),
+    }
+}
+
+/// Brings a link back from Trash. A lead it resolved is resolved again, since it still names this
+/// link (src/leads.rs), and the suggestion it was made from is linked again in the log.
+pub(crate) fn restore(w: &mut Writer, link: &Stored) -> Result<()> {
+    w.restore(Kind::Link, link.id)?;
+    match event_of(w, link.id)? {
+        Some(event) => related::log_again(w, event, "linked", Some(link.kind)),
+        None => Ok(()),
+    }
 }
 
 impl Vault {
@@ -650,29 +689,16 @@ impl Vault {
         self.transact(|w| w.set_words(Kind::Link, id, "note", words(note)?, Some(base)))
     }
 
-    /// Moves a link to Trash. One made from a suggestion takes that answer back in the log too.
     pub fn delete_link(&mut self, id: Uuid) -> Result<()> {
-        self.transact(|w| {
-            w.delete(Kind::Link, id)?;
-            match event_of(w, id)? {
-                Some(event) => related::log_again(w, event, "undone", None),
-                None => Ok(()),
-            }
-        })
+        self.transact(|w| delete(w, id))
     }
 
-    /// Brings a link back from Trash, unless the two got one of its type meanwhile. A lead it
-    /// resolved is resolved again, since it still names this link (src/leads.rs), and the
-    /// suggestion it was made from is linked again in the log.
+    /// Brings a link back from Trash, unless the two got one of its type meanwhile.
     pub fn restore_link(&mut self, id: Uuid) -> Result<()> {
         self.transact(|w| {
             let link = stored(&w.tx, id)?.ok_or(GONE)?;
             check_free(&w.tx, (link.from, link.to), link.kind, Some(id))?;
-            w.restore(Kind::Link, id)?;
-            match event_of(w, id)? {
-                Some(event) => related::log_again(w, event, "linked", Some(link.kind)),
-                None => Ok(()),
-            }
+            restore(w, &link)
         })
     }
 }

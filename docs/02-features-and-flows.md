@@ -111,23 +111,36 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 - Faint dots = Inbox papers; full dots = processed.
 - *Done when:* 1,000 dots + 3,000 links pan and zoom smoothly on desktop; positions survive restart; Tidy up keeps pinned dots in place.
 
-**F-13 Trash** *(D53)*
+**F-13 Trash** *(D53, D241)*
 - Deleted papers, findings, links, leads, categories go to Trash for 30 days, restorable.
-- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Deleting shows the toast "Moved to Trash · Undo", and Ctrl Z undoes it while the toast is up (D141). Only an action that can't be undone (emptying Trash) gets a crimson-filled button (D142).
+- **One list, in Settings → Trash** (D241): last deleted first, no filter, and nothing opens. A row says what it is, what comes back with it and the days left. A deleted paper is one row: its findings and links come back with it and aren't listed. Notes and attachments aren't listed either; they have Undo only (D214).
+- **Restore** works at once, with Undo in the toast; that Undo is a new delete, so its 30 days start again. Restoring something whose paper is in Trash too brings the paper back; a link brings back both its ends, and is refused when the two got one of its type meanwhile; a category's parents come back as D181 says.
+- **Only the 30 days delete for good:** there is no Empty Trash in Phase 1 (D241), since emptying by hand needs a sync rule ([05](05-sync-spec.md#merge-rules-per-data-type)). What has run out goes when BioVault starts and once an hour after.
+- Delete is a quiet button in crimson words with the trash icon, never a red fill, since it can be undone (D129, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Deleting shows the toast "Moved to Trash · Undo", and Ctrl Z undoes it while the toast is up (D141). Only an action that can't be undone gets a crimson-filled button (D142); emptying Trash would be one, and waits for Phase 2 (D241).
 - *Done when:* restore brings back the item with its links; items are purged automatically after 30 days.
 
-**F-14 Manual export** *(D53)*
-- **JSON** (complete; can rebuild a vault), **Markdown** with `[[links]]` (one file per paper, Obsidian-friendly), **BibTeX/RIS** (papers only, Zotero-friendly).
-- *Done when:* a JSON export imported into an empty vault reproduces it exactly (round-trip test).
+**F-14 Manual export** *(D53, D242–D245)*
+- A button for each format in Settings → Export and import; Windows asks where to save. [12 · Export formats](12-export-formats.md) has what each file holds, field by field. Your API keys are in none of them.
+  - **Your whole vault** (complete; can rebuild a vault): one zip with `vault.json`, the operation log and the images. It has your name, your email and Trash too and, in the log, the text of what the 30 days deleted (D245).
+  - **Markdown** with `[[links]]` (one note for each paper and lead, Obsidian-friendly), all papers in one folder, categories as nested tags (D244).
+  - **BibTeX/RIS** (papers only, Zotero-friendly).
+- Markdown, BibTeX and RIS take every paper that isn't in Trash, processed or not.
+- One export at a time: it says how far, can be cancelled, and goes on if you close Settings. Nothing half-written is left.
+- **Import** (D243) takes a whole vault's zip, and only into an empty vault: no papers, leads or categories (what is in Trash doesn't count). The file is read and checked, then a box says what is in it; nothing is written until Import, and then all of it or nothing.
+- *Done when:* a whole vault's export imported into an empty vault reproduces it exactly, images included (round-trip test).
 
-**F-15 Stats** *(D78)*
-- Settings → Stats: share processed, links per processed paper, suggestion acceptance rate. (Sync health added in P2.)
+**F-15 Stats** *(D78, D240)*
+- Settings → Stats: three plain figures, each with the counts behind it; no charts, goals, streaks or history. (Sync health added in P2.)
+  - **Papers processed:** processed out of all your papers, Trash left out.
+  - **Links per processed paper:** typed links that touch a processed paper or its findings, averaged; a link between two of them counts for both.
+  - **Suggestions linked:** related suggestions you linked, out of those you've seen (D222). An answer you undid doesn't count.
+- States: with no data yet, "—" and what brings the figure. 0% is a figure, and rounding never says 0% or 100% unless it is ("<1%", ">99%"). Loading shows still shapes, only after 160 ms; a failure says so once, with Retry.
 
-**F-16 Settings & first run** *(D49, D65, D102)* — my call
-- First launch: research-only notice; enter contact email (used for NCBI/Crossref/Unpaywall etiquette) and API keys (OpenAlex and NCBI, both optional since D178). Keys stored in settings, never in code.
-- Until first run and Settings exist (step 1.8), step 1.3's form asks for the email and keys: a dialog, "Before you search", at launch only while the email is missing (Later, Save; the OpenAlex key is optional, D178), and the sidebar's gear opens it as "Sources and keys". Its values are kept on the device (D151, [07](07-map-and-interface.md#other-screens-p1-unless-noted)). Later keeps what you typed as a draft on the device and fills it in next time; it becomes a setting only on Save (D161).
-- Settings gets a width preference for the paper view and the list pane (Narrow, Default, Wide), so resizing doesn't need a drag (D161).
-- The name for Home's greeting and the sidebar arrives here; until then Home shows general prompts only and the sidebar reads "Your vault" (D102). Whether it is one name or a separate vault name, synced or device-local, is designed with first run and Settings.
+**F-16 Settings & first run** *(D49, D65, D102, D234–D239)* — my call
+- **First launch: three short steps** (D235). 1, what BioVault is, the research-only notice and the privacy note; 2, your name (optional) and your contact email (used for NCBI/Crossref/Unpaywall etiquette); 3, the API keys (OpenAlex and NCBI, both optional since D178). Keys stored in settings, never in code. **Later,** in step 2, goes to Home without the email: what you typed is kept, and the next launch opens at step 2 until there is an email. Searching works meanwhile; only Unpaywall's free copies wait. Each finished step is kept, so closing the app partway resumes at the first unfinished one. A vault set up before step 1.8 sees the steps once, with its email and keys filled in. These steps took the place of step 1.3's form, "Before you search" (D151).
+- **Settings is a dialog** (D234), over whatever you were doing ([07](07-map-and-interface.md#other-screens-p1-unless-noted)). **It has no Save button** (D236): a field is kept on leaving it or on Enter, a choice at once. An email that isn't whole isn't kept, and says so; the last good one stays in use.
+- **Widths** (D161, D238): Narrow, Default or Wide, for the paper view (480, a third, up to 760) and for the list pane (320, a quarter held between 320 and 400, 480), so resizing doesn't need a drag. After a drag none of the three is chosen.
+- **One name** (D235), for Home's greeting and the sidebar: "Good evening, Nikos" and "Nikos's vault", up to 40 characters. The first Home after the first run greets you by name, then about one time in three. Until there is a name, Home shows general prompts only and the sidebar reads "Your vault" (D102).
 
 ### Phase 2 — Android + sync (Milestone M2 "one vault, two devices")
 

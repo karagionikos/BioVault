@@ -294,14 +294,36 @@ textarea.text-field {
   gap: var(--space-1);
   margin-bottom: var(--space-4);
 }
+.form-head {
+  display: flex;
+  align-items: baseline;
+}
 .form-label {
+  display: flex;
+  align-items: baseline;
   font-weight: var(--type-button-weight);
+}
+/* "Saved", at the end of the label's line, for 5 s (FormRow, D236). */
+.form-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* It comes and goes without moving the field. */
+  margin-block: calc(-1 * var(--space-1));
+  margin-left: auto;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-secondary);
+}
+.form-saved .icon {
+  color: var(--success);
 }
 .form-required {
   margin-left: var(--space-2);
   color: var(--text-tertiary);
   font-weight: var(--type-caption-weight);
   font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
 }
 .form-note {
   display: flex;
@@ -309,17 +331,13 @@ textarea.text-field {
   align-items: flex-start;
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line-height);
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 .form-note.error {
   color: var(--error);
 }
 .form-note.caution {
   color: var(--caution-text);
-}
-.dialog-lead {
-  margin-bottom: var(--space-4);
-  color: var(--text-secondary);
 }
 .form-note.ok {
   color: var(--success);
@@ -608,8 +626,14 @@ input::-ms-clear {
   color: var(--text-secondary);
   white-space: nowrap;
 }
-.vault-name {
+/* "Nikos's vault": cut with "…" when it's too long, the whole name in its tooltip (D235). */
+.sidebar-vault > .tip-anchor:has(.vault-name) {
   flex: 1;
+  min-width: 0;
+}
+.vault-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sidebar.rail .sidebar-vault {
   flex-direction: column;
@@ -1526,6 +1550,12 @@ input::-ms-clear {
   width: var(--size-resize-hit);
   z-index: var(--z-panel);
   cursor: col-resize;
+  touch-action: none;
+}
+/* The list pane's is its right edge. */
+.resize-handle.end {
+  left: auto;
+  right: calc(var(--size-resize-hit) / -2);
 }
 .resize-handle:hover::after,
 .resize-handle.dragging::after {
@@ -1947,25 +1977,11 @@ input::-ms-clear {
 .dialog.wide {
   width: var(--size-dialog-l);
 }
-/* The keyboard shortcuts (D178): the keys on the left in keycaps, what they do on the right. */
-.shortcuts {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-}
-.shortcut {
-  display: contents;
-}
-.shortcut dt {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--text-secondary);
-}
-.shortcut dd {
-  margin: 0;
+/* Settings (S11, D234): one size for every section, or the window less 48 above and below. */
+.dialog.settings {
+  width: var(--size-dialog-xl);
+  height: min(100% - 2 * var(--space-12), var(--size-dialog-xl-height));
+  max-height: none;
 }
 .dialog-title {
   padding: var(--space-6) var(--space-6) var(--space-3);
@@ -4304,4 +4320,481 @@ h2.claim:hover {
   from {
     opacity: 0;
   }
+}
+
+/* ---- Step 1.8: the first run, Settings, Trash, Export and import (sittings 16–18) ---------- */
+
+/* A link in a line of words: underlined, in the words' own colour (About, "Get a key"). */
+.plain-link {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-weight: var(--type-button-weight);
+  text-decoration: underline;
+  text-underline-offset: calc(var(--border-width-hairline) * 3);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.form-note .plain-link {
+  color: inherit;
+}
+/* As .text-button's: the pointer has 24. */
+.plain-link::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--type-caption-line-height) - var(--size-hit-min)) / 2) 0;
+}
+/* Off, but still a Tab stop, with the line that says why (Settings, ExportImport). */
+.button[aria-disabled="true"] {
+  border-color: var(--border-subtle);
+  background: transparent;
+  color: var(--text-disabled);
+  cursor: default;
+}
+.button[aria-disabled="true"]:is(:hover, :active) {
+  background: transparent;
+  transform: none;
+}
+
+/* The mark beside the name (Mark, D191): 48 tall. */
+.lockup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.lockup > .mark {
+  display: flex;
+  flex: none;
+  height: var(--size-icon-empty);
+  color: var(--accent);
+}
+.lockup > .mark svg {
+  width: auto;
+  height: 100%;
+}
+.lockup > div {
+  display: flex;
+  flex-direction: column;
+}
+.version {
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--text-secondary);
+}
+/* A short heading and what it says (About, the first run). */
+.said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.said h3 {
+  font-size: var(--type-button-size);
+  line-height: var(--type-button-line-height);
+  font-weight: var(--type-button-weight);
+}
+.said p,
+.settings-lead {
+  color: var(--text-secondary);
+}
+
+/* The first run (S9, D235): a card on the map's ground, under the title bar. */
+.shell.setting-up {
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell.setting-up > .titlebar {
+  grid-column: 1;
+}
+.first-run {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: var(--space-4);
+  background-color: var(--map-ground);
+  background-image: radial-gradient(var(--map-grid) var(--map-grid-dot-radius), transparent 0);
+  background-size: var(--map-grid-pitch) var(--map-grid-pitch);
+}
+.first-run-card {
+  display: flex;
+  flex-direction: column;
+  width: var(--size-dialog);
+  /* As tall as its tallest step, so the buttons never move under the pointer. */
+  min-height: calc(436em / 14);
+  padding: var(--space-8);
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-dialog);
+  animation: first-run-in var(--duration-fast) var(--easing-enter);
+}
+/* Home comes in where the last card was. */
+.shell.arriving {
+  animation: first-run-in var(--duration-base) var(--easing-enter);
+}
+@keyframes first-run-in {
+  from {
+    opacity: 0;
+  }
+}
+.first-run-head {
+  margin-bottom: var(--space-5);
+}
+.first-run-step {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
+.first-run-head h1 {
+  font-family: var(--type-paper-title-panel-family);
+  font-size: var(--type-paper-title-panel-size);
+  line-height: var(--type-paper-title-panel-line-height);
+  font-weight: var(--type-paper-title-panel-weight);
+}
+.first-run-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.first-run-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
+}
+.first-run-footer .grow {
+  flex: 1;
+}
+/* Its words start where the fields do. */
+.first-run-footer .back {
+  margin-left: calc(-1 * var(--space-3));
+}
+:is(.first-run-body, .settings-form, .settings-rows) .form-row {
+  margin-bottom: 0;
+}
+:is(.first-run-body, .settings-form, .settings-rows) .text-field {
+  padding-inline: var(--space-3);
+}
+:is(.first-run-body, .settings-form, .settings-rows) .secret .text-field {
+  padding-right: calc(var(--size-control-s) + var(--space-2));
+}
+
+/* Settings (S11): the sections on the left, the open one on the right, and only it scrolls. */
+.settings-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  border-block: var(--border-width-hairline) solid transparent;
+}
+.settings-main.scrolls {
+  border-color: var(--border-subtle);
+}
+.settings-sections {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  padding: var(--space-1) var(--space-4) var(--space-3);
+}
+.settings-tab {
+  width: calc(var(--space-6) * 7 + var(--space-4));
+  height: var(--size-control-m);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.settings-tab:hover {
+  background: var(--surface-hover);
+}
+.settings-tab[aria-selected="true"] {
+  background: var(--selection);
+  font-weight: var(--type-button-weight);
+}
+.settings-body .empty.compact {
+  margin: 0;
+}
+.settings-body {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  /* The scroll bar keeps its place inside the edge's own space. */
+  scrollbar-gutter: stable;
+  padding: var(--space-1) calc(var(--space-6) - var(--size-scrollbar)) var(--space-3) var(--space-4);
+}
+.settings-rows,
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: var(--size-dialog);
+}
+.settings-form {
+  gap: var(--space-5);
+}
+.settings-rows .segmented {
+  align-self: flex-start;
+}
+.settings-group {
+  font-family: var(--type-section-header-family);
+  font-size: var(--type-section-header-size);
+  line-height: var(--type-section-header-line-height);
+  font-weight: var(--type-section-header-weight);
+  letter-spacing: var(--type-section-header-tracking);
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.settings-note {
+  display: block;
+  margin-top: var(--space-3);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
+.settings-note.first {
+  /* Its line is there before the count is. */
+  min-height: var(--type-caption-line-height);
+  margin-top: var(--space-1);
+}
+/* The shell's message, over the scrim, centred on the page as it is without Settings. */
+.dialog.settings > .toast {
+  position: fixed;
+  left: calc(50% + var(--size-sidebar) / 2);
+}
+.shell.folded ~ .scrim .dialog.settings > .toast {
+  left: calc(50% + var(--size-sidebar-collapsed) / 2);
+}
+
+/* The keyboard shortcuts (D237): the keys on the left in keycaps, what they do on the right. */
+.shortcut-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.shortcuts {
+  display: grid;
+  /* 136: the widest set of keys, on the map. */
+  grid-template-columns: calc(var(--space-8) * 4 + var(--space-2)) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0;
+}
+.shortcuts dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+}
+.shortcuts dd {
+  margin: 0;
+}
+
+/* Stats (C21, S14): the figure, what it is, and the count behind it. */
+.stats {
+  margin: 0;
+}
+.stat {
+  display: grid;
+  /* 88 for the figure. */
+  grid-template-columns: calc(var(--space-8) * 2 + var(--space-6)) minmax(0, 1fr);
+  column-gap: var(--space-4);
+  align-items: baseline;
+  padding: var(--space-4) 0;
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+}
+.stat:first-child {
+  padding-top: 0;
+}
+.stat:last-child {
+  border-bottom: 0;
+}
+.stat dt {
+  grid-column: 2;
+  grid-row: 1;
+  font-weight: var(--type-button-weight);
+}
+.stat dd {
+  margin: 0;
+}
+.stat-value {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: var(--type-panel-title-size);
+  line-height: var(--type-panel-title-line-height);
+  font-weight: var(--type-panel-title-weight);
+  font-variant-numeric: tabular-nums;
+}
+.stat-value.none {
+  color: var(--text-tertiary);
+}
+.stat-line {
+  grid-column: 2;
+  min-height: var(--type-metadata-line-height);
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--text-secondary);
+}
+/* A still shape where a figure or its line will be. */
+.still {
+  display: inline-block;
+  width: var(--space-12);
+  height: var(--space-5);
+  border-radius: var(--radius-s);
+  background: var(--surface-pressed);
+  vertical-align: bottom;
+}
+.stat-line .still {
+  width: 70%;
+  height: var(--space-3);
+  vertical-align: middle;
+}
+.stats + .settings-note {
+  margin-top: var(--space-3);
+}
+
+/* Trash (S12, TrashRow, D241): every kind in one layout, the marks in one column. */
+.trash-list {
+  margin: var(--space-3) calc(-1 * var(--space-2)) 0;
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+}
+.trash-list .skeleton-row {
+  padding-inline: var(--space-2);
+}
+.trash-row {
+  display: grid;
+  grid-template-columns: var(--size-icon-s) minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3) var(--space-2);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+  /* Many things: only what's on screen is drawn. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(var(--space-16) * 2);
+}
+.trash-row:is(:hover, :focus-within) {
+  background: var(--surface-hover);
+}
+.trash-row:focus-visible {
+  outline-offset: calc(var(--border-width-focus) * -1);
+}
+/* Level with the badge beside it. */
+.trash-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--size-badge);
+  color: var(--text-tertiary);
+}
+.trash-words {
+  display: contents;
+}
+.trash-words > * {
+  grid-column: 2 / 4;
+  margin-top: var(--space-1);
+}
+.trash-words > .labels {
+  grid-column: 2;
+  margin-top: 0;
+}
+.trash-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-family: var(--type-paper-title-row-family);
+  font-size: var(--type-paper-title-row-size);
+  line-height: var(--type-paper-title-row-line-height);
+  font-weight: var(--type-paper-title-row-weight);
+}
+/* In your words: a finding's takeaway, a lead's claim. */
+.trash-text.yours {
+  font-weight: var(--type-abstract-weight);
+  font-style: italic;
+  color: var(--your-words-text);
+}
+.trash-lines {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
+.trash-row:is(:hover, :focus-within) .trash-lines {
+  color: var(--text-secondary);
+}
+.trash-row .row-actions {
+  visibility: hidden;
+}
+.trash-row:is(:hover, :focus-within) .row-actions {
+  visibility: visible;
+}
+
+/* Export and import (S13, D242, D243): a row for each format. */
+.export-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-3) 0;
+}
+.export-row + .export-row {
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+}
+.export-row > .button {
+  margin-top: var(--space-1);
+}
+.export-import h4 {
+  font-size: var(--type-button-size);
+  line-height: var(--type-button-line-height);
+  font-weight: var(--type-button-weight);
+}
+.export-import p {
+  font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
+  color: var(--text-secondary);
+}
+.export-import .settings-note {
+  margin-top: var(--space-1);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
+.export-import .settings-note.under {
+  margin: var(--space-2) 0 var(--space-8);
+}
+.export-import .export-state {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+  margin-top: var(--space-1);
+  color: var(--text-primary);
+}
+/* Level with the first line. */
+.export-state > :is(.icon, .spinner) {
+  margin-top: calc((var(--type-metadata-line-height) - var(--size-icon-s)) / 2);
+}
+.export-state > .spinner {
+  color: inherit;
+}
+.export-state.ok > .icon {
+  color: var(--success);
+}
+.export-import .export-state.error {
+  color: var(--error);
+}
+/* What the zip holds, before anything is written. */
+.import-check {
+  grid-column: 1 / 3;
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  border: var(--border-width-hairline) solid var(--border-control);
+  border-radius: var(--radius-l);
 }

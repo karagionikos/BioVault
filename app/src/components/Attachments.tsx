@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { commands, type Attachment, type NodeRef } from "../bindings.gen";
 import { trapTab } from "../lib/dom";
+import { refused } from "../lib/kept";
 import { address, fileSize, imageLine, imageTypes, isLink, LARGE } from "../lib/links";
 import { useShell } from "../state";
 import { Empty, Notice } from "./feedback";
@@ -14,6 +15,7 @@ import { addItems, type AddRequest } from "./attachmentMenu";
 import { WordsField } from "./Links";
 import { MenuButton, Tip, type MenuItem } from "./overlays";
 import { ADD, useRowGrid } from "./rowGrid";
+import { APP } from "../lib/app";
 
 const notALink = "That isn't a link. A link starts with http:// or https://.";
 const takes = Object.keys(imageTypes).join(",");
@@ -251,7 +253,7 @@ export function AttachmentRows({
             run: () =>
               void commands
                 .restoreAttachment(a.id)
-                .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
+                .catch((why: unknown) => shell.toast({ text: refused(why), icon: "error" })),
           },
         }),
       () => shell.toast({ text: `Couldn't remove ${nameOf(a)}. Nothing changed.`, icon: "error" }),
@@ -344,8 +346,7 @@ export function AttachmentRows({
           </Notice>
         ) : (
           <Notice key={n.key} tone="danger">
-            {n.file.name} isn't an image. BioVault takes PNG, JPEG, WebP and GIF here; PDFs come
-            later.
+            {n.file.name} isn't an image. {APP} takes PNG, JPEG, WebP and GIF here; PDFs come later.
           </Notice>
         ),
       )}

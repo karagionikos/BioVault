@@ -17,7 +17,7 @@ BioVault's own code is all rights reserved (see [README](README.md)). Third-part
 
 ## Included components
 
-Since Spike 0 (D87). When you add a dependency or a model that ships in the app, add a row here. The notices and license texts this table asks for don't ship inside the app yet; P1 step 1.8 bundles them ([10](docs/10-roadmap.md#carried-over-from-spike-0)).
+Since Spike 0 (D87). When you add a dependency or a model that ships in the app, add a row here. The license texts ship beside the app: `npm run installer` writes `THIRD_PARTY_NOTICES.txt` from this table, the fonts and icons below, and the license files of every crate and npm package the app is built from ([`app/scripts/notices.ts`](app/scripts/notices.ts), D239, D251).
 
 | Component | Version | License | Used for | Attribution / notice |
 |---|---|---|---|---|
@@ -26,7 +26,7 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | React + react-dom | 19.3.1 | MIT | Interface | Meta Platforms, Inc. and affiliates |
 | PixiJS (`pixi.js`) with `colord`, `earcut`, `eventemitter3`, `gifuct-js`, `js-binary-schema-parser`, `ismobilejs`, `parse-svg-path`, `tiny-lru`, `@xmldom/xmldom`, and the types-only `@types/earcut`, `@webgpu/types` | 8.24.0 · tiny-lru 11.4.7 · earcut 3.3.0 · @webgpu/types 0.1.74 | MIT · **earcut: ISC** · **tiny-lru, @webgpu/types: BSD-3-Clause** | Drawing the map (step 1.7, D72) | Mathew Groves, Chad Engler (PixiJS); Vlad Shilov (colord); Mapbox (earcut); Arnout Kazemier (eventemitter3); Matt Way (gifuct-js, js-binary-schema-parser); Kai Mallea (ismobilejs); Jake Rosoman (parse-svg-path); Christopher J. Brody, jindw and contributors (xmldom); Jason Mulligan (tiny-lru) and the WebGPU Developers (types only, nothing of it ships): BSD-3-Clause requires shipping tiny-lru's copyright notice and license text |
 | `d3-force` with `d3-dispatch`, `d3-quadtree`, `d3-timer` | 3.0.1 | ISC | Placing the map's dots (step 1.7, D72, D73) | Mike Bostock. ISC requires shipping the copyright notice |
-| `ort` + ONNX Runtime (prebuilt static library, downloaded at build time by `ort-sys`) | 2.0.0-rc.15 · 1.31.0 | ort: MIT OR Apache-2.0 · ONNX Runtime: MIT | Model inference (Spike 0 pick) | pyke.io (ort); Microsoft Corporation (ONNX Runtime). ONNX Runtime bundles further components (protobuf, abseil, re2, …) listed in its `ThirdPartyNotices.txt`: ship that file with the app |
+| `ort` + ONNX Runtime (prebuilt static library, downloaded at build time by `ort-sys`) | 2.0.0-rc.15 · 1.31.0 | ort: MIT OR Apache-2.0 · ONNX Runtime: MIT | Model inference (Spike 0 pick) | pyke.io (ort); Microsoft Corporation (ONNX Runtime). ONNX Runtime bundles further components (protobuf, abseil, re2, …) listed in its `ThirdPartyNotices.txt`. Its text is in [`app/scripts/onnxruntime-notices.txt`](app/scripts/onnxruntime-notices.txt), taken from the 1.32.0 package that `ml/` uses, since the library `ort-sys` downloads brings none |
 | `tokenizers` | 0.22.2 | Apache-2.0 | WordPiece tokenization | Hugging Face, Inc. |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | Op values in the op log; the sources' JSON answers; the sample-abstract fixture | Erick Tryzelaar, David Tolnay |
 | `rusqlite` + `libsqlite3-sys` (feature `bundled`) with **SQLite** compiled in | 0.43.0 · 0.40.0 · SQLite 3.54.1 | rusqlite, libsqlite3-sys: MIT · SQLite: public domain | The vault database | The rusqlite developers; SQLite needs no attribution (public domain) |
@@ -37,6 +37,8 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | `serde` (feature `derive`) | 1.0.229 | MIT OR Apache-2.0 | Sending the core's types to the interface | Erick Tryzelaar, David Tolnay |
 | `sha2` | 0.10.9 | MIT OR Apache-2.0 | Naming attached images by their SHA-256 (step 1.5) | RustCrypto Developers |
 | `base64` | 0.23.1 | MIT OR Apache-2.0 | Images to and from the interface (step 1.5) | Marshall Pierce |
+| `zip` with `zlib-rs`, `crc32fast`, `typed-path` | 9.10.1 · zlib-rs 0.6.9 | zip: MIT · zlib-rs: Zlib · crc32fast, typed-path: MIT OR Apache-2.0 | Your whole vault's export and its import, with Deflate only (step 1.8, D245) | Mathijs van de Nes and contributors (zip); Trifecta Tech Foundation (zlib-rs) |
+| `tauri-plugin-dialog` with `tauri-plugin-fs`, `rfd` | 2.9.0 · 2.8.0 · 0.18.0 | plugins: Apache-2.0 OR MIT · rfd: MIT | Windows' own dialogs for an export's place and an import's file, opened from the core's side (step 1.8, D249). Not in the Android build | Tauri Programme within The Commons Conservancy; Bartłomiej Maryńczak (rfd) |
 | `roxmltree` | 0.21.2 | MIT OR Apache-2.0 | Reading PubMed's XML (step 1.2) | Yevhenii Reizner |
 | `mdns-sd` | 0.22.0 | Apache-2.0 OR MIT | LAN discovery (`_biovault._tcp.local`) | Han Xu |
 | `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |

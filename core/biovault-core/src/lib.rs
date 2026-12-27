@@ -4,9 +4,12 @@
 pub mod attachments;
 pub mod categories;
 pub mod db;
+pub mod errors;
+pub mod export;
 pub mod find;
 pub mod findings;
 pub mod identity;
+pub mod import;
 pub mod labels;
 pub mod leads;
 pub mod links;
@@ -16,8 +19,11 @@ pub mod oplog;
 mod order;
 pub mod papers;
 pub mod related;
+pub mod settings;
 pub mod sources;
+pub mod stats;
 pub mod suggest;
+pub mod trash;
 pub mod vault;
 
 pub mod ml {

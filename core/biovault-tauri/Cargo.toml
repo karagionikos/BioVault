@@ -17,3 +17,8 @@ specta-typescript = "=0.0.16"
 base64 = "0.23"
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1.29", features = ["serde"] }
+
+# Windows' own dialogs for an export's place and an import's file, opened from here (D249). Not on the
+# phone, where it can't pick a folder: there its Android half would have to be built in too (D227).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+tauri-plugin-dialog = "2.9"

@@ -9,6 +9,7 @@ export function FormRow({
   required,
   help,
   error,
+  saved,
   id: fieldId,
   children,
 }: {
@@ -18,6 +19,8 @@ export function FormRow({
   required?: boolean;
   help?: ReactNode;
   error?: string | null;
+  /** "Saved", at the end of the label's line: this field has no Save button (D236). */
+  saved?: boolean;
   children: (field: {
     id: string;
     "aria-describedby": string;
@@ -29,10 +32,13 @@ export function FormRow({
   const note = `${id}-note`;
   return (
     <div className={`form-row${error ? " invalid" : ""}`}>
-      <label htmlFor={id} className="form-label">
-        {label}
-        {required && <span className="form-required">required</span>}
-      </label>
+      <div className="form-head">
+        <label htmlFor={id} className="form-label">
+          {label}
+          {required && <span className="form-required">required</span>}
+        </label>
+        {saved !== undefined && <SavedMark saved={saved} />}
+      </div>
       {children({ id, "aria-describedby": note, "aria-invalid": !!error })}
       <p id={note} className={`form-note${error ? " error" : ""}`}>
         {error ? (
@@ -49,29 +55,53 @@ export function FormRow({
   );
 }
 
+/** "Saved" with a check, announced once (D236). */
+export function SavedMark({ saved }: { saved: boolean }) {
+  return (
+    <span className="form-saved" role="status">
+      {saved && (
+        <>
+          <Icon name="check" />
+          Saved
+        </>
+      )}
+    </span>
+  );
+}
+
 /**
  * A key (C2, D151, SecretField): 12 dots and its last 4 characters until you choose Show; while
  * you edit it, dots only. The eye sits inside the field (D178), and pressing it keeps the caret
  * where it is. Paste with Ctrl V. WebView2's own reveal button is hidden (app.css), so there's
- * one eye, and it works.
+ * one eye, and it works. Esc hides a shown key first. `onLeave`: the caret has left it (D236).
  */
 export function SecretInput({
   value,
   onChange,
+  onLeave,
   field,
 }: {
   value: string;
   onChange: (value: string) => void;
+  onLeave?: () => void;
   field: { id: string; "aria-describedby": string; "aria-invalid": boolean };
 }) {
   const [shown, setShown] = useState(false);
   const [editing, setEditing] = useState(false);
   const masked = !shown && !editing && value.length > 4;
   return (
-    <span className="secret">
+    <span
+      className="secret"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && shown) {
+          e.preventDefault();
+          setShown(false);
+        }
+      }}
+    >
       <input
         {...field}
-        className="text-field identifier-field"
+        className="text-field"
         type={shown || masked ? "text" : "password"}
         autoComplete="off"
         spellCheck={false}
@@ -79,7 +109,10 @@ export function SecretInput({
         value={masked ? "•".repeat(12) + value.slice(-4) : value}
         readOnly={masked}
         onFocus={() => setEditing(true)}
-        onBlur={() => setEditing(false)}
+        onBlur={() => {
+          setEditing(false);
+          onLeave?.();
+        }}
         onChange={(e) => !masked && onChange(e.target.value)}
       />
       <button

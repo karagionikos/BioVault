@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import { ReadingProvider } from "./components/Reading";
 import { keepFocus, watchInput } from "./lib/dom";
+import { restoreWidths } from "./lib/widths";
 import { css, fonts } from "./theme/theme.gen";
 import "./layout.css";
 import "./app.css";
@@ -24,6 +25,7 @@ for (const font of fonts) {
 // The focus ring follows the keyboard only (D178).
 watchInput();
 keepFocus();
+restoreWidths();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

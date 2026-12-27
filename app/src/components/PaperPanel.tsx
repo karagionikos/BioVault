@@ -19,6 +19,7 @@ import { deleteLead, type LeadAsk } from "./leads";
 import { LeadView } from "./LeadView";
 import { PaperView, type ViewTarget } from "./PaperView";
 import { useTrail, type Stop } from "./trail";
+import { kept } from "../lib/kept";
 
 /** What a page has open: a paper, a preview of one, or a lead (`id` `null`: a new one, D206). */
 export type PanelTarget =
@@ -142,7 +143,7 @@ export function PaperPanel({
 
 function addIdentifier(paper: Paper, id: Identifier) {
   const form = { ...formOf(paper), ...manualFrom(id) };
-  void commands.editManual(paper.id, form).then(() => {
+  void kept(() => commands.editManual(paper.id, form)).then(() => {
     startLookup(paper.id, false);
     void commands.refreshDetails(paper.id, null);
   });
