@@ -16,6 +16,7 @@ import {
   holdingWords,
   missingWords,
   runImport,
+  showExport,
   startExport,
   useExporting,
 } from "../exporting";
@@ -86,17 +87,7 @@ export function ExportImport() {
       return (
         <State tone="ok">
           Saved as {end.name}. {missingWords(end.missing)}{" "}
-          <button
-            type="button"
-            className="plain-link"
-            onClick={() =>
-              void commands
-                .showExport(format)
-                .catch(() =>
-                  shell.toast({ text: "Couldn't show it. It may have been moved.", icon: "error" }),
-                )
-            }
-          >
+          <button type="button" className="plain-link" onClick={() => showExport(format, shell)}>
             Show in folder
           </button>
         </State>

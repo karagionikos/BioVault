@@ -54,9 +54,9 @@ export function afterLeaving(go: () => void) {
 
 /**
  * What the window does before it closes, in `TitleBar`: a page adds what it still has to tell the
- * core (Related's unanswered suggestions, D66).
+ * core (Related's unanswered suggestions, D66). It waits for the ones that take time (an export).
  */
-export const closing = new Set<() => void>();
+export const closing = new Set<() => void | Promise<void>>();
 
 /** Your recent searches changed in Settings (D236): Find papers shows them. */
 export const searchesChanged = new Set<() => void>();

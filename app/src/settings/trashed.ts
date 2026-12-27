@@ -2,13 +2,11 @@
 // back with it, the days it has left, and where a Restore took it.
 
 import type { End, Restored, TrashItem, Trashed, TrashKind } from "../bindings.gen";
-import { count, day, list, shortName } from "../lib/format";
+import { day, list, shortName, some } from "../lib/format";
 import { oneWay, shortRef, typeOf } from "../lib/links";
 
 const DAY = 86_400_000;
 const KEPT = 30 * DAY;
-
-const some = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
 /** "28 days left", counted down from 30; at the end, "less than a day left". */
 export function daysLeft(deletedAt: number | null, now = Date.now()): string {

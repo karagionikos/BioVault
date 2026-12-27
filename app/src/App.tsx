@@ -26,6 +26,7 @@ import {
   leaving,
   ShellContext,
   useMoments,
+  useShell,
   useVault,
   withMap,
   type Page,
@@ -222,18 +223,22 @@ export default function App() {
   const message = toast && <ToastView key={toast.n} toast={toast.toast} onDone={closeToast} />;
 
   // The first launch has the window to itself, under its title bar (S9).
-  if (state && state.setup !== "Done" && !state.vault_error && setup === "ask")
+  const step = !state || state.vault_error || setup !== "ask" ? "Done" : state.setup;
+  // Only the frame until the vault answers: a first run would show the shell for a moment.
+  if (!state || step !== "Done")
     return (
       <ShellContext.Provider value={shell}>
         <div className="shell setting-up">
           <TitleBar />
-          <FirstRun
-            from={state.setup}
-            onDone={(named) => {
-              setSetup(named ? "started" : "later");
-              load();
-            }}
-          />
+          {step !== "Done" && (
+            <FirstRun
+              from={step}
+              onDone={(named) => {
+                setSetup(named ? "started" : "later");
+                load();
+              }}
+            />
+          )}
         </div>
       </ShellContext.Provider>
     );
@@ -396,6 +401,7 @@ export default function App() {
 function VaultError({ why, onOpened }: { why: string; onOpened: () => void }) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState(why);
+  const shell = useShell();
   const retry = () => {
     setBusy(true);
     commands
@@ -422,7 +428,11 @@ function VaultError({ why, onOpened }: { why: string; onOpened: () => void }) {
             <button
               type="button"
               className="button secondary"
-              onClick={() => void commands.showVaultFolder()}
+              onClick={() =>
+                void commands
+                  .showVaultFolder()
+                  .catch(() => shell.toast({ text: "Couldn't open the folder.", icon: "error" }))
+              }
             >
               <Icon name="open-external" />
               Show the vault's folder

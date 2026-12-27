@@ -3,10 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { setShare, type Pane } from "../lib/widths";
 
+const limit = (pane: Pane, end: "min" | "max") => {
+  const name = `--size-${pane === "list" ? "list-pane" : pane}-${end}`;
+  return parseInt(getComputedStyle(document.documentElement).getPropertyValue(name)) || undefined;
+};
+
 /**
  * Its hairline at rest, a 2 px line on hover. A focusable separator with the pane's width in pixels:
  * ← and → move the edge 16 (64 with Shift), Home and End go to the narrowest and the widest, a
- * double-click restores the default share. The share is kept on this device, never synced.
+ * double-click or Enter restores the default share. The share is kept on this device, never synced.
  */
 export function ResizeHandle({ pane: which }: { pane: Pane }) {
   const handle = useRef<HTMLDivElement>(null);
@@ -38,8 +43,10 @@ export function ResizeHandle({ pane: which }: { pane: Pane }) {
       className={`resize-handle${which === "list" ? " end" : ""}`}
       role="separator"
       aria-orientation="vertical"
-      aria-label={which === "panel" ? "Paper view width" : "List width"}
+      aria-label={which === "panel" ? "Resize the paper view" : "Resize the list"}
       aria-valuenow={width}
+      aria-valuemin={limit(which, "min")}
+      aria-valuemax={limit(which, "max")}
       tabIndex={0}
       onDoubleClick={() => setShare(which, null)}
       onKeyDown={(e) => {
@@ -49,6 +56,7 @@ export function ResizeHandle({ pane: which }: { pane: Pane }) {
           ArrowRight: () => toWidth(width + step),
           Home: () => toWidth(0),
           End: () => toWidth(10000),
+          Enter: () => setShare(which, null),
         };
         if (keys[e.key]) {
           e.preventDefault();
@@ -69,9 +77,11 @@ export function ResizeHandle({ pane: which }: { pane: Pane }) {
           handle.current?.classList.remove("dragging");
           window.removeEventListener("pointermove", move);
           window.removeEventListener("pointerup", up);
+          window.removeEventListener("pointercancel", up);
         };
         window.addEventListener("pointermove", move);
         window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
       }}
     />
   );

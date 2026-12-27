@@ -375,7 +375,7 @@ import { AddPopover } from "./adding";
 import { PaperPanel } from "./components/PaperPanel";
 import { TitleBar } from "./components/TitleBar";
 import { Inbox } from "./pages/Inbox";
-import { leaving, ShellContext, type Shell, type Then } from "./state";
+import { closing, leaving, ShellContext, type Shell, type Then } from "./state";
 
 const { db, changed, commands, retracted, concern } = core;
 const shell: Shell = {
@@ -727,6 +727,22 @@ describe("a paper's links (C11, D200)", () => {
     commands.restoreLink.mockImplementationOnce(() => Promise.reject(why));
     await undo();
     expect(lastToast().text).toBe(why);
+  });
+
+  it("an Undo that fails for a technical reason keeps it out of the words", async () => {
+    addLink("k1", "Supports", P("p1"), P("p2"));
+    db.files.push({ ...core.blank, id: "a1", owner: P("p1"), url: "https://a.org/x" });
+    await openPaper();
+    for (const [row, moved, command] of [
+      [/Efficacy/, "Moved the link to Trash", commands.restoreLink],
+      [/a.org/, "Removed a.org", commands.restoreAttachment],
+    ] as const) {
+      fireEvent.keyDown(await screen.findByRole("row", { name: row }), { key: "Delete" });
+      await waitFor(() => expect(lastToast()?.text).toBe(moved));
+      command.mockImplementationOnce(() => Promise.reject("database is locked"));
+      await undo();
+      expect(lastToast().text).toBe("Couldn't save your change.");
+    }
   });
 
   it("following a link opens its other end; Back and Alt ← return to where you were", async () => {
@@ -1275,6 +1291,41 @@ describe("the title bar (C7, D192)", () => {
       delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     },
   );
+
+  it("the window waits for what has to end first (F-14)", async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    render(<TitleBar />);
+    let end!: () => void;
+    const job = () => new Promise<void>((r) => (end = r));
+    closing.add(job);
+    let closed = false;
+    const leave = win.onCloseRequested.mock.lastCall![0] as () => unknown;
+    const close = Promise.resolve(leave()).then(() => (closed = true));
+    await act(async () => {});
+    expect(closed).toBe(false);
+    end();
+    await close;
+    closing.delete(job);
+    delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  });
+
+  it("a drive that stopped answering doesn't keep the window open", async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} });
+    render(<TitleBar />);
+    const stuck = () => new Promise<void>(() => {});
+    closing.add(stuck);
+    vi.useFakeTimers();
+    let closed = false;
+    const leave = win.onCloseRequested.mock.lastCall![0] as () => unknown;
+    void Promise.resolve(leave()).then(() => (closed = true));
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(closed).toBe(true);
+    vi.useRealTimers();
+    closing.delete(stuck);
+    delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+  });
 
   it("moves the window once the pointer moves, never on a click; a double-click maximises", () => {
     Object.assign(window, { __TAURI_INTERNALS__: {} });

@@ -21,7 +21,7 @@ import {
   type LinkType,
   type NodeRef,
 } from "../bindings.gen";
-import { count, isRetracted } from "../lib/format";
+import { isRetracted, some } from "../lib/format";
 import {
   capital,
   compactMeta,
@@ -247,8 +247,7 @@ export function ChangeType({
   );
 }
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-  n ? `${count(n)} ${n === 1 ? one : many}` : null;
+const plural = (n: number, one: string) => (n ? some(n, one) : null);
 
 /** LinkTarget: your papers with their matching findings under them, then leads. */
 function Find({

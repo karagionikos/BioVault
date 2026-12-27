@@ -454,6 +454,7 @@ describe("Related (C12, D201)", () => {
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first, { key: "Enter" });
     const back = await screen.findByRole("button", { name: /^Back to/ });
+    await waitFor(() => expect(commands.related).toHaveBeenLastCalledWith("p2"));
     let answer: (found: unknown) => void = () => {};
     commands.related.mockReturnValueOnce(new Promise((r) => (answer = r)));
     fireEvent.click(back);
@@ -806,6 +807,7 @@ describe("vault search (S8, D211)", () => {
   it("Home's switch: Find papers at first, then the one you used last; My vault opens the pane", async () => {
     state.hits = [hit("p2")];
     const { unmount } = render(<App />);
+    await screen.findByRole("navigation", { name: "BioVault" });
     const chosen = () => screen.getByRole("radio", { checked: true }).textContent;
     expect(chosen()).toBe("Find papers");
     // One Tab stop, ← → between the two.
@@ -814,6 +816,7 @@ describe("vault search (S8, D211)", () => {
     expect(document.activeElement?.textContent).toBe("My vault");
     unmount();
     render(<App />);
+    await screen.findByRole("navigation", { name: "BioVault" });
     expect(chosen()).toBe("My vault");
     const box = screen.getByRole("searchbox", { name: "Search your vault" });
     fireEvent.change(box, { target: { value: "efficacy" } });

@@ -165,7 +165,7 @@ Snapshotting features at decision time is what makes later training honest (no l
 - **Device-local:** API keys (my call: local, entered per device — keeps secrets off the wire), paired devices, window state, the paper view's width share when you drag its edge (D121) and the list pane's, each a drag or a choice of Narrow, Default and Wide (D238), which first-run steps are done (D235), an email you left half typed (D161), when you last exported your whole vault (D242), which kinds of section you keep folded (D140), your last 8 searches with their result counts and dates (D146).
 
 ### Device-local tables (not synced)
-`local` (this device's id and its [settings](#settings)) · `op_log` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `fingerprint` (above) · `words` (vault search's index, kept by triggers). There is no purge queue, as once planned: the purge finds what has run out by its `deleted_at` (D251). To come: `devices` (paired peers: id, name, public key, last_seen) and `version_vector` ([05](05-sync-spec.md)) in Phase 2.
+`local` (this device's id, its [settings](#settings), and which images its last import copied) · `op_log` ([05](05-sync-spec.md)) · `api_cache` (responses with TTL) · `fingerprint` (above) · `words` (vault search's index, kept by triggers). There is no purge queue, as once planned: the purge finds what has run out by its `deleted_at` (D251). To come: `devices` (paired peers: id, name, public key, last_seen) and `version_vector` ([05](05-sync-spec.md)) in Phase 2.
 
 ## Size check at target scale (D34)
 ~1,000 papers, ~2,000 findings, ~5,000 blocks, ~3,000 links → well under 50 MB of database including fingerprints (≈3 KB each at f32). Screenshots dominate storage, not data.

@@ -68,7 +68,7 @@ BioVault notes 2026-12-23/
 - `@article` with a journal, `@misc` without one or for a preprint.
 - **Key:** surname, year, the title's first word that isn't an article or a preposition, in plain ASCII lower case: `auld2017evidence`. Taken: `auld2017evidenceb`.
 - **Fields:** `title` (in double braces, so its capitals stay), `author` ("Auld, F. and Maschauer, E. L."), `journal`, `year`, `doi`, `url`, `pmid`, `abstract`, `keywords` (category names), `note` ("Retracted", when it is).
-- `& % $ # _ { } ~ ^ \` are escaped. Accents and Greek letters stay as they are (UTF-8).
+- `& % $ # _ { } ~ ^ \` are escaped. A brace gets an unseen partner, `\{\vphantom{\}}`, as Zotero writes it: BibTeX counts escaped braces too, so a lone one would swallow the papers after it (D253). Accents and Greek letters stay as they are (UTF-8).
 
 ## 4. RIS: `BioVault papers 2026-12-23.ris`
 

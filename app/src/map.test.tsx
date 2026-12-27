@@ -126,9 +126,14 @@ const drag = (from: { x: number; y: number }, to: { x: number; y: number }, more
   fireEvent.pointerMove(picture(), mouse({ x: from.x + 10, y: from.y }, more));
   fireEvent.pointerMove(picture(), mouse(to, more));
 };
+/** The app, once its vault has answered. */
+const launch = async () => {
+  render(<App />);
+  await screen.findByRole("navigation", { name: "BioVault" });
+};
 /** The app, with the map in front and drawn. */
 const openMap = async () => {
-  render(<App />);
+  await launch();
   fireEvent.click(nav("Map"));
   await waitFor(() => expect(shapes("paper").length).toBe(2));
   await waitFor(() => expect(pencil.picture.labels.length).toBeGreaterThan(0));
@@ -189,14 +194,14 @@ const process = () => {
 
 describe("Home and the map (D102, D145)", () => {
   it("Home's picture is the map with no labels, out of reach", async () => {
-    render(<App />);
+    await launch();
     await waitFor(() => expect(shapes("paper").length).toBe(2));
     expect(pencil.picture.labels).toEqual([]);
     expect(document.querySelector(".map")!.getAttribute("aria-hidden")).toBe("true");
     expect(document.querySelector<HTMLElement>(".map")!.hidden).toBe(false);
   });
   it("a click on it opens the map, with the focus in the docked search", async () => {
-    render(<App />);
+    await launch();
     await waitFor(() => expect(shapes("paper").length).toBe(2));
     fireEvent.click(document.querySelector(".home")!);
     expect(nav("Map").getAttribute("aria-current")).toBe("page");
@@ -205,13 +210,14 @@ describe("Home and the map (D102, D145)", () => {
     );
   });
   it("back before the first move is over, the way back takes its own time", async () => {
-    document.documentElement.style.setProperty("--duration-slow", "300ms");
-    render(<App />);
+    // Wide enough apart for a busy computer.
+    document.documentElement.style.setProperty("--duration-slow", "900ms");
+    await launch();
     await waitFor(() => expect(shapes("paper").length).toBe(2));
     fireEvent.click(nav("Map"));
-    await wait(200);
+    await wait(500);
     fireEvent.click(nav("Home"));
-    await wait(200);
+    await wait(500);
     expect(document.querySelector(".home.to-home")).toBeTruthy();
     await waitFor(() => expect(document.querySelector(".home.to-home")).toBeNull());
   });
@@ -232,7 +238,7 @@ describe("a new vault's first papers", () => {
     });
     const full = vault();
     data = { ...vault(), papers: [], leads: [], findings: [], links: [] };
-    render(<App />);
+    await launch();
     await waitFor(() => expect(commands.map).toHaveBeenCalled());
     fireEvent.click(nav("Inbox"));
     for (const paper of full.papers) {
@@ -388,7 +394,7 @@ describe("following a link in the paper view (D33, D200)", () => {
   });
   it("then its row in the list: the same", async () => {
     withPapers();
-    render(<App />);
+    await launch();
     fireEvent.click(nav("Vault"));
     const row = await screen.findByRole("row", { name: /Title of a/ });
     fireEvent.click(row);
@@ -415,7 +421,7 @@ describe("a paper you process (D93, D136, D230)", () => {
     return Math.hypot(b.x - c.x, b.y - c.y);
   };
   const inInbox = async () => {
-    render(<App />);
+    await launch();
     fireEvent.click(nav("Inbox"));
     fireEvent.click(await screen.findByRole("row", { name: /Title of c/ }));
     await opened("Title of c");
@@ -738,7 +744,7 @@ describe("search and filters (D195)", () => {
 describe("the edges (D196)", () => {
   it("an empty vault: how it grows, and no controls", async () => {
     data = { ...vault(), papers: [], leads: [], findings: [], links: [] };
-    render(<App />);
+    await launch();
     fireEvent.click(nav("Map"));
     expect(await screen.findByText("Your map grows as you process papers")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Map options" })).toBeNull();
@@ -746,7 +752,7 @@ describe("the edges (D196)", () => {
   });
   it("no WebGL: says so, and the Vault still works", async () => {
     refuse.on = true;
-    render(<App />);
+    await launch();
     fireEvent.click(nav("Map"));
     expect(await screen.findByText(/^The map needs WebGL/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open the Vault" }));
@@ -762,7 +768,7 @@ describe("the edges (D196)", () => {
   });
   it("a vault that can't be read: Retry", async () => {
     commands.map.mockRejectedValueOnce("damaged");
-    render(<App />);
+    await launch();
     fireEvent.click(nav("Map"));
     expect(await screen.findByText("Couldn't load your map")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));

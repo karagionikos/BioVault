@@ -93,7 +93,7 @@ impl Vault {
             return Err(format!("Use {NAME} characters or fewer.").into());
         }
         if setting == Setting::Email && !value.is_some_and(valid_email) {
-            return Err("Enter a whole email, like name@example.com.".into());
+            return Err("Enter a whole email, like name@example.org.".into());
         }
         if now.as_deref() != value {
             self.set_field(Kind::Setting, Uuid::nil(), field, json!(value))?;

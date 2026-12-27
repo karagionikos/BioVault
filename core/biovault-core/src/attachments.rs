@@ -287,7 +287,8 @@ impl Vault {
         let size = u32::try_from(data.len())?;
         let hash = hash(data);
         let file = self.files.join(file_name(&hash, mime)?);
-        self.transact(|w| {
+        let new = !file.exists();
+        let done = self.transact(|w| {
             links::check_node(w, owner)?;
             keep(&file, data)?;
             let id = w.create(
@@ -297,7 +298,11 @@ impl Vault {
                        "size": size}),
             )?;
             attachment(&w.tx, id).map(Some)
-        })
+        });
+        if done.is_err() && new {
+            let _ = fs::remove_file(&file);
+        }
+        done
     }
 
     /// An attached image's file and what's in it; refused when it's missing or damaged.
@@ -339,8 +344,12 @@ impl Vault {
     }
 }
 
-/// Takes away the image files that no attachment names any more. Only those this vault's own log once
-/// named: the folder may hold another vault's, whose file you moved away.
+/// The images an import copies, by their hashes: kept in `local`, since a cut-off import isn't in the
+/// log.
+pub(crate) const IMPORTING: &str = "importing";
+
+/// Takes away the image files that no attachment names any more. Only those this vault's own log or
+/// its last import once named: the folder may hold another vault's, whose file you moved away.
 pub(crate) fn sweep(conn: &Connection, files: &Path) -> Result<()> {
     let hashes = |sql: &str| -> Result<HashSet<String>> {
         let mut stmt = conn.prepare(sql)?;
@@ -360,10 +369,12 @@ pub(crate) fn sweep(conn: &Connection, files: &Path) -> Result<()> {
     if left.is_empty() {
         return Ok(());
     }
-    let ours = hashes(
-        "SELECT DISTINCT value ->> 'blob_hash' FROM op_log
-         WHERE kind = 'attachment' AND action = 'create' AND value ->> 'blob_hash' IS NOT NULL",
-    )?;
+    let ours = hashes(&format!(
+        "SELECT value ->> 'blob_hash' FROM op_log
+             WHERE kind = 'attachment' AND action = 'create' AND value ->> 'blob_hash' IS NOT NULL
+             UNION SELECT image.value FROM local, json_each(local.value) image
+             WHERE local.key = '{IMPORTING}'"
+    ))?;
     for file in left.iter().filter(|file| named(&ours, file)) {
         // One that is open somewhere goes next time.
         let _ = fs::remove_file(file);
@@ -402,6 +413,28 @@ mod tests {
         ] {
             assert_eq!(site(url).as_deref(), expected, "{url}");
         }
+    }
+
+    #[test]
+    fn an_image_that_couldnt_be_attached_leaves_no_file() {
+        let dir = std::env::temp_dir().join(format!("biovault-test-{}", Uuid::now_v7()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut vault = Vault::open(&dir.join("vault.db")).unwrap();
+        let paper = paper(&mut vault);
+        let refuse = "CREATE TRIGGER full BEFORE INSERT ON attachment
+                      BEGIN SELECT RAISE(ABORT, 'full'); END";
+        vault.conn.execute_batch(refuse).unwrap();
+        assert!(vault.attach_image(paper, "x.png", PNG).is_err());
+        let file = vault
+            .files
+            .join(file_name(&hash(PNG), "image/png").unwrap());
+        assert!(!file.exists());
+        // One that was there may be another vault's.
+        fs::write(&file, PNG).unwrap();
+        assert!(vault.attach_image(paper, "x.png", PNG).is_err());
+        assert!(file.exists());
+        drop(vault);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

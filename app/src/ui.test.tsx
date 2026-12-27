@@ -639,7 +639,7 @@ describe("Find papers (D146)", () => {
       await save("Yes");
       await waitFor(() => expect(said()).toEqual({ text: "Already in your vault" }));
       expect(core.commands.saveResult).not.toHaveBeenCalled();
-      expect(core.commands.paper).toHaveBeenCalledWith("mine");
+      await waitFor(() => expect(core.commands.paper).toHaveBeenCalledWith("mine"));
       expect(await screen.findByText("In vault · processed")).toBeTruthy();
     });
 

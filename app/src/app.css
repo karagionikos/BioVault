@@ -1550,6 +1550,7 @@ input::-ms-clear {
   width: var(--size-resize-hit);
   z-index: var(--z-panel);
   cursor: col-resize;
+  touch-action: none;
 }
 /* The list pane's is its right edge. */
 .resize-handle.end {

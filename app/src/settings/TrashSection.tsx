@@ -45,9 +45,10 @@ export function TrashSection({ onRename }: { onRename: (category: string) => voi
       // The focus goes on before its row goes (D218); from the last one, to the section's own row.
       const rows = [...(grid.ref.current?.querySelectorAll<HTMLElement>("[role=row]") ?? [])];
       const at = rows.findIndex((r) => r.dataset.key === id);
+      const stays = (r: HTMLElement) => !back.brought.some((b) => b.id === r.dataset.key);
       const next =
-        rows[at + 1] ??
-        rows[at - 1] ??
+        rows.slice(at).find(stays) ??
+        rows.slice(0, at).reverse().find(stays) ??
         document.querySelector<HTMLElement>(".settings-sections [aria-selected=true]");
       next?.focus();
       setItems((all) => all?.filter((i) => !back.brought.some((b) => b.id === i.id)) ?? null);

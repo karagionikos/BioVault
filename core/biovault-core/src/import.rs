@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, HashSet},
     error::Error,
     fmt,
-    fs::{self, File},
+    fs::File,
     io::{BufReader, Read},
     path::{Path, PathBuf},
 };
@@ -379,7 +379,14 @@ impl Vault {
     /// Imports a checked zip into this vault: all of it, or nothing.
     pub fn import(&mut self, file: &Checked, job: &mut Job) -> Result<Imported> {
         let files = self.files.clone();
-        let mut new_images = Vec::new();
+        // Named before they're copied: the sweep takes them if this never ends, by a power cut say.
+        let mut new = Vec::new();
+        for image in &file.images {
+            if !files.join(&image.file).exists() {
+                new.push(&image.hash);
+            }
+        }
+        self.set_local_json(attachments::IMPORTING, &new)?;
         let done = self.transact(|w| {
             if !stats::empty(&w.tx)? {
                 return Ok(Imported::NotEmpty);
@@ -395,11 +402,7 @@ impl Vault {
             let mut zip = open(&file.path)?;
             for image in &file.images {
                 let data = image.read(&mut zip)?;
-                let to = files.join(&image.file);
-                if !to.exists() {
-                    new_images.push(to.clone());
-                }
-                attachments::keep(&to, &data)?;
+                attachments::keep(&files.join(&image.file), &data)?;
                 progress(image.size)?;
             }
             replay(&w.tx, &ops, || progress(OP))?;
@@ -421,9 +424,7 @@ impl Vault {
                 done
             }
             Err(e) => {
-                for image in new_images {
-                    let _ = fs::remove_file(image);
-                }
+                let _ = self.transact(|w| attachments::sweep(&w.tx, &files)); // else the purge does
                 match e {
                     e if e.is::<Stopped>() => Ok(Imported::Cancelled),
                     e if ours(&*e) => Err(e),
@@ -1006,6 +1007,36 @@ mod tests {
         fs::remove_file(&zip).unwrap();
         assert!(job(|_| false, |job| new.import(&file, job)).0.is_err());
         assert_eq!(state(&new), empty);
+    }
+
+    /// A power cut ends an import without its clean-up, as a panic does here: the purge takes away
+    /// what it had copied, and nothing else.
+    #[test]
+    fn a_cut_off_import_leaves_no_image_for_long() {
+        let dir = Dir::new();
+        let mut vault = dir.vault("mine");
+        fill(&mut vault);
+        let zip = dir.0.join("x.zip");
+        zip_of(&vault, &zip);
+        let file = checked(&zip).1.unwrap();
+        let mut new = dir.vault("new");
+        fs::create_dir_all(&new.files).unwrap();
+        let theirs = new.files.join(format!("{}.png", "0".repeat(64)));
+        fs::write(&theirs, "another vault's").unwrap();
+        let images = |vault: &Vault| fs::read_dir(&vault.files).unwrap().count();
+
+        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let cut = |far| match far >= 0.9 {
+                true => std::panic::resume_unwind(Box::new("the power went")),
+                false => false,
+            };
+            job(cut, |job| new.import(&file, job)).0
+        }));
+        assert!(cut.is_err());
+        assert!(images(&new) > 1);
+        new.purge().unwrap();
+        assert_eq!(images(&new), 1);
+        assert!(theirs.exists());
     }
 
     /// docs/05: a move that would put a category inside itself is skipped, on every device alike.

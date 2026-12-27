@@ -242,7 +242,11 @@ fn escaped(text: &str) -> String {
             '\\' => value.push_str("\\textbackslash{}"),
             '~' => value.push_str("\\textasciitilde{}"),
             '^' => value.push_str("\\textasciicircum{}"),
-            '&' | '%' | '$' | '#' | '_' | '{' | '}' => value.extend(['\\', c]),
+            // BibTeX counts a brace even after a backslash: each gets an unseen partner, as Zotero
+            // writes it.
+            '{' => value.push_str("\\{\\vphantom{\\}}"),
+            '}' => value.push_str("\\vphantom{\\{}\\}"),
+            '&' | '%' | '$' | '#' | '_' => value.extend(['\\', c]),
             _ => value.push(c),
         }
     }
@@ -324,16 +328,32 @@ mod tests {
         assert!(entries[1].starts_with("@misc{angstrom2020effectb,\n"));
         assert!(entries[2].starts_with("@misc{angstrom2020effectc,\n"));
         assert!(entries[3].starts_with("@misc{paper,\n"));
-        assert!(entries[0].contains("title   = {{The effect of 50\\% \\{x\\} on Öder\\_sleep}}"));
+        assert!(entries[0].contains(
+            "{{The effect of 50\\% \\{\\vphantom{\\}}x\\vphantom{\\{}\\} on Öder\\_sleep}}"
+        ));
         assert!(entries[0].contains("author  = {Ångström, Zoë}"));
         // An address is read as it is, but a brace would end the field.
         assert!(entries[0].contains("url     = {https://a.org/a_b?c=%20%7Bd%7D}"));
         assert!(entries[1].contains("journal = {bioRxiv}"));
         assert!(entries[1].contains("note    = {Withdrawn preprint}"));
         assert_eq!(
-            escaped(r"\~^&%$#_{}"),
-            r"\textbackslash{}\textasciitilde{}\textasciicircum{}\&\%\$\#\_\{\}"
+            escaped(r"\~^&%$#_"),
+            r"\textbackslash{}\textasciitilde{}\textasciicircum{}\&\%\$\#\_"
         );
+    }
+
+    /// BibTeX counts a brace even after a backslash: a lone one would swallow the papers after it.
+    #[test]
+    fn a_lone_brace_ends_with_its_field() {
+        for text in ["a { b", "a } b", "} {", "{x}"] {
+            let value = escaped(text);
+            let mut open = 0;
+            for c in value.chars() {
+                open += i32::from(c == '{') - i32::from(c == '}');
+                assert!(open >= 0, "{value}");
+            }
+            assert_eq!(open, 0, "{value}");
+        }
     }
 
     #[test]

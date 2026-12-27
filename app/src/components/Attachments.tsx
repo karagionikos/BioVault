@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { commands, type Attachment, type NodeRef } from "../bindings.gen";
 import { trapTab } from "../lib/dom";
+import { refused } from "../lib/kept";
 import { address, fileSize, imageLine, imageTypes, isLink, LARGE } from "../lib/links";
 import { useShell } from "../state";
 import { Empty, Notice } from "./feedback";
@@ -252,7 +253,7 @@ export function AttachmentRows({
             run: () =>
               void commands
                 .restoreAttachment(a.id)
-                .catch((why: unknown) => shell.toast({ text: String(why), icon: "error" })),
+                .catch((why: unknown) => shell.toast({ text: refused(why), icon: "error" })),
           },
         }),
       () => shell.toast({ text: `Couldn't remove ${nameOf(a)}. Nothing changed.`, icon: "error" }),

@@ -1,7 +1,7 @@
 // Settings' three figures (C21, S14, D240): worked out from the core's counts, and what each says.
 
 import type { Stats } from "../bindings.gen";
-import { count } from "../lib/format";
+import { count, some } from "../lib/format";
 
 export type Figure = {
   name: string;
@@ -18,7 +18,7 @@ export function percent(part: number, whole: number): string {
   return p < 1 ? "<1%" : p > 99 ? ">99%" : `${Math.round(p)}%`;
 }
 
-const papers = (n: number) => `${count(n)} ${n === 1 ? "paper" : "papers"}`;
+const papers = (n: number) => some(n, "paper");
 
 export function figures(s: Stats): Figure[] {
   const waiting = s.papers - s.processed;

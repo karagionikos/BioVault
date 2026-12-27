@@ -2,7 +2,7 @@
 // finished step is kept, so closing the app partway resumes at the first unfinished one.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { commands, type SettingsForm, type SetupStep } from "../bindings.gen";
+import { commands, type Setting, type SetupStep } from "../bindings.gen";
 import { FormRow, SecretInput } from "../components/forms";
 import { Lockup } from "../components/Mark";
 import { APP } from "../lib/app";
@@ -26,7 +26,8 @@ export function FirstRun({
   onDone: (named: boolean) => void;
 }) {
   const [step, setStep] = useState(from);
-  const [form, setForm] = useState<SettingsForm | null>(null);
+  /** What the core has, so only a change is written. */
+  const has = useRef<Partial<Record<Setting, string | null>>>({});
   const [values, setValues] = useState<Values | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -34,7 +35,12 @@ export function FirstRun({
     // A vault set up before step 1.8 has its email and keys already; Later kept what you typed.
     commands.settings().then(
       (f) => {
-        setForm(f);
+        has.current = {
+          Name: f.name,
+          Email: f.email,
+          OpenAlexKey: f.openalex_api_key,
+          NcbiKey: f.ncbi_api_key,
+        };
         setValues({
           name: f.name ?? "",
           email: f.email ?? f.email_draft ?? "",
@@ -76,15 +82,11 @@ export function FirstRun({
       setFailed(notKept(why));
     }
   };
-  /** Only what changed: a kept value isn't written again. */
-  const setting = async (which: "Name" | "Email" | "OpenAlexKey" | "NcbiKey", value: string) => {
-    const before = {
-      Name: form?.name,
-      Email: form?.email,
-      OpenAlexKey: form?.openalex_api_key,
-      NcbiKey: form?.ncbi_api_key,
-    }[which];
-    if ((before ?? "") !== value.trim()) await commands.setSetting(which, value.trim() || null);
+  const setting = async (which: Setting, typed: string) => {
+    const value = typed.trim() || null;
+    if ((has.current[which] ?? null) === value) return;
+    await commands.setSetting(which, value);
+    has.current[which] = value;
   };
   const wrong = (email: string) =>
     validEmail(email)

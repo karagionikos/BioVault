@@ -142,8 +142,7 @@ impl Vault {
                     to: l.to,
                 })
                 .collect(),
-            leads_shown: (self.conn)
-                .query_row("SELECT leads_shown FROM setting", [], |row| row.get(0))?,
+            leads_shown: self.leads_shown()?,
         })
     }
 
@@ -174,10 +173,15 @@ impl Vault {
 
     /// The Leads layer, one of the vault's settings (src/settings.rs).
     pub fn show_leads(&mut self, shown: bool) -> Result<()> {
-        if self.map()?.leads_shown == shown {
+        if self.leads_shown()? == shown {
             return Ok(());
         }
         self.set_field(Kind::Setting, Uuid::nil(), "leads_shown", json!(shown))
+    }
+
+    fn leads_shown(&self) -> Result<bool> {
+        let sql = "SELECT leads_shown FROM setting";
+        Ok(self.conn.query_row(sql, [], |row| row.get(0))?)
     }
 }
 

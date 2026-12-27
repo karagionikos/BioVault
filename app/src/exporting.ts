@@ -12,8 +12,8 @@ import {
   type ImportEvent,
   type ImportRefusal,
 } from "./bindings.gen";
-import type { Shell } from "./state";
-import { count, list } from "./lib/format";
+import { closing, type Shell } from "./state";
+import { count, list, some } from "./lib/format";
 import { APP } from "./lib/app";
 
 export type Outcome =
@@ -117,13 +117,35 @@ const exportedWords: Record<ExportFormat, string> = {
   Ris: "Exported your papers",
 };
 
+let exporting: Promise<unknown>;
+let importing: Promise<unknown>;
+
+/** Before the window closes: nothing half-written is left (F-14). */
+export async function stopJobs() {
+  if (state.progress) {
+    void commands.cancelExport();
+    await exporting;
+  }
+  if (state.importing?.step === "Importing") {
+    void commands.cancelImport();
+    await importing;
+  }
+}
+closing.add(stopJobs);
+
+/** Show in folder: the file it wrote last. */
+export const showExport = (format: ExportFormat, shell: Shell) =>
+  void commands
+    .showExport(format)
+    .catch(() => shell.toast({ text: "Couldn't show it. It may have been moved.", icon: "error" }));
+
 /** Export…: one at a time. */
 export async function startExport(format: ExportFormat, shell: Shell) {
   if (state.exporting) return;
   set({ exporting: format, progress: null, ended: { ...state.ended, [format]: undefined } });
-  const end = await commands
-    .export(format)
-    .catch(() => ({ kind: "Failed", why: "Other" }) as const);
+  const job = commands.export(format).catch(() => ({ kind: "Failed", why: "Other" }) as const);
+  exporting = job;
+  const end = await job;
   set({ exporting: null, progress: null });
   if (end.kind === "Cancelled") return;
   if (watching) return set({ ended: { ...state.ended, [format]: end } });
@@ -134,7 +156,7 @@ export async function startExport(format: ExportFormat, shell: Shell) {
         .filter(Boolean)
         .join(" "),
       icon: "check",
-      action: { label: "Show in folder", run: () => void commands.showExport(format) },
+      action: { label: "Show in folder", run: () => showExport(format, shell) },
     });
 }
 
@@ -159,7 +181,9 @@ export async function chooseImport() {
 
 export async function runImport() {
   set({ checked: null, importing: { step: "Importing", percent: 0 } });
-  const end = await commands.importVault().catch(() => ({ kind: "Failed" }) as const);
+  const job = commands.importVault().catch(() => ({ kind: "Failed" }) as const);
+  importing = job;
+  const end = await job;
   set({
     importing: null,
     imported:
@@ -184,8 +208,6 @@ export function cancelImport() {
   void commands.cancelImport();
   if (state.checked) set({ checked: null });
 }
-
-const some = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
 /** "66 papers, 49 findings, 137 links, 3 leads, 12 categories and 23 images": none left out. */
 export const contentsWords = (c: Contents) =>

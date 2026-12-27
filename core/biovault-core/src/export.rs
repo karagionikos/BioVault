@@ -28,7 +28,7 @@ use crate::{
     Result, attachments, categories,
     db::{SCHEMA_VERSION, id_at},
     errors,
-    oplog::Op,
+    oplog::{self, Op},
     papers::{self, Paper},
     vault::Vault,
 };
@@ -238,19 +238,16 @@ impl TryFrom<Line> for Op {
 }
 
 fn log(conn: &Connection) -> Result<String> {
-    let mut stmt = conn
-        .prepare("SELECT id, kind, entity, action, field, value, base FROM op_log ORDER BY id")?;
-    let mut rows = stmt.query([])?;
     let mut log = String::new();
-    while let Some(row) = rows.next()? {
+    for op in oplog::all(conn)? {
         let line = Line {
-            id: row.get(0)?,
-            kind: row.get(1)?,
-            entity: row.get(2)?,
-            action: row.get(3)?,
-            field: row.get(4)?,
-            value: serde_json::from_str(row.get_ref(5)?.as_str()?)?,
-            base: row.get(6)?,
+            id: op.id.to_string(),
+            kind: op.kind.table().into(),
+            entity: op.entity.to_string(),
+            action: op.action.as_str().into(),
+            field: op.field,
+            value: op.value,
+            base: op.base.map(|base| base.to_string()),
         };
         log.push_str(&serde_json::to_string(&line)?);
         log.push('\n');
@@ -684,10 +681,9 @@ pub(crate) mod tests {
         let data = String::from_utf8(entry(&mut zip, "vault.json")).unwrap();
         assert!(data.starts_with("{\"format\":\"biovault\",\"version\":1,\"schema\":"));
         let log = String::from_utf8(entry(&mut zip, "log.jsonl")).unwrap();
-        let ops: i64 = (vault.conn)
-            .query_row("SELECT count(*) FROM op_log", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(log.lines().count() as i64, ops);
+        let ops = log.lines().map(serde_json::from_str::<Line>);
+        let ops: Vec<Op> = ops.map(|line| line.unwrap().try_into().unwrap()).collect();
+        assert_eq!(ops, oplog::all(&vault.conn).unwrap());
         // API keys are in none of it.
         assert!(!data.contains("secret-key") && !log.contains("secret-key"));
 

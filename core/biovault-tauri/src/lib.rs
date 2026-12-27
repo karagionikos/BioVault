@@ -2,6 +2,8 @@
 //! anything that decides something about the vault belongs in the core (D68). Commands answer at
 //! once; searches and lookups run on threads of their own and report through events, and the
 //! interface re-queries the vault when `VaultChanged` arrives (docs/04).
+//! What Settings reads is `(async)`: an import may hold the vault for seconds, and a command that waits
+//! for it on the main thread would freeze the window, with Cancel.
 
 use std::{
     collections::HashMap,
@@ -429,7 +431,7 @@ fn paper(core: State<'_, Core>, id: Uuid) -> Answer<Paper> {
     core.with(|vault| vault.paper(id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn settings(core: State<'_, Core>) -> Answer<SettingsForm> {
     let mut settings = core.with(|vault| vault.settings())?;
     settings.refused.clone_from(&lock(&core.refused));
@@ -474,7 +476,7 @@ fn finish_setup(app: AppHandle, core: State<'_, Core>, step: SetupStep) -> Answe
 }
 
 /// Try again (D159): opens the vault, as at launch. Refused with the reason, in words to show.
-#[tauri::command]
+#[tauri::command(async)]
 fn retry_vault(app: AppHandle, core: State<'_, Core>) -> Answer<()> {
     {
         let mut vault = lock(&core.vault);
@@ -572,7 +574,7 @@ fn emit_search(app: &AppHandle, search: u32, update: SearchUpdate) {
     .emit(app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn recent_searches(core: State<'_, Core>) -> Answer<Vec<RecentSearch>> {
     core.with(|vault| vault.recent_searches())
 }
@@ -1364,14 +1366,14 @@ fn show_leads(core: State<'_, Core>, shown: bool) -> Answer<()> {
     core.with(|vault| vault.show_leads(shown))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn stats(core: State<'_, Core>) -> Answer<Stats> {
     core.with(|vault| vault.stats())
 }
 
 /// Everything you deleted by itself in the last 30 days, last deleted first (D241). Not what went
 /// with something else, nor notes and attachments (D214).
-#[tauri::command]
+#[tauri::command(async)]
 fn trash(core: State<'_, Core>) -> Answer<Vec<TrashItem>> {
     core.with(|vault| vault.trash())
 }
@@ -1388,7 +1390,7 @@ fn undo_restore(app: AppHandle, core: State<'_, Core>, brought: Vec<TrashRef>) -
     write(&app, &core, |vault| vault.undo_restore(&brought))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn holdings(core: State<'_, Core>) -> Answer<Holdings> {
     core.with(|vault| vault.holdings())
 }

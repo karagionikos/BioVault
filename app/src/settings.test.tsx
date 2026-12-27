@@ -36,7 +36,8 @@ vi.mock("./map/stage", () => import("./map/stage.fake"));
 
 import App from "./App";
 import type { SettingsForm, Stats, TrashItem, Trashed } from "./bindings.gen";
-import { contentsWords, holdingWords, missingWords } from "./exporting";
+import { ResizeHandle } from "./components/ResizeHandle";
+import { contentsWords, holdingWords, missingWords, runImport, stopJobs } from "./exporting";
 import { kept } from "./lib/kept";
 import { chooseWidth, widthOf } from "./lib/widths";
 import { figures, percent } from "./settings/figures";
@@ -111,6 +112,7 @@ afterEach(cleanup);
 async function settings(section = "General") {
   render(<App />);
   await screen.findAllByText("Nikos's vault");
+  await waitFor(() => expect(document.activeElement?.className).toContain("search-input")); // Home's
   const opener = screen.getByRole("button", { name: "Settings" });
   opener.focus();
   fireEvent.click(opener);
@@ -158,6 +160,35 @@ describe("the first run (S9, D235)", () => {
     await screen.findByRole("button", { name: "Settings" });
     expect(commands.finishSetup).toHaveBeenLastCalledWith("Keys");
     expect(commands.setSetting).toHaveBeenCalledTimes(2); // no key typed, none written
+  });
+
+  it("never shows the shell before Welcome", async () => {
+    let known!: (value: unknown) => void;
+    const state = { vault_error: null, schema_version: 1, counts: null, version: "0", name: null };
+    commands.appState.mockImplementation(() => new Promise((r) => (known = r)));
+    render(<App />);
+    expect(screen.queryByRole("navigation")).toBeNull();
+    await act(async () => known({ ...state, setup: "Welcome" }));
+    await screen.findByRole("heading", { name: "Welcome to BioVault" });
+  });
+
+  it("Back, and what you clear after it was kept is cleared", async () => {
+    start("You");
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Nikos" } });
+    fireEvent.change(screen.getByLabelText(/Contact email/), {
+      target: { value: "me@example.org" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Your keys" });
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Your keys" });
+    expect(commands.setSetting.mock.calls).toEqual([
+      ["Name", "Nikos"],
+      ["Email", "me@example.org"],
+      ["Name", null],
+    ]);
   });
 
   it("asks for a whole email, and says why", async () => {
@@ -234,6 +265,18 @@ describe("Settings (S11, D234, D236)", () => {
     expect(commands.setSetting).toHaveBeenCalledTimes(1);
   });
 
+  it("what you type while it's being kept stays", async () => {
+    const { panel } = await settings();
+    const name = (await within(panel).findByLabelText("Your name")) as HTMLInputElement;
+    let done!: (value: null) => void;
+    commands.setSetting.mockImplementation(() => new Promise((r) => (done = r)));
+    fireEvent.change(name, { target: { value: "Ann" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    fireEvent.change(name, { target: { value: "Anna" } });
+    await act(async () => done(null));
+    expect(name.value).toBe("Anna");
+  });
+
   it("an email that isn't whole stops Close once, then the old one stays", async () => {
     const { dialog, panel } = await settings("Sources and keys");
     const email = await within(panel).findByLabelText(/Contact email/);
@@ -244,6 +287,19 @@ describe("Settings (S11, D234, D236)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(commands.setSetting).not.toHaveBeenCalled();
+  });
+
+  it("a field that couldn't be kept as Settings closed says so, with Retry (D159)", async () => {
+    const { dialog, panel } = await settings();
+    const name = await within(panel).findByLabelText("Your name");
+    name.focus();
+    fireEvent.change(name, { target: { value: "Ann" } });
+    commands.setSetting.mockRejectedValue("Your disk is full.");
+    await act(async () => void fireEvent.keyDown(dialog, { key: "Escape" }));
+    await screen.findByText("Couldn't save your change. Your disk is full.");
+    commands.setSetting.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(commands.setSetting).toHaveBeenLastCalledWith("Name", "Ann");
   });
 
   it("a key its source refused says so until it changes (D159)", async () => {
@@ -289,6 +345,35 @@ describe("the two widths (D238)", () => {
     expect(style.getPropertyValue("--list-limit")).toBe("");
     expect(widthOf("panel")).toBe("default");
   });
+});
+
+it("a pane's edge says its limits, and Enter gives the default back (ResizeHandle)", () => {
+  document.documentElement.style.setProperty("--size-list-pane-min", "320px");
+  document.documentElement.style.setProperty("--size-list-pane-max", "480px");
+  render(<ResizeHandle pane="list" />);
+  const edge = screen.getByRole("separator", { name: "Resize the list" });
+  expect(edge.getAttribute("aria-valuemin")).toBe("320");
+  expect(edge.getAttribute("aria-valuemax")).toBe("480");
+  chooseWidth("list", "wide");
+  fireEvent.keyDown(edge, { key: "Enter" });
+  expect(widthOf("list")).toBe("default");
+});
+
+it("a drag that Windows takes over lets go of the edge", () => {
+  render(
+    <div className="canvas">
+      <ResizeHandle pane="list" />
+    </div>,
+  );
+  const canvas = document.querySelector(".canvas")!;
+  Object.defineProperty(canvas, "clientWidth", { value: 1000 });
+  const edge = screen.getByRole("separator");
+  edge.setPointerCapture = () => {};
+  fireEvent.pointerDown(edge, { clientX: 100, pointerId: 1 });
+  fireEvent.pointerCancel(window, { pointerId: 1 });
+  fireEvent.pointerMove(window, { clientX: 300, pointerId: 1 });
+  expect(widthOf("list")).toBe("default");
+  expect(edge.className).not.toContain("dragging");
 });
 
 describe("Stats (S14, D240)", () => {
@@ -358,6 +443,18 @@ describe("Trash (S12, D241, D245)", () => {
     expect(document.activeElement).toBe(rows[1]);
     fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
     expect(commands.undoRestore).toHaveBeenCalledWith(brought);
+  });
+
+  it("the focus passes over a row that comes back too", async () => {
+    const [lead, paper, category] = [deleted.lead(), deleted.paper(), deleted.category()];
+    answer("trash", [lead, paper, category]);
+    const { panel } = await settings("Trash");
+    const rows = await within(panel).findAllByRole("row");
+    answer("restoreFromTrash", back(lead, [{ kind: "Paper", id: "p" }]));
+    rows[0].focus();
+    await act(async () => void fireEvent.keyDown(rows[0], { key: "Enter" }));
+    await waitFor(() => expect(within(panel).getAllByRole("row")).toHaveLength(1));
+    expect(document.activeElement).toBe(rows[2]);
   });
 
   it("a restore the core refuses, and one that fails, say why in the row", async () => {
@@ -439,6 +536,39 @@ describe("Export and import (S13, D242, D243, D245)", () => {
     expect(commands.showExport).toHaveBeenCalledWith("Vault");
   });
 
+  it("closing the window stops one that writes, and waits until nothing half-written is left", async () => {
+    let end!: (value: unknown) => void;
+    commands.export.mockImplementation(() => new Promise((r) => (end = r)));
+    await stopJobs(); // none runs: nothing to wait for
+    const { panel } = await settings("Export and import");
+    const ris = within(panel).getByRole("button", { name: "Export as RIS" });
+    await waitFor(() => expect(ris.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(ris);
+    await stopJobs(); // Windows' dialog is open: nothing is written yet
+    expect(commands.cancelExport).not.toHaveBeenCalled();
+    act(() => send("exportEvent", { format: "Ris", done: 0, total: 0 }));
+    let stopped = false;
+    const stopping = stopJobs().then(() => (stopped = true));
+    await act(async () => {});
+    expect(commands.cancelExport).toHaveBeenCalled();
+    expect(stopped).toBe(false);
+    await act(async () => end({ kind: "Cancelled" }));
+    await stopping;
+  });
+
+  it("closing the window stops an import too, and waits until it's undone", async () => {
+    let end!: (value: unknown) => void;
+    commands.importVault.mockImplementation(() => new Promise((r) => (end = r)));
+    const importing = runImport();
+    let stopped = false;
+    const stopping = stopJobs().then(() => (stopped = true));
+    await act(async () => {});
+    expect(commands.cancelImport).toHaveBeenCalled();
+    expect(stopped).toBe(false);
+    await act(async () => end({ kind: "Cancelled" }));
+    await Promise.all([stopping, importing]);
+  });
+
   it("with Settings closed, a toast says how it ended", async () => {
     let end!: (value: unknown) => void;
     commands.export.mockImplementation(() => new Promise((r) => (end = r)));
@@ -450,6 +580,21 @@ describe("Export and import (S13, D242, D243, D245)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await act(async () => end({ kind: "Failed", why: "DriveFull" }));
     await screen.findByText("Couldn't save it: the drive is full. Your vault is fine.");
+  });
+
+  it("the toast's Show in folder says so when the file isn't there any more", async () => {
+    let end!: (value: unknown) => void;
+    commands.export.mockImplementation(() => new Promise((r) => (end = r)));
+    const { dialog, panel } = await settings("Export and import");
+    const ris = within(panel).getByRole("button", { name: "Export as RIS" });
+    await waitFor(() => expect(ris.getAttribute("aria-disabled")).toBeNull());
+    fireEvent.click(ris);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await act(async () => end({ kind: "Saved", name: "a.ris", missing: 0 }));
+    commands.showExport.mockRejectedValue("not found");
+    fireEvent.click(await screen.findByRole("button", { name: "Show in folder" }));
+    await screen.findByText("Couldn't show it. It may have been moved.");
   });
 
   it("imports only into an empty vault, after saying what the zip holds; Settings waits for it", async () => {
@@ -467,7 +612,7 @@ describe("Export and import (S13, D242, D243, D245)", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Import a vault" }));
     const box = await within(panel).findByRole("group", { name: "BioVault 2026-12-03.zip" });
     expect(box.textContent).toContain("66 papers, 49 findings, 137 links, 1 lead");
-    expect(document.activeElement?.textContent).toBe("Import");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Import"));
     fireEvent.click(document.activeElement!);
     act(() => send("importEvent", { step: "Importing", percent: 62 }));
     await within(panel).findByText("Importing… 62%");
@@ -527,6 +672,9 @@ describe("what couldn't be saved or opened", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Show the vault's folder" }));
     expect(commands.showVaultFolder).toHaveBeenCalled();
+    commands.showVaultFolder.mockRejectedValue("os error 2");
+    fireEvent.click(screen.getByRole("button", { name: "Show the vault's folder" }));
+    await screen.findByText("Couldn't open the folder.");
     commands.retryVault.mockImplementation(() => {
       answer("appState", state);
       return Promise.resolve(null);

@@ -1843,6 +1843,45 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D77, D159, D234, D239, D241, D243, D245, D247, D249.
 
+- ✅ D252 (my calls but G4, which Nikos confirmed) **Step 1.8 is built, and G4 is confirmed (Nikos, 2026-12-27):** Phase 1's design is complete, by `G4-checklist.md`: the list, the patch and its contract. Nothing was left to ask: D251's answers and Nikos's approval had settled every question.
+
+  **From earlier steps:** the branch has `main` in it. `ort` 2.0, tauri-specta 2.0 and specta 2.0 still aren't released, so their rows wait.
+
+  **Compared with the cards of D234–D250,** and tried in the real window. Fixed:
+  - **In the first run, a field you empty after going Back is emptied.** The name you had typed before stayed kept.
+  - **Closing the window ends a running export or import first,** and waits until its half-written file or copied images are gone (F-14). Both could stay behind.
+  - **Until the vault answers, only the frame with its title bar shows.** The whole app flashed by for a moment before a first run.
+  - A setting that couldn't be kept after Settings closed says so in the toast, with Retry (D159, D236). Nothing said it.
+  - After Restore the focus goes to the next row that is still in Trash. It could go to one that came back too.
+  - The panes' edges say which pane they resize and between which widths, and Enter gives the default back (ResizeHandle).
+  - Undo of a removed link or attachment says the core's own reason when it's refused.
+  - Show in folder, and Show the vault's folder, say when they couldn't.
+
+  **Tried by hand on Windows,** in a test copy with a vault of its own: the first run, Back included; closing the window with 162 MB of an export written, and at 49% of an import (nothing was left of either); a whole export of 216 MB and its import; a vault another program holds, with Try again. The installer was built and holds the notices; it wasn't run.
+
+  **Not tried:** a full disk in the real app (tests check its words), Zotero (not on this computer), a touch screen, Windows 11's window layouts, the phone (step 2.2).
+
+  Refines D121, D159, D235, D236, D241, D243, D251.
+
+- ✅ D253 (my calls) **Step 1.8's closing review and audit.** Nikos asked for both before closing it, and for every finding to be fixed. Each bug has a test that failed first, but for the frozen window, which was measured in the real app.
+
+  **Fixed:**
+  - **A lone brace in a title broke the BibTeX file.** BibTeX counts a brace even after a backslash, so the papers after it were lost: of 43 papers with awkward titles, a reader found 19. Each brace now gets an unseen partner, as Zotero writes it ([12](12-export-formats.md)).
+  - **The window froze while a command waited for the vault,** during a long import for example, and Cancel waited with it: 7.4 s, now 0.06 s. What Settings reads, and Try again, wait on a thread of their own.
+  - What you type in a setting while it's being kept stays. The kept value replaced it.
+  - A pane's edge let go of by Windows, as with touch, no longer follows the pointer.
+  - The Leads layer's switch reads its own value, not the whole map.
+  - "1 paper", "3 papers" is written in one place (`some` in `app/src/lib/format.ts`), and the log is read in one (`oplog::all`), for an export too.
+  - **No image is left behind,** as D221 wanted. One that couldn't be attached takes its file with it. An import notes on this device which images it will copy, so what a power cut leaves goes when BioVault next starts. Only a power cut in the very moment you attach an image can still leave that one. The sweep takes only what the vault's own log or that note names: after you move a damaged vault's file away, the folder holds that vault's images.
+  - **A drive that stops answering keeps the window open for 10 seconds at most.** Then it closes, and what was half-written may stay on that drive.
+  - Four of the interface's tests failed now and then on a busy computer, since each looked a moment too early. They wait for what they need now; the app was right each time.
+
+  **Tried with awkward text** (quotes, HTML, wiki links, Windows' reserved names, dates, emoji, line ends of other systems) in every field of 43 papers and leads, through all four exports: each of the 86 notes' properties parse, no title becomes a number or a date, no two files share a name, and BibTeX and RIS give all 43 papers. The purge removes 1,000 papers, their findings and links in 0.04 s.
+
+  **Kept as it is:** `[[…]]` in your own text stays a link in the notes: it is written as you typed it ([12](12-export-formats.md)).
+
+  Refines D221, D236, D242, D252.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

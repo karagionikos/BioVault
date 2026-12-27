@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, type Setting } from "../bindings.gen";
-import { notKept } from "../lib/kept";
+import { kept as keepOrSay, notKept } from "../lib/kept";
 
 /** How long "Saved" shows. */
 const SAID = 5000;
@@ -18,7 +18,14 @@ export function useKept(
   const [error, setError] = useState<string | null>(null);
   const last = useRef(kept);
   const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
   const change = (to: string) => {
     setValue(to);
     setSaved(false);
@@ -41,11 +48,13 @@ export function useKept(
     try {
       await commands.setSetting(setting, now || null);
     } catch (why) {
-      setError(notKept(why));
+      // Settings has closed since: the shell's toast says it, with Retry (D159).
+      if (here.current) setError(notKept(why));
+      else void keepOrSay(() => commands.setSetting(setting, now || null));
       return false;
     }
     last.current = now;
-    setValue(now);
+    setValue((typed) => (typed === value ? now : typed)); // you may have typed on meanwhile
     setError(null);
     setSaved(true);
     window.clearTimeout(timer.current);

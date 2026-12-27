@@ -26,6 +26,10 @@ export const searchedSources: Source[] = ["PubMed", "EuropePmc", "OpenAlex"];
 /** Every count in English grouping: "1,284" (D160). */
 export const count = (n: number) => new Intl.NumberFormat("en").format(n);
 
+/** "1 paper", "66 papers". */
+export const some = (n: number, one: string, many = `${one}s`) =>
+  `${count(n)} ${n === 1 ? one : many}`;
+
 /** "3 Dec 2026", as the Inbox row says when a paper was saved. (The bindings type a time as
  *  `number | null`, since a JSON number can't be NaN.) */
 export const day = (ms: number | null) =>
