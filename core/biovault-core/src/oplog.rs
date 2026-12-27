@@ -5,7 +5,7 @@
 use std::{fmt, str::FromStr};
 
 use rusqlite::{
-    OptionalExtension, Transaction,
+    Connection, OptionalExtension, Transaction,
     types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, Value as Sql, ValueRef},
 };
 use serde::Deserialize;
@@ -103,10 +103,12 @@ pub enum Kind {
     Category,
     /// Append-only: what you answered to a suggestion (D66).
     SuggestionEvent,
+    /// The vault's settings (src/settings.rs): one row, with the nil id, that takes only `set_field`.
+    Setting,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Paper,
         Kind::Finding,
         Kind::Block,
@@ -115,6 +117,7 @@ impl Kind {
         Kind::Attachment,
         Kind::Category,
         Kind::SuggestionEvent,
+        Kind::Setting,
     ];
 
     pub fn table(self) -> &'static str {
@@ -127,6 +130,7 @@ impl Kind {
             Kind::Attachment => "attachment",
             Kind::Category => "category",
             Kind::SuggestionEvent => "suggestion_event",
+            Kind::Setting => "setting",
         }
     }
 }
@@ -210,20 +214,46 @@ pub struct Op {
 /// Stores `op` and applies it, inside the caller's transaction: if applying fails, the caller's
 /// rollback leaves neither the op nor its change behind.
 pub(crate) fn record(tx: &Transaction, op: &Op) -> Result<()> {
-    tx.execute(
+    log(tx, op)?;
+    apply(tx, op)
+}
+
+/// Stores `op`, already applied.
+pub(crate) fn log(tx: &Transaction, op: &Op) -> Result<()> {
+    let mut stmt = tx.prepare_cached(
         "INSERT INTO op_log (id, kind, entity, action, field, value, base)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        (
-            &op.id,
-            op.kind.table(),
-            op.entity.to_string(),
-            op.action.as_str(),
-            &op.field,
-            op.value.to_string(),
-            &op.base,
-        ),
     )?;
-    apply(tx, op)
+    stmt.execute((
+        &op.id,
+        op.kind.table(),
+        op.entity.to_string(),
+        op.action.as_str(),
+        &op.field,
+        op.value.to_string(),
+        &op.base,
+    ))?;
+    Ok(())
+}
+
+/// The whole log, in clock order.
+pub(crate) fn all(conn: &Connection) -> Result<Vec<Op>> {
+    let mut stmt = conn
+        .prepare("SELECT id, kind, entity, action, field, value, base FROM op_log ORDER BY id")?;
+    let mut rows = stmt.query([])?;
+    let mut ops = Vec::new();
+    while let Some(row) = rows.next()? {
+        ops.push(Op {
+            id: row.get(0)?,
+            kind: row.get_ref(1)?.as_str()?.parse()?,
+            entity: row.get_ref(2)?.as_str()?.parse()?,
+            action: row.get_ref(3)?.as_str()?.parse()?,
+            field: row.get(4)?,
+            value: serde_json::from_str(row.get_ref(5)?.as_str()?)?,
+            base: row.get(6)?,
+        });
+    }
+    Ok(ops)
 }
 
 /// Columns an op never names: the base columns (filled in from the op itself) and `owner_id`.
@@ -240,7 +270,12 @@ const BASE: [&str; 6] = [
 pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
     let table = op.kind.table();
     let id = op.entity.to_string();
-    if (op.kind == Kind::SuggestionEvent) != (op.action == Action::Append) {
+    let takes = match op.kind {
+        Kind::SuggestionEvent => op.action == Action::Append,
+        Kind::Setting => op.action == Action::SetField,
+        _ => op.action != Action::Append,
+    };
+    if !takes {
         return Err(format!("{table} takes no {}", op.action.as_str()).into());
     }
     let changed = match op.action {
@@ -274,8 +309,8 @@ pub(crate) fn apply(tx: &Transaction, op: &Op) -> Result<()> {
         Action::SetField => {
             let field = op.field.as_deref().ok_or("set_field: no field named")?;
             check_field(tx, op.kind, field)?;
-            if op.kind == Kind::Category && field == "parent_id" {
-                check_cycle(tx, &id, op.value.as_str())?;
+            if let Some(name) = ring(tx, op)? {
+                return Err(format!("Can't move {name} into its own sub-category").into());
             }
             let sql = format!("UPDATE {table} SET \"{field}\" = ?1, updated_at = ?2 WHERE id = ?3");
             tx.execute(&sql, (sql_value(&op.value), &op.id, &id))?
@@ -381,10 +416,14 @@ fn apply_member(tx: &Transaction, op: &Op) -> Result<usize> {
     Ok(exists as usize)
 }
 
-/// No category ends up inside itself (docs/05 § Category tree moves): refused here, so it holds
-/// for an op from another device too.
-fn check_cycle(tx: &Transaction, id: &str, parent: Option<&str>) -> Result<()> {
-    let inside: Option<String> = tx
+/// The name of the category this op would put inside itself (docs/05 § Category tree moves). `apply`
+/// refuses such an op, whatever wrote it; one that comes with others' ops is skipped.
+pub(crate) fn ring(tx: &Transaction, op: &Op) -> Result<Option<String>> {
+    if op.kind != Kind::Category || op.field.as_deref() != Some("parent_id") {
+        return Ok(None);
+    }
+    let (id, parent) = (op.entity.to_string(), op.value.as_str());
+    Ok(tx
         .query_row(
             "WITH RECURSIVE up (id) AS (
                  VALUES (?2) UNION SELECT c.parent_id FROM category c JOIN up ON c.id = up.id
@@ -393,11 +432,7 @@ fn check_cycle(tx: &Transaction, id: &str, parent: Option<&str>) -> Result<()> {
             (id, parent),
             |row| row.get(0),
         )
-        .optional()?;
-    match inside {
-        Some(name) => Err(format!("Can't move {name} into its own sub-category").into()),
-        None => Ok(()),
-    }
+        .optional()?)
 }
 
 /// SQL: block `b` has more in it than spaces and empty lines. A macro, for `concat!`.
@@ -454,7 +489,7 @@ fn derive_status(tx: &Transaction, op: &Op) -> Result<()> {
 
 /// An op may write the table's own columns, except the base ones and derived ones. Field names
 /// go into SQL text, so this check is also what keeps an op from injecting SQL.
-fn check_field(tx: &Transaction, kind: Kind, field: &str) -> Result<()> {
+pub(crate) fn check_field(tx: &Transaction, kind: Kind, field: &str) -> Result<()> {
     // Generated columns (link.directed) aren't listed by table_info, so they're refused too.
     let exists: bool = tx.query_row(
         "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2",

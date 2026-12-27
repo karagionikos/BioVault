@@ -30,6 +30,7 @@ import { LinkPopover } from "./LinkPopover";
 import { measure } from "./text";
 import { num } from "./tokens";
 import { usePlaces } from "./usePlaces";
+import { APP } from "../lib/app";
 
 /** A dot or a node to open: a paper, at a finding, or a lead. */
 export type MapEnd = { kind: "paper" | "lead"; id: string; finding?: string };
@@ -114,7 +115,7 @@ export function MapView({
   const failed = useCallback(
     () =>
       shell.toast({
-        text: "Couldn't save where your dots are. They're still here until you close BioVault.",
+        text: `Couldn't save where your dots are. They're still here until you close ${APP}.`,
         icon: "error",
       }),
     [shell],

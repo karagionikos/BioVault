@@ -123,12 +123,13 @@ const core = vi.hoisted(() => {
     appState: vi.fn(() =>
       Promise.resolve({
         vault_error: null,
-        schema_version: 1,
         counts: { papers: 3, inbox: 1, last_saved: null },
-        settings_needed: false,
+        version: "0.8.0",
+        name: null,
+        setup: "Done",
       }),
     ),
-    settings: vi.fn(() => Promise.resolve({ saved: { email: "a" }, draft: null })),
+    settings: vi.fn(() => Promise.resolve({ email: "a", refused: [] })),
     online: vi.fn(() => Promise.resolve(true)),
     recentSearches: vi.fn(() => Promise.resolve([])),
     search: vi.fn(() => Promise.resolve(null)),
@@ -233,6 +234,8 @@ const core = vi.hoisted(() => {
       detailsEvent: on("detailsEvent"),
       searchEvent: on("searchEvent"),
       lookupEvent: on("lookupEvent"),
+      exportEvent: on("lookupEvent"),
+      importEvent: on("lookupEvent"),
       readingEvent: on("readingEvent"),
     },
   };

@@ -179,14 +179,14 @@ pub(crate) fn add(
     w.op(Kind::Paper, paper, Action::AddMember, set, member, None)
 }
 
-struct Found {
-    name: String,
-    parent: Option<Uuid>,
-    deleted_at: Option<Hlc>,
+pub(crate) struct Found {
+    pub name: String,
+    pub parent: Option<Uuid>,
+    pub deleted_at: Option<Hlc>,
 }
 
 /// A category, live or in Trash.
-fn find(conn: &Connection, id: Uuid) -> Result<Option<Found>> {
+pub(crate) fn find(conn: &Connection, id: Uuid) -> Result<Option<Found>> {
     let sql = "SELECT name, parent_id, deleted_at FROM category WHERE id = ?1";
     let found = conn.query_row(sql, [id.to_string()], |row| {
         Ok(Found {
@@ -227,6 +227,62 @@ fn bring_back(w: &mut Writer, id: Uuid) -> Result<CategoryRestored> {
         name: found.name,
         renamed: None,
     })
+}
+
+/// The sub-categories that went to Trash with this one: later than it, in the same go (`delete`).
+pub(crate) fn went_with(conn: &Connection, id: Uuid) -> Result<Vec<Uuid>> {
+    let deleted_at = find(conn, id)?.and_then(|c| c.deleted_at);
+    ids(
+        conn,
+        "WITH RECURSIVE sub (id) AS (
+             SELECT id FROM category WHERE parent_id = ?1 AND deleted_at > ?2 UNION
+             SELECT c.id FROM category c JOIN sub ON c.parent_id = sub.id
+             WHERE c.deleted_at > ?2
+         ) SELECT id FROM sub",
+        (id.to_string(), deleted_at),
+    )
+}
+
+/// The papers out of Trash in any of these categories, each once.
+pub(crate) fn papers_in(conn: &Connection, categories: &[Uuid]) -> Result<HashSet<Uuid>> {
+    let mut papers = HashSet::new();
+    for category in categories {
+        papers.extend(ids(
+            conn,
+            "SELECT p.id FROM membership m JOIN paper p ON p.id = m.paper_id
+             WHERE m.category_id = ?1 AND p.deleted_at IS NULL",
+            [category.to_string()],
+        )?);
+    }
+    Ok(papers)
+}
+
+/// Moves a category and everything under it to Trash: how many that is.
+pub(crate) fn delete(w: &mut Writer, id: Uuid) -> Result<u32> {
+    let all = ids(
+        &w.tx,
+        "WITH RECURSIVE sub (id) AS (
+             VALUES (?1) UNION
+             SELECT c.id FROM category c JOIN sub ON c.parent_id = sub.id
+             WHERE c.deleted_at IS NULL
+         ) SELECT id FROM sub",
+        [id.to_string()],
+    )?;
+    // The category itself first: `went_with` tells by the dates what went with it.
+    for id in &all {
+        w.delete(Kind::Category, *id)?;
+    }
+    Ok(all.len() as u32)
+}
+
+/// Brings a category back with what went with it (`Vault::restore_category`).
+pub(crate) fn restore(w: &mut Writer, id: Uuid) -> Result<CategoryRestored> {
+    let with_it = went_with(&w.tx, id)?;
+    let restored = bring_back(w, id)?;
+    for id in with_it {
+        w.restore(Kind::Category, id)?;
+    }
+    Ok(restored)
 }
 
 fn processed(conn: &Connection) -> Result<u32> {
@@ -312,22 +368,9 @@ impl Vault {
     pub fn delete_category(&mut self, id: Uuid) -> Result<CategoryDeleted> {
         self.transact(|w| {
             w.check_live(Kind::Category, id)?;
-            let all = ids(
-                &w.tx,
-                "WITH RECURSIVE sub (id) AS (
-                     VALUES (?1) UNION
-                     SELECT c.id FROM category c JOIN sub ON c.parent_id = sub.id
-                     WHERE c.deleted_at IS NULL
-                 ) SELECT id FROM sub",
-                [id.to_string()],
-            )?;
             let before = processed(&w.tx)?;
-            // The category itself first: `restore_category` tells by the dates what went with it.
-            for id in &all {
-                w.delete(Kind::Category, *id)?;
-            }
             Ok(CategoryDeleted {
-                categories: all.len() as u32,
+                categories: delete(w, id)?,
                 papers_back: before - processed(&w.tx)?,
             })
         })
@@ -336,23 +379,7 @@ impl Vault {
     /// Brings a category back with the sub-categories that went to Trash with it, not ones deleted
     /// before (D181). Deleting never touched its papers' memberships, so they're back too.
     pub fn restore_category(&mut self, id: Uuid) -> Result<CategoryRestored> {
-        self.transact(|w| {
-            let deleted_at = find(&w.tx, id)?.and_then(|c| c.deleted_at);
-            let with_it = ids(
-                &w.tx,
-                "WITH RECURSIVE sub (id) AS (
-                     SELECT id FROM category WHERE parent_id = ?1 AND deleted_at > ?2 UNION
-                     SELECT c.id FROM category c JOIN sub ON c.parent_id = sub.id
-                     WHERE c.deleted_at > ?2
-                 ) SELECT id FROM sub",
-                (id.to_string(), deleted_at),
-            )?;
-            let restored = bring_back(w, id)?;
-            for id in with_it {
-                w.restore(Kind::Category, id)?;
-            }
-            Ok(restored)
-        })
+        self.transact(|w| restore(w, id))
     }
 
     pub fn add_to_category(&mut self, paper: Uuid, category: Uuid) -> Result<()> {

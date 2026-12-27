@@ -53,11 +53,12 @@ beforeEach(() => {
   answer("leads", () => []);
   answer("appState", () => ({
     vault_error: null,
-    schema_version: 1,
     counts: { papers: data.papers.length, inbox: 1, last_saved: null },
-    settings_needed: false,
+    version: "0.8.0",
+    name: null,
+    setup: "Done",
   }));
-  answer("settings", () => ({ saved: { email: "a" }, draft: null }));
+  answer("settings", () => ({ email: "a", refused: [] }));
   answer("online", () => true);
   answer("recentSearches", () => []);
   answer("reading", () => ({ model: true, read: 3, total: 3 }));
@@ -555,8 +556,8 @@ describe("by keyboard alone (D171)", () => {
     fireEvent.keyDown(dock, { key: "t" });
     expect(screen.queryByText("Tidied up")).toBeNull();
     fireEvent.keyDown(document.body, { key: "?" });
-    const list = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
-    expect(within(list).getByText("On the map: Tidy up")).toBeTruthy();
+    const list = await screen.findByRole("tabpanel", { name: "Keyboard shortcuts" });
+    expect(within(list).getByText("Tidy up")).toBeTruthy();
   });
 });
 

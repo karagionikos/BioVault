@@ -25,6 +25,7 @@ import {
   day,
   isRetracted,
   list,
+  fixAt,
   needsYou,
   noticeLink,
   openIn,
@@ -63,6 +64,8 @@ import { LinksSection } from "./Links";
 import { LinkTo } from "./LinkTo";
 import { RelatedSection } from "./Related";
 import { MenuButton, type MenuItem } from "./overlays";
+import { kept } from "../lib/kept";
+import { APP } from "../lib/app";
 
 export type ViewTarget =
   { kind: "preview"; record: SourceRecord; match: Match | null } | { kind: "paper"; id: string };
@@ -111,7 +114,8 @@ function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): 
       icon: "delete",
       danger: true,
       separatorBefore: true,
-      onSelect: () => void commands.deletePaper(paper.id).then(() => on.deleted?.(paper.id)),
+      onSelect: () =>
+        void kept(() => commands.deletePaper(paper.id)).then(() => on.deleted?.(paper.id)),
     });
   return more;
 }
@@ -361,14 +365,14 @@ export function PaperView({
     },
   ];
   const deleteFinding = (finding: string) =>
-    void commands.deleteFinding(finding).then(() => {
+    void kept(() => commands.deleteFinding(finding)).then(() => {
       addFinding.current?.focus();
       shell.toast({
         text: "Deleted a finding",
         action: {
           label: "Undo",
           undo: true,
-          run: () => void commands.restoreFinding(finding),
+          run: () => void kept(() => commands.restoreFinding(finding)),
         },
       });
     });
@@ -482,7 +486,7 @@ export function PaperView({
             <FreeCopyLine
               paper={paper}
               emailSaved={shell.emailSaved}
-              onSettings={shell.openSettings}
+              onSettings={() => shell.openSettings(fixAt("Unpaywall"))}
             />
           )}
           <PanelLabels
@@ -491,7 +495,8 @@ export function PaperView({
             own={paper?.own}
             onSet={
               paper
-                ? (label: LabelKind, value) => void commands.setLabel(paper.id, label, value)
+                ? (label: LabelKind, value) =>
+                    void kept(() => commands.setLabel(paper.id, label, value))
                 : undefined
             }
           />
@@ -641,8 +646,8 @@ function Notices({
         <Icon name="error" />
         <span>
           {retraction === "retracted"
-            ? "A source BioVault checks lists this paper as retracted."
-            : "A source BioVault checks lists this preprint as withdrawn."}
+            ? `A source ${APP} checks lists this paper as retracted.`
+            : `A source ${APP} checks lists this preprint as withdrawn.`}
         </span>
         {link && (
           <button
@@ -708,8 +713,8 @@ function Notices({
   if (lookup?.done && lookup.failed.length) {
     const failed = lookup.failed;
     const fixes = failed
-      .map(needsYou)
-      .filter((f): f is string => !!f && f !== "Free copies need a contact email");
+      .map((f) => ({ source: f.source, fix: needsYou(f) }))
+      .filter(({ fix }) => fix && fix !== "Free copies need a contact email");
     const reach = failed.filter((f) => !needsYou(f));
     if (allOffline(failed)) {
       notices.push(
@@ -718,13 +723,17 @@ function Notices({
         </Notice>,
       );
     } else {
-      fixes.forEach((fix) =>
+      fixes.forEach(({ source, fix }) =>
         notices.push(
           <Notice
             key={fix}
             tone="warning"
             actions={
-              <button type="button" className="text-button" onClick={shell.openSettings}>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => shell.openSettings(fixAt(source))}
+              >
                 Sources and keys
               </button>
             }

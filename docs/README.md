@@ -24,7 +24,7 @@ BioVault is a personal research vault for life-science and health research. It r
 | 10 | [Roadmap](10-roadmap.md) | Phases 0–4, milestones M1/M2, hour estimates, the carry-overs, open items |
 | 11 | [Risks](11-risks.md) | Risk register with mitigations |
 | 12 | [Export formats](12-export-formats.md) | What each export holds, field by field; what an import checks and refuses |
-| — | [Decision log](decision-log.md) | Every decision, numbered D1–D245, grouped by where it was made: the interview (D1–D79), repo setup, Spike 0, each P1 step, the design sittings and their checkpoints, the usability fixes, and the reviews of finished steps |
+| — | [Decision log](decision-log.md) | Every decision, numbered D1–D251, grouped by where it was made: the interview (D1–D79), repo setup, Spike 0, each P1 step, the design sittings and their checkpoints, the usability fixes, and the reviews of finished steps |
 | — | [Decision records](decisions/) | Short ADRs for the ten decisions that shape everything else |
 
 ## The design in one diagram

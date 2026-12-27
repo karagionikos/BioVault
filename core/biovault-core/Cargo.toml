@@ -9,7 +9,8 @@ publish = false
 # SQLite compiled in (FTS5 included), so both devices run the same version.
 rusqlite = { version = "0.43", features = ["bundled"] }
 uuid = { version = "1.29", features = ["v7", "serde"] }
-serde_json = "1"
+# An import reads a suggestion's score back from text: it must be the same number to the last bit.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", features = ["derive"] }
 # The types the interface sees derive specta::Type; biovault-tauri exports them (docs/04).
 specta = { version = "=2.0.0-rc.29", features = ["derive", "uuid1"] }
@@ -27,3 +28,5 @@ ureq = "3.5"
 sha2 = "0.10"
 # PubMed's efetch answers only in XML.
 roxmltree = "0.21"
+# Your whole vault's zip (docs/12). Deflate alone, in Rust: no C libraries, no encryption.
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }

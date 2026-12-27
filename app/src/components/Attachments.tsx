@@ -14,6 +14,7 @@ import { addItems, type AddRequest } from "./attachmentMenu";
 import { WordsField } from "./Links";
 import { MenuButton, Tip, type MenuItem } from "./overlays";
 import { ADD, useRowGrid } from "./rowGrid";
+import { APP } from "../lib/app";
 
 const notALink = "That isn't a link. A link starts with http:// or https://.";
 const takes = Object.keys(imageTypes).join(",");
@@ -344,8 +345,7 @@ export function AttachmentRows({
           </Notice>
         ) : (
           <Notice key={n.key} tone="danger">
-            {n.file.name} isn't an image. BioVault takes PNG, JPEG, WebP and GIF here; PDFs come
-            later.
+            {n.file.name} isn't an image. {APP} takes PNG, JPEG, WebP and GIF here; PDFs come later.
           </Notice>
         ),
       )}

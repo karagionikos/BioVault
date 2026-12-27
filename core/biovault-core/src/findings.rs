@@ -159,12 +159,45 @@ fn blocks_of(
     )
 }
 
+/// The paper a finding belongs to, and whether the finding itself is in Trash.
+pub(crate) fn home(conn: &Connection, finding: Uuid) -> Result<Option<(Uuid, bool)>> {
+    let mut stmt =
+        conn.prepare_cached("SELECT paper_id, deleted_at IS NOT NULL FROM finding WHERE id = ?1")?;
+    let home = stmt.query_row([finding.to_string()], |row| {
+        let trashed = row.get(1)?;
+        Ok(id_at(row, 0)?.map(|paper| (paper, trashed)))
+    });
+    Ok(home.optional()?.flatten())
+}
+
 /// The paper a finding out of Trash belongs to.
 pub(crate) fn paper_of(conn: &Connection, finding: Uuid) -> Result<Option<Uuid>> {
-    let mut stmt =
-        conn.prepare_cached("SELECT paper_id FROM finding WHERE id = ?1 AND deleted_at IS NULL")?;
-    let paper = stmt.query_row([finding.to_string()], |row| id_at(row, 0));
-    Ok(paper.optional()?.flatten())
+    let home = home(conn, finding)?.filter(|(_, trashed)| !trashed);
+    Ok(home.map(|(paper, _)| paper))
+}
+
+/// A finding's place among its paper's, from 1; one in Trash, the place it would come back to.
+pub(crate) fn number(conn: &Connection, finding: Uuid) -> Result<u32> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT 1 + count(f.id) FROM finding me LEFT JOIN finding f
+             ON f.paper_id = me.paper_id AND f.deleted_at IS NULL
+             AND (f.\"order\", f.id) < (me.\"order\", me.id)
+         WHERE me.id = ?1",
+    )?;
+    Ok(stmt.query_row([finding.to_string()], |row| row.get(0))?)
+}
+
+/// What speaks for a finding, its takeaway or, while that is empty, its key result, and whether
+/// that's your words.
+pub(crate) fn says(finding: &Finding) -> (String, bool) {
+    let words = |kind| {
+        let block = finding.blocks.iter().find(|b| b.kind == kind);
+        block.map_or("", |b| b.text.trim())
+    };
+    match words(BlockKind::Takeaway) {
+        "" => (words(BlockKind::KeyResult).to_owned(), false),
+        takeaway => (takeaway.to_owned(), true),
+    }
 }
 
 /// The finding a block belongs to, or the paper a finding does.

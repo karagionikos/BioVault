@@ -157,7 +157,8 @@ export function trapTab(
   root: HTMLElement | null,
 ) {
   if (e.key !== "Tab") return;
-  const items = focusables(root);
+  // Only what Tab stops at: a list of tabs or a set of choices has one.
+  const items = focusables(root).filter((el) => el.tabIndex >= 0);
   if (!items.length) return;
   const [first, last] = [items[0], items[items.length - 1]];
   const at = document.activeElement;

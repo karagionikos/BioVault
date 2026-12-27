@@ -49,7 +49,7 @@ fn recorded(url: &str) -> String {
 
 /// Plays back `fixtures/sources/`. A request that wasn't recorded fails, so a test notices when a
 /// client's requests change. While `offline` is on, requests to `host` fail as without a network;
-/// while `slow` is on, they answer after 300 ms.
+/// while `slow` is on, they answer after a second.
 struct Replay {
     index: BTreeMap<String, Option<String>>,
     calls: AtomicUsize,
@@ -85,7 +85,7 @@ impl Http for Replay {
                 return Err(failed(Failure::Offline, "offline".into()));
             }
             if self.slow.load(Ordering::SeqCst) {
-                thread::sleep(Duration::from_millis(300));
+                thread::sleep(Duration::from_secs(1));
             }
         }
         match self.index.get(&recorded(url)) {
@@ -408,7 +408,7 @@ fn a_slow_source_times_out_and_can_be_retried_alone() {
     };
     let mut sources =
         Sources::open(Path::new(":memory:"), Box::new(Arc::clone(&replay)), config).unwrap();
-    sources.limit = Duration::from_millis(250);
+    sources.limit = Duration::from_millis(800);
     let sources = Arc::new(sources);
     let (search_, updates) = search(&sources);
     let last = updates.last().unwrap();
@@ -420,7 +420,7 @@ fn a_slow_source_times_out_and_can_be_retried_alone() {
         [(Source::EuropePmc, Failure::TimedOut)]
     );
     let before = last.results.clone();
-    thread::sleep(Duration::from_millis(300)); // the late answer arrives and is dropped
+    thread::sleep(Duration::from_millis(400)); // the late answer arrives and is dropped
     assert_eq!(search_.lock().unwrap().update().results.len(), before.len());
 
     replay.slow.store(false, Ordering::SeqCst);

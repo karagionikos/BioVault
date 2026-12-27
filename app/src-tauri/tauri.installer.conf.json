@@ -1,10 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "build": {
-    "beforeBuildCommand": "node scripts/models.ts && npm run build"
+    "beforeBuildCommand": "node scripts/models.ts && node scripts/notices.ts && npm run build"
   },
   "bundle": {
     "resources": {
+      "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
       "../../models/specter2-proximity-int8.onnx": "models/specter2-proximity-int8.onnx",
       "../../models/specter2-adhoc_query-int8.onnx": "models/specter2-adhoc_query-int8.onnx",
       "../../models/tokenizer.json": "models/tokenizer.json",

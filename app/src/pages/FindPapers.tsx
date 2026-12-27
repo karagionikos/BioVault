@@ -34,6 +34,7 @@ import {
   couldntReach,
   firstAuthorYear,
   list,
+  fixAt,
   needsYou,
   scholarLink,
   searchedSources,
@@ -52,7 +53,8 @@ import {
   type Filters,
 } from "../lib/results";
 import { shownStatus } from "../lib/processing";
-import { useMoments, useShell, useVault } from "../state";
+import { searchesChanged, useMoments, useShell, useVault } from "../state";
+import { kept } from "../lib/kept";
 
 // Each search's number, chosen here before the core is asked, so its updates are known however
 // fast they come: a search answered from the cache can report before the command returns.
@@ -130,7 +132,12 @@ export function FindPapers({
   useVault(refreshMarks);
 
   const loadRecent = useCallback(() => void commands.recentSearches().then(setRecent), []);
-  useEffect(loadRecent, [loadRecent]);
+  // Settings can clear it, and bring it back (D236).
+  useEffect(() => {
+    loadRecent();
+    searchesChanged.add(loadRecent);
+    return () => void searchesChanged.delete(loadRecent);
+  }, [loadRecent]);
   useEffect(() => {
     if (active) input.current?.focus();
   }, [active, focusKey]);
@@ -550,7 +557,11 @@ export function FindPapers({
                 key={`fix-${f.source}`}
                 tone="warning"
                 actions={
-                  <button type="button" className="text-button" onClick={shell.openSettings}>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => shell.openSettings(fixAt(f.source))}
+                  >
                     Sources and keys
                   </button>
                 }
@@ -804,7 +815,7 @@ function Before({
         <button
           type="button"
           className="button quiet small"
-          onClick={() => void commands.clearSearches().then(onChange)}
+          onClick={() => void kept(() => commands.clearSearches()).then(onChange)}
         >
           Clear
         </button>
@@ -829,7 +840,7 @@ function Before({
                 type="button"
                 className="button quiet icon-only small remove"
                 aria-label={`Remove this search: ${r.query}`}
-                onClick={() => void commands.forgetSearch(r.query).then(onChange)}
+                onClick={() => void kept(() => commands.forgetSearch(r.query)).then(onChange)}
               >
                 <Icon name="close" />
               </button>

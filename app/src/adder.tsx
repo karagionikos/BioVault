@@ -14,6 +14,7 @@ import {
 import { CompareDialog } from "./dialogs/CompareDialog";
 import { allOffline } from "./lib/format";
 import { useShell, type Shell } from "./state";
+import { kept } from "./lib/kept";
 
 export const idNames: Record<Identifier["kind"], string> = {
   Doi: "DOI",
@@ -45,7 +46,7 @@ export function trashedToast(shell: Shell, id: string, restored: () => void) {
     action: {
       label: "Undo",
       undo: true,
-      run: () => void commands.restorePaper(id).then(restored),
+      run: () => void kept(() => commands.restorePaper(id)).then(restored),
     },
   });
 }
@@ -67,7 +68,7 @@ export function savedToast(
       label: "Undo",
       undo: true,
       run: () =>
-        void commands.deletePaper(id).then(() => {
+        void kept(() => commands.deletePaper(id)).then(() => {
           undone?.();
           trashedToast(shell, id, () => shell.go("inbox", { paper: id }));
         }),
@@ -154,7 +155,7 @@ export function useAdder(onSaved?: () => void) {
       onCancel={() => setCompare(null)}
       onDifferent={() => {
         setCompare(null);
-        void commands.saveResult(compare.record, false).then((saved) => {
+        void kept(() => commands.saveResult(compare.record, false)).then((saved) => {
           onSaved?.();
           savedToast(shell, saved);
           shell.go("inbox", { paper: saved });
@@ -162,7 +163,7 @@ export function useAdder(onSaved?: () => void) {
       }}
       onSame={() => {
         setCompare(null);
-        void commands.joinResult(compare.id, compare.record).then(() => {
+        void kept(() => commands.joinResult(compare.id, compare.record)).then(() => {
           onSaved?.();
           shell.toast({ text: "Joined with the paper in your vault", icon: "check" });
           shell.go("inbox", { paper: compare.id });

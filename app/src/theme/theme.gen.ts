@@ -118,6 +118,7 @@ export const css = `:root {
   --size-panel-max: 760px;
   --size-list-pane: 400px;
   --size-list-pane-min: 320px;
+  --size-list-pane-max: 480px;
   --size-map-min: 240px;
   --size-page-max: 1248px;
   --size-resize-hit: 8px;
@@ -131,6 +132,8 @@ export const css = `:root {
   --size-toast: 360px;
   --size-dialog: 480px;
   --size-dialog-l: 640px;
+  --size-dialog-xl: 800px;
+  --size-dialog-xl-height: 720px;
   --size-home-blur: 6px;
   --map-paper-radius: 6px;
   --map-paper-max-radius: 14px;

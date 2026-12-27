@@ -4,10 +4,15 @@
 //! interface re-queries the vault when `VaultChanged` arrives (docs/04).
 
 use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex, PoisonError, mpsc},
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError, TryLockError,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
@@ -15,12 +20,15 @@ use biovault_core::{
     attachments::Attachment,
     categories::{CategoryDeleted, CategoryNode, CategoryRestored},
     db::SCHEMA_VERSION,
+    errors,
+    export::{ExportFormat, Exported, Job},
     find::VaultFound,
     findings::{Block, BlockKind, Finding, Processing},
     identity::{self, Identifier, Input, Recognized, Same},
+    import::{self, Checked, ImportCheck, Imported},
     leads::Lead,
     links::{Link, LinkMade, LinkTarget, LinkType, NodeRef},
-    local::{RecentSearch, Settings},
+    local::RecentSearch,
     map::{Placed, VaultMap},
     ml::{
         reader::{Reader, Shared},
@@ -29,8 +37,11 @@ use biovault_core::{
     oplog::Kind,
     papers::{Counts, FieldError, LabelKind, ManualPaper, Match, Paper, PaperRow},
     related::{Reading, RelatedItem, Shown, SuggestedIn},
-    sources::{Record, Search, SearchUpdate, Source, SourceError, Sources, Web},
+    settings::{Setting, SettingsForm, SetupStep},
+    sources::{Failure, Record, Search, SearchUpdate, Source, SourceError, Sources, Web},
+    stats::{Holdings, Stats},
     suggest::{SuggestionSource, Suggestions},
+    trash::{Restored, TrashItem, TrashRef},
     vault::Vault,
 };
 use serde::{Deserialize, Serialize};
@@ -54,6 +65,37 @@ pub struct Core {
     search: Mutex<Option<(u32, Arc<Mutex<Search>>)>>,
     /// SPECTER2, reading the vault on a thread of its own.
     reader: Reader,
+    /// The sources that refused their key, until it changes (D159).
+    refused: Mutex<Vec<Source>>,
+    exporting: Running,
+    importing: Running,
+    /// Where each format's last export went since BioVault started.
+    exported: Mutex<HashMap<ExportFormat, PathBuf>>,
+    /// The zip that was checked last, until it's imported or let go of.
+    checked: Mutex<Option<Checked>>,
+}
+
+/// An export, or an import: one at a time, and whether it was told to stop.
+#[derive(Default)]
+struct Running {
+    one: Mutex<()>,
+    stop: AtomicBool,
+}
+
+impl Running {
+    fn start(&self) -> Answer<MutexGuard<'_, ()>> {
+        let one = match self.one.try_lock() {
+            Ok(one) => one,
+            Err(TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(TryLockError::WouldBlock) => return Err("one is running already".into()),
+        };
+        self.stop.store(false, Ordering::Relaxed);
+        Ok(one)
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 type Answer<T> = std::result::Result<T, String>;
@@ -61,27 +103,61 @@ type Answer<T> = std::result::Result<T, String>;
 impl Core {
     /// Runs `f` on the open vault; the interface hears why it failed.
     fn with<T>(&self, f: impl FnOnce(&mut Vault) -> biovault_core::Result<T>) -> Answer<T> {
-        let mut guard = self.vault.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = lock(&self.vault);
         let vault = guard.as_mut().map_err(|e| e.clone())?;
-        f(vault).map_err(|e| e.to_string())
+        f(vault).map_err(|e| errors::say(&*e))
     }
 
     fn sources(&self) -> Answer<Arc<Sources>> {
-        let mut sources = self.sources.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut sources = lock(&self.sources);
         if sources.is_none() {
             let config = self.with(|vault| vault.settings())?.config();
             let opened = Sources::open(&self.path, Box::new(Web::default()), config);
-            *sources = Some(Arc::new(opened.map_err(|e| e.to_string())?));
+            *sources = Some(Arc::new(opened.map_err(|e| errors::say(&*e))?));
         }
         Ok(Arc::clone(sources.as_ref().expect("opened above")))
     }
+
+    /// Remembers which of `failed` refused the key they have now, not one you changed meanwhile.
+    fn note_refused(&self, asked: &Arc<Sources>, failed: &[SourceError]) {
+        if !lock(&self.sources)
+            .as_ref()
+            .is_some_and(|now| Arc::ptr_eq(now, asked))
+        {
+            return;
+        }
+        let mut refused = lock(&self.refused);
+        for error in failed {
+            let keyed = [Source::OpenAlex, Source::PubMed].contains(&error.source);
+            if keyed && error.kind == Failure::Rejected && !refused.contains(&error.source) {
+                refused.push(error.source);
+            }
+        }
+    }
+
+    /// The 30-day purge (D241). The interface hears of it when it removed something.
+    fn purge(&self, app: &AppHandle) {
+        if self.with(Vault::purge) == Ok(true) {
+            let _ = VaultChanged.emit(app);
+        }
+    }
+}
+
+fn open_vault(path: &Path) -> Answer<Vault> {
+    let dir = path.parent().unwrap_or(path);
+    std::fs::create_dir_all(dir)
+        .map_err(Into::into)
+        .and_then(|()| Vault::open(path))
+        .map_err(|e| errors::say_unopened(&*e))
 }
 
 /// The Tauri app with the vault opened at startup and the core's commands registered.
 pub fn builder() -> tauri::Builder<tauri::Wry> {
     let specta = bindings();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    #[cfg(not(target_os = "android"))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    builder
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app)?;
@@ -94,20 +170,28 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
                 true => bundled,
                 false => dir.join("models"),
             };
-            let vault = std::fs::create_dir_all(&dir)
-                .map_err(Into::into)
-                .and_then(|()| Vault::open(&path))
-                .map_err(|e| e.to_string());
             app.manage(Core {
-                vault: Mutex::new(vault),
+                vault: Mutex::new(open_vault(&path)),
                 path,
                 sources: Mutex::new(None),
                 search: Mutex::new(None),
                 reader: Reader::new(models),
+                refused: Mutex::default(),
+                exporting: Running::default(),
+                importing: Running::default(),
+                exported: Mutex::default(),
+                checked: Mutex::default(),
             });
             let (wake, woken) = mpsc::channel();
             VaultChanged::listen(app, move |_| {
                 let _ = wake.send(());
+            });
+            let handle = app.handle().clone();
+            thread::spawn(move || {
+                loop {
+                    handle.state::<Core>().purge(&handle);
+                    thread::sleep(Duration::from_secs(60 * 60));
+                }
             });
             let app = app.handle().clone();
             thread::spawn(move || {
@@ -128,8 +212,11 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             inbox,
             paper,
             settings,
-            save_settings,
-            save_settings_draft,
+            set_setting,
+            save_email_draft,
+            finish_setup,
+            retry_vault,
+            show_vault_folder,
             recognize,
             search,
             search_more,
@@ -137,6 +224,7 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             recent_searches,
             forget_search,
             clear_searches,
+            restore_searches,
             check,
             save_result,
             join_result,
@@ -204,13 +292,27 @@ fn bindings() -> tauri_specta::Builder<tauri::Wry> {
             map,
             save_places,
             show_leads,
+            stats,
+            trash,
+            restore_from_trash,
+            undo_restore,
+            holdings,
+            export,
+            cancel_export,
+            show_export,
+            choose_import,
+            import_vault,
+            cancel_import,
+            open_notices,
         ])
         .events(tauri_specta::collect_events![
             VaultChanged,
             SearchEvent,
             DetailsEvent,
             LookupEvent,
-            ReadingEvent
+            ReadingEvent,
+            ExportEvent,
+            ImportEvent
         ])
 }
 
@@ -248,6 +350,30 @@ pub struct LookupEvent {
 #[derive(Clone, Copy, Debug, Serialize, Type, Event)]
 pub struct ReadingEvent(pub Reading);
 
+/// An export started, or moved on: at most four times a second.
+#[derive(Clone, Copy, Debug, Serialize, Type, Event)]
+pub struct ExportEvent {
+    pub format: ExportFormat,
+    /// Bytes for `Vault`, papers for the rest.
+    pub done: f64,
+    pub total: f64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Type)]
+pub enum ImportStep {
+    /// The zip you chose is being read and checked.
+    Checking,
+    Importing,
+}
+
+/// A zip was chosen, or its check or its import moved on: at most four times a second.
+#[derive(Clone, Copy, Debug, Serialize, Type, Event)]
+pub struct ImportEvent {
+    pub step: ImportStep,
+    /// 0 to 100.
+    pub percent: u8,
+}
+
 /// What the shell needs at launch.
 #[derive(Clone, Debug, Serialize, Type)]
 pub struct AppState {
@@ -255,28 +381,41 @@ pub struct AppState {
     pub vault_error: Option<String>,
     pub schema_version: u32,
     pub counts: Option<Counts>,
-    /// The contact email is missing: step 1.3's form opens (D151; the OpenAlex key is optional
-    /// since D178).
-    pub settings_needed: bool,
+    /// The build's own version, "0.1.0" (About).
+    pub version: String,
+    /// Your one name, for Home's greeting and the sidebar's foot (D235).
+    pub name: Option<String>,
+    /// The first run's first unfinished step (D235). `You` until there is an email.
+    pub setup: SetupStep,
 }
 
 #[tauri::command]
-fn app_state(core: State<'_, Core>) -> AppState {
-    let vault = core.with(|vault| Ok((vault.counts()?, vault.settings()?)));
+fn app_state(app: AppHandle, core: State<'_, Core>) -> AppState {
+    let none = AppState {
+        vault_error: None,
+        schema_version: SCHEMA_VERSION,
+        counts: None,
+        version: version(&app),
+        name: None,
+        setup: SetupStep::Done, // no first run without a vault
+    };
+    let vault = core.with(|vault| Ok((vault.counts()?, vault.settings()?.name, vault.setup()?)));
     match vault {
-        Ok((counts, settings)) => AppState {
-            vault_error: None,
-            schema_version: SCHEMA_VERSION,
+        Ok((counts, name, setup)) => AppState {
             counts: Some(counts),
-            settings_needed: settings.email.is_none(),
+            name,
+            setup,
+            ..none
         },
         Err(error) => AppState {
             vault_error: Some(error),
-            schema_version: SCHEMA_VERSION,
-            counts: None,
-            settings_needed: false,
+            ..none
         },
     }
+}
+
+fn version(app: &AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 /// The papers waiting in the Inbox, newest first.
@@ -290,35 +429,76 @@ fn paper(core: State<'_, Core>, id: Uuid) -> Answer<Paper> {
     core.with(|vault| vault.paper(id))
 }
 
-/// Step 1.3's form (D151): what's saved, and the draft Later kept (D161).
-#[derive(Clone, Debug, Serialize, Type)]
-pub struct SettingsForm {
-    pub saved: Settings,
-    pub draft: Option<Settings>,
-}
-
 #[tauri::command]
 fn settings(core: State<'_, Core>) -> Answer<SettingsForm> {
-    core.with(|vault| {
-        Ok(SettingsForm {
-            saved: vault.settings()?,
-            draft: vault.settings_draft()?,
-        })
-    })
+    let mut settings = core.with(|vault| vault.settings())?;
+    settings.refused.clone_from(&lock(&core.refused));
+    Ok(settings)
 }
 
-/// Saves the form; searches use the new email and keys from now on.
+/// Keeps one setting, trimmed, as you leave its field (D236); `null` or nothing left empties it.
+/// Refused, and the old one stays: an email that isn't whole or is empty, a name over 40 characters.
 #[tauri::command]
-fn save_settings(core: State<'_, Core>, settings: Settings) -> Answer<()> {
-    core.with(|vault| vault.save_settings(&settings))?;
-    *core.sources.lock().unwrap_or_else(PoisonError::into_inner) = None;
+fn set_setting(
+    app: AppHandle,
+    core: State<'_, Core>,
+    setting: Setting,
+    value: Option<String>,
+) -> Answer<()> {
+    let (before, now) = write(&app, &core, |vault| {
+        let before = vault.settings()?;
+        vault.set_setting(setting, value.as_deref())?;
+        Ok((before, vault.settings()?))
+    })?;
+    // Searches use the new email and keys from now on.
+    if before != now {
+        *lock(&core.sources) = None;
+    }
+    lock(&core.refused).retain(|source| match source {
+        Source::OpenAlex => before.openalex_api_key == now.openalex_api_key,
+        _ => before.ncbi_api_key == now.ncbi_api_key,
+    });
     Ok(())
 }
 
-/// Later: keeps what was typed on the device, never as a setting (D161).
+/// Later, with an email that isn't whole: kept on the device, never as a setting (D161).
 #[tauri::command]
-fn save_settings_draft(core: State<'_, Core>, settings: Settings) -> Answer<()> {
-    core.with(|vault| vault.save_settings_draft(&settings))
+fn save_email_draft(core: State<'_, Core>, text: Option<String>) -> Answer<()> {
+    core.with(|vault| vault.save_email_draft(text.as_deref()))
+}
+
+/// This step of the first run is done, and so is every one before it (D235).
+#[tauri::command]
+fn finish_setup(app: AppHandle, core: State<'_, Core>, step: SetupStep) -> Answer<()> {
+    write(&app, &core, |vault| vault.finish_setup(step))
+}
+
+/// Try again (D159): opens the vault, as at launch. Refused with the reason, in words to show.
+#[tauri::command]
+fn retry_vault(app: AppHandle, core: State<'_, Core>) -> Answer<()> {
+    {
+        let mut vault = lock(&core.vault);
+        if vault.is_err() {
+            *vault = open_vault(&core.path);
+        }
+        vault.as_ref().map_err(Clone::clone)?;
+    }
+    let _ = VaultChanged.emit(&app);
+    core.purge(&app);
+    Ok(())
+}
+
+/// Shows the folder the vault is in, in File Explorer.
+#[tauri::command]
+fn show_vault_folder(app: AppHandle, core: State<'_, Core>) -> Answer<()> {
+    let folder = core.path.parent().unwrap_or(&core.path);
+    open_path(&app, folder)
+}
+
+fn open_path(app: &AppHandle, path: &Path) -> Answer<()> {
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 /// The identifier typed or pasted text holds (D147, D149).
@@ -335,12 +515,12 @@ fn recognize(text: String, input: Input) -> Recognized {
 fn search(app: AppHandle, core: State<'_, Core>, query: String, number: u32) -> Answer<()> {
     let sources = core.sources()?;
     let search = Arc::new(Mutex::new(Search::new(&query)));
-    *core.search.lock().unwrap_or_else(PoisonError::into_inner) =
-        Some((number, Arc::clone(&search)));
+    *lock(&core.search) = Some((number, Arc::clone(&search)));
     thread::spawn(move || {
         let core = app.state::<Core>();
         let (mut found, mut answered) = (0, false);
         sources.run(&search, &Source::SEARCH, |update| {
+            core.note_refused(&sources, &update.failed);
             found = update.results.len();
             answered = update.pending.is_empty() && update.failed.len() < Source::SEARCH.len();
             emit_search(&app, number, update);
@@ -366,16 +546,15 @@ fn search_retry(app: AppHandle, core: State<'_, Core>, search: u32, source: Sour
 
 fn continue_search(app: AppHandle, core: &Core, number: u32, which: Vec<Source>) -> Answer<()> {
     let sources = core.sources()?;
-    let current = core
-        .search
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
+    let current = lock(&core.search).clone();
     let Some((_, search)) = current.filter(|(n, _)| *n == number) else {
         return Err("that search is no longer on the page".into());
     };
     thread::spawn(move || {
-        sources.run(&search, &which, |update| emit_search(&app, number, update));
+        sources.run(&search, &which, |update| {
+            app.state::<Core>().note_refused(&sources, &update.failed);
+            emit_search(&app, number, update);
+        });
     });
     Ok(())
 }
@@ -406,6 +585,12 @@ fn forget_search(core: State<'_, Core>, query: String) -> Answer<()> {
 #[tauri::command]
 fn clear_searches(core: State<'_, Core>) -> Answer<()> {
     core.with(|vault| vault.clear_searches())
+}
+
+/// Clear search history's Undo (D236): the list as it was.
+#[tauri::command]
+fn restore_searches(core: State<'_, Core>, searches: Vec<RecentSearch>) -> Answer<()> {
+    core.with(|vault| vault.restore_searches(&searches))
 }
 
 /// The paper you have that a result is, if any: `Likely` asks "Is this the same as …?" (D142).
@@ -473,6 +658,7 @@ async fn add_by_identifier(app: AppHandle, identifier: Identifier, lookup: u32) 
             let pending = update.pending.clone();
             let _ = LookupEvent { lookup, pending }.emit(&app);
         });
+        core.note_refused(&sources, &found.failed);
         if !found.found {
             return Ok(match found.failed.is_empty() {
                 true => Added::NotFound,
@@ -552,6 +738,7 @@ fn look_up(app: AppHandle, core: &Core, id: Uuid, fresh: bool, only: Vec<Source>
             }
             report(update, false);
         });
+        core.note_refused(&sources, &last.failed);
         report(&last, true);
     });
     Ok(())
@@ -1171,10 +1358,220 @@ fn save_places(core: State<'_, Core>, places: Vec<Placed>) -> Answer<()> {
     core.with(|vault| vault.save_places(&places))
 }
 
-/// The map's Leads layer, on or off (D195). Kept on this device until step 1.8 syncs it (D231).
+/// The map's Leads layer, on or off (D195): one of the settings that will sync (D234).
 #[tauri::command]
 fn show_leads(core: State<'_, Core>, shown: bool) -> Answer<()> {
     core.with(|vault| vault.show_leads(shown))
+}
+
+#[tauri::command]
+fn stats(core: State<'_, Core>) -> Answer<Stats> {
+    core.with(|vault| vault.stats())
+}
+
+/// Everything you deleted by itself in the last 30 days, last deleted first (D241). Not what went
+/// with something else, nor notes and attachments (D214).
+#[tauri::command]
+fn trash(core: State<'_, Core>) -> Answer<Vec<TrashItem>> {
+    core.with(|vault| vault.trash())
+}
+
+/// Brings it back, with what it belongs to when that's in Trash too (D241).
+#[tauri::command]
+fn restore_from_trash(app: AppHandle, core: State<'_, Core>, item: TrashRef) -> Answer<Restored> {
+    write(&app, &core, |vault| vault.restore_from_trash(item))
+}
+
+/// Undo of a Restore: deletes exactly these again, so their 30 days start again (D245).
+#[tauri::command]
+fn undo_restore(app: AppHandle, core: State<'_, Core>, brought: Vec<TrashRef>) -> Answer<()> {
+    write(&app, &core, |vault| vault.undo_restore(&brought))
+}
+
+#[tauri::command]
+fn holdings(core: State<'_, Core>) -> Answer<Holdings> {
+    core.with(|vault| vault.holdings())
+}
+
+/// Windows' own dialogs (D249). The phone has none of these yet: a folder can't be picked there, and
+/// a file it picks has no path.
+mod ask {
+    use super::*;
+
+    /// Where to write an export called `name`. `None`: you closed it.
+    #[cfg(not(target_os = "android"))]
+    pub fn place(app: &AppHandle, format: ExportFormat, name: &str) -> Option<PathBuf> {
+        let (kind, extension) = match format {
+            ExportFormat::Markdown => {
+                let folder = dialog(app).blocking_pick_folder()?.into_path().ok()?;
+                return Some(folder.join(name));
+            }
+            ExportFormat::Vault => ("BioVault", "zip"),
+            ExportFormat::BibTex => ("BibTeX", "bib"),
+            ExportFormat::Ris => ("RIS", "ris"),
+        };
+        let file = dialog(app)
+            .set_file_name(name)
+            .add_filter(kind, &[extension]);
+        file.blocking_save_file()?.into_path().ok()
+    }
+
+    /// Which zip to import.
+    #[cfg(not(target_os = "android"))]
+    pub fn zip(app: &AppHandle) -> Option<PathBuf> {
+        let file = dialog(app).add_filter("BioVault", &["zip"]);
+        file.blocking_pick_file()?.into_path().ok()
+    }
+
+    #[cfg(not(target_os = "android"))]
+    fn dialog(app: &AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+        let dialog = tauri_plugin_dialog::DialogExt::dialog(app).file();
+        match app.get_webview_window("main") {
+            Some(window) => dialog.set_parent(&window),
+            None => dialog,
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn place(_: &AppHandle, _: ExportFormat, _: &str) -> Option<PathBuf> {
+        None
+    }
+
+    #[cfg(target_os = "android")]
+    pub fn zip(_: &AppHandle) -> Option<PathBuf> {
+        None
+    }
+}
+
+/// Passes on how far a job is: when it starts, when its size is known, at its end, and between those
+/// at most four times a second.
+fn paced(mut tell: impl FnMut(f64, f64)) -> impl FnMut(f64, f64) {
+    let mut last: Option<(Instant, f64, f64)> = None;
+    move |done, total| {
+        let due = |(at, was, of): (Instant, f64, f64)| {
+            of != total || (done == total && was != done) || at.elapsed().as_millis() >= 250
+        };
+        if last.is_none_or(due) {
+            last = Some((Instant::now(), done, total));
+            tell(done, total);
+        }
+    }
+}
+
+/// Asks where with Windows' own dialog, then writes it (D242, docs/12). Answers when it's over; one
+/// at a time.
+#[tauri::command(async)]
+fn export(app: AppHandle, core: State<'_, Core>, format: ExportFormat) -> Answer<Exported> {
+    let _one = core.exporting.start()?;
+    let name = core.with(|vault| vault.export_name(format))?;
+    let Some(to) = ask::place(&app, format, &name) else {
+        return Ok(Exported::Cancelled);
+    };
+    let mut at = paced(|done, total| {
+        let _ = ExportEvent {
+            format,
+            done,
+            total,
+        }
+        .emit(&app);
+    });
+    at(0.0, 0.0);
+    let export = core.with(|vault| vault.export(format, &version(&app)))?;
+    let mut job = Job {
+        stop: &core.exporting.stop,
+        at: &mut at,
+    };
+    let (end, path) = export.write(&to, &mut job);
+    if let Some(path) = path {
+        lock(&core.exported).insert(format, path);
+        if format == ExportFormat::Vault {
+            let _ = core.with(|vault| vault.exported_at(now_ms()));
+        }
+    }
+    Ok(end)
+}
+
+#[tauri::command]
+fn cancel_export(core: State<'_, Core>) {
+    core.exporting.stop.store(true, Ordering::Relaxed);
+}
+
+/// Show in folder: the last file this format wrote since BioVault started.
+#[tauri::command]
+fn show_export(app: AppHandle, core: State<'_, Core>, format: ExportFormat) -> Answer<()> {
+    let path = lock(&core.exported).get(&format).cloned();
+    let path = path.ok_or("nothing was exported yet")?;
+    app.opener()
+        .reveal_item_in_dir(path)
+        .map_err(|e| e.to_string())
+}
+
+/// Tells the interface how far a check or an import is.
+fn tell_import(app: &AppHandle, step: ImportStep) -> impl FnMut(f64, f64) {
+    paced(move |done, total| {
+        let percent = (100.0 * done / total) as u8;
+        let _ = ImportEvent { step, percent }.emit(app);
+    })
+}
+
+/// Asks which zip with Windows' own dialog, then reads and checks it, writing nothing (D243,
+/// docs/12). `null`: you closed the dialog. What it found is what `import_vault` takes.
+#[tauri::command(async)]
+fn choose_import(app: AppHandle, core: State<'_, Core>) -> Answer<Option<ImportCheck>> {
+    let _one = core.importing.start()?;
+    *lock(&core.checked) = None;
+    let Some(path) = ask::zip(&app) else {
+        return Ok(None);
+    };
+    let mut job = Job {
+        stop: &core.importing.stop,
+        at: &mut tell_import(&app, ImportStep::Checking),
+    };
+    let found = import::check(&path, &mut job).map_err(|e| errors::say(&*e))?;
+    let mut checked = lock(&core.checked);
+    match found {
+        // Unless Cancel came just as it finished.
+        Some((says, file)) if !core.importing.stop.load(Ordering::Relaxed) => {
+            *checked = file;
+            Ok(Some(says))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Imports the zip `choose_import` checked last: all of it, or nothing.
+#[tauri::command(async)]
+fn import_vault(app: AppHandle, core: State<'_, Core>) -> Answer<Imported> {
+    let _one = core.importing.start()?;
+    let file = lock(&core.checked).take().ok_or("no zip was checked")?;
+    let mut job = Job {
+        stop: &core.importing.stop,
+        at: &mut tell_import(&app, ImportStep::Importing),
+    };
+    let done = core.with(|vault| vault.import(&file, &mut job))?;
+    if let Imported::Done { .. } = done {
+        *lock(&core.sources) = None; // the email may be the file's now
+        let _ = VaultChanged.emit(&app);
+    }
+    Ok(done)
+}
+
+/// Stops an import that runs, or lets go of the zip that was checked.
+#[tauri::command]
+fn cancel_import(core: State<'_, Core>) {
+    core.importing.stop.store(true, Ordering::Relaxed);
+    *lock(&core.checked) = None;
+}
+
+/// Opens `THIRD_PARTY_NOTICES.txt`, installed beside BioVault, in your text editor (D239).
+#[tauri::command]
+fn open_notices(app: AppHandle) -> Answer<()> {
+    let folder = app.path().resource_dir().map_err(|e| e.to_string())?;
+    let file = folder.join("THIRD_PARTY_NOTICES.txt");
+    match file.exists() {
+        true => open_path(&app, &file),
+        false => Err("the notices file isn't there".into()),
+    }
 }
 
 fn now_ms() -> f64 {
@@ -1185,6 +1582,23 @@ fn now_ms() -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn how_far_it_is_comes_at_once_and_then_four_times_a_second() {
+        let mut told = Vec::new();
+        let mut at = super::paced(|done, _| told.push(done));
+        at(-1.0, 0.0); // started, with nothing known yet
+        for done in 0..50 {
+            at(f64::from(done), 50.0);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        at(50.0, 50.0); // the end is always told, once
+        at(50.0, 50.0);
+        drop(at);
+        assert_eq!(told[..2], [-1.0, 0.0]);
+        assert!((4..=5).contains(&told.len()), "{told:?}");
+        assert_eq!(told.iter().filter(|done| **done == 50.0).count(), 1);
+    }
+
     #[test]
     fn only_web_links_leave_the_app() {
         for url in ["https://a.org", "http://a.org", "Https://a.org/X"] {

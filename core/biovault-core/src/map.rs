@@ -14,6 +14,7 @@ use crate::{
     findings::BlockKind,
     leads::LeadState,
     links::{self, LinkType, NodeKind, NodeRef},
+    oplog::Kind,
     papers::PaperRow,
     vault::Vault,
 };
@@ -141,7 +142,8 @@ impl Vault {
                     to: l.to,
                 })
                 .collect(),
-            leads_shown: self.local(LEADS_SHOWN)?.as_deref() != Some("false"),
+            leads_shown: (self.conn)
+                .query_row("SELECT leads_shown FROM setting", [], |row| row.get(0))?,
         })
     }
 
@@ -170,13 +172,14 @@ impl Vault {
         })
     }
 
-    /// The Leads layer. Kept on this device until step 1.8 brings the synced settings (D231).
-    pub fn show_leads(&self, shown: bool) -> Result<()> {
-        self.set_local(LEADS_SHOWN, Some(&shown.to_string()))
+    /// The Leads layer, one of the vault's settings (src/settings.rs).
+    pub fn show_leads(&mut self, shown: bool) -> Result<()> {
+        if self.map()?.leads_shown == shown {
+            return Ok(());
+        }
+        self.set_field(Kind::Setting, Uuid::nil(), "leads_shown", json!(shown))
     }
 }
-
-const LEADS_SHOWN: &str = "leads_shown";
 
 /// `None`: no place yet.
 fn place_at(row: &Row, i: usize) -> rusqlite::Result<Option<Place>> {
@@ -499,7 +502,7 @@ mod tests {
 
     #[test]
     fn the_leads_layer_is_on_until_you_switch_it_off() {
-        let vault = vault();
+        let mut vault = vault();
         assert!(vault.map().unwrap().leads_shown);
         for shown in [false, true] {
             vault.show_leads(shown).unwrap();

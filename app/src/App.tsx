@@ -12,9 +12,12 @@ import { Tip } from "./components/overlays";
 import { TitleBar } from "./components/TitleBar";
 import { duration, isTyping, landing } from "./lib/dom";
 import { movesWindow } from "./lib/window";
-import { SettingsDialog } from "./dialogs/SettingsDialog";
-import { ShortcutsDialog } from "./dialogs/ShortcutsDialog";
+import { SettingsDialog, type SettingsAt } from "./settings/SettingsDialog";
+import { CutName } from "./components/categories";
+import { APP } from "./lib/app";
 import { count } from "./lib/format";
+import { whenNotKept } from "./lib/kept";
+import { FirstRun } from "./pages/FirstRun";
 import { FindPapers } from "./pages/FindPapers";
 import { Home } from "./pages/Home";
 import { Inbox } from "./pages/Inbox";
@@ -42,26 +45,22 @@ export default function App() {
   const [toast, setToast] = useState<{ toast: Toast; n: number } | null>(null);
   // Stable, so the toast's timer isn't restarted every time the shell redraws.
   const closeToast = useCallback(() => setToast(null), []);
-  const [settings, setSettings] = useState<"launch" | "gear" | null>(null);
+  const [settings, setSettings] = useState<SettingsAt | null>(null);
+  // The first run (S9, D235): Later puts it off until the next launch; Start greets you by name.
+  const [setup, setSetup] = useState<"ask" | "later" | "started">("ask");
   const [emailSaved, setEmailSaved] = useState(false);
   const [folded, setFolded] = useState(() => localStorage.getItem("sidebar-folded") === "1");
   const [folding, setFolding] = useState(false);
   const [systemOnline, setSystemOnline] = useState(navigator.onLine);
   const [offlineReported, setOfflineReported] = useState(false);
   const [focusKey, setFocusKey] = useState(0);
-  const [shortcuts, setShortcuts] = useState(false);
 
-  // Step 1.3's form opens at launch while the email is missing (D151, D178).
-  const askedAtLaunch = useRef(false);
   const load = useCallback(() => {
-    void commands.appState().then((s) => {
-      setState(s);
-      if (s.settings_needed && !askedAtLaunch.current) {
-        askedAtLaunch.current = true;
-        setSettings("launch");
-      }
-    });
-    void commands.settings().then((s) => setEmailSaved(!!s.saved.email));
+    void commands.appState().then(setState);
+    void commands.settings().then(
+      (s) => setEmailSaved(!!s.email),
+      () => {},
+    );
   }, []);
   useVault(load);
 
@@ -131,7 +130,7 @@ export default function App() {
     () => ({
       toast: (t) => setToast((now) => ({ toast: t, n: (now?.n ?? 0) + 1 })),
       go: (to, then) => void go(to, then),
-      openSettings: () => setSettings("gear"),
+      openSettings: (at) => setSettings(at ?? { section: "general" }),
       online,
       reportOffline: setOfflineReported,
       emailSaved,
@@ -139,6 +138,11 @@ export default function App() {
     }),
     [go, online, emailSaved, page],
   );
+
+  useEffect(() => {
+    whenNotKept(shell.toast);
+    return () => whenNotKept(null);
+  }, [shell.toast]);
 
   // F6 and Shift F6 move between the regions; `/` goes to the search box (D140, D146).
   useEffect(() => {
@@ -184,9 +188,8 @@ export default function App() {
         if (page !== "home") void go("find");
         setFocusKey((n) => n + 1);
       } else if (e.key === "?" && !isTyping(e.target) && !e.ctrlKey && !e.altKey) {
-        // The shortcuts list (D178), until Settings take it over (S11).
         e.preventDefault();
-        setShortcuts(true);
+        setSettings({ section: "shortcuts" });
       }
     };
     window.addEventListener("keydown", keys);
@@ -216,17 +219,37 @@ export default function App() {
   // unfold ends (D162, D178). The rail's centred layout and the labels change only at the end.
   const rail = folded && !folding;
   const labels = !rail;
+  const message = toast && <ToastView key={toast.n} toast={toast.toast} onDone={closeToast} />;
+
+  // The first launch has the window to itself, under its title bar (S9).
+  if (state && state.setup !== "Done" && !state.vault_error && setup === "ask")
+    return (
+      <ShellContext.Provider value={shell}>
+        <div className="shell setting-up">
+          <TitleBar />
+          <FirstRun
+            from={state.setup}
+            onDone={(named) => {
+              setSetup(named ? "started" : "later");
+              load();
+            }}
+          />
+        </div>
+      </ShellContext.Provider>
+    );
 
   return (
     <ShellContext.Provider value={shell}>
-      <div className={`shell${folded || folding ? " folded" : ""}`}>
+      <div
+        className={`shell${folded || folding ? " folded" : ""}${setup === "ask" ? "" : " arriving"}`}
+      >
         <nav
           className={`sidebar${folded ? " folded" : ""}${folding ? " folding" : ""}${rail ? " rail" : ""}`}
-          aria-label="BioVault"
+          aria-label={APP}
           data-region="sidebar"
         >
           <div className="sidebar-top" {...movesWindow}>
-            {labels && <span className="wordmark">BioVault</span>}
+            {labels && <span className="wordmark">{APP}</span>}
             <Tip text={folded ? "Expand the sidebar" : "Collapse the sidebar"}>
               <button
                 type="button"
@@ -294,23 +317,29 @@ export default function App() {
                 </div>
               ))}
             <div className="sidebar-vault">
-              {labels && <span className="vault-name">Your vault</span>}
+              {labels && (
+                <CutName
+                  className="vault-name"
+                  text={state?.name ? `${state.name}'s vault` : "Your vault"}
+                  path={state?.name ? `${state.name}'s vault` : "Your vault"}
+                />
+              )}
               <Tip text="Keyboard shortcuts" keys={["?"]}>
                 <button
                   type="button"
                   className="button quiet icon-only"
                   aria-label="Keyboard shortcuts"
-                  onClick={() => setShortcuts(true)}
+                  onClick={() => setSettings({ section: "shortcuts" })}
                 >
                   <Icon name="keyboard" size="m" />
                 </button>
               </Tip>
-              <Tip text="Sources and keys">
+              <Tip text="Settings">
                 <button
                   type="button"
                   className="button quiet icon-only"
-                  aria-label="Sources and keys"
-                  onClick={() => setSettings("gear")}
+                  aria-label="Settings"
+                  onClick={() => setSettings({ section: "general" })}
                 >
                   <Icon name="settings" size="m" />
                 </button>
@@ -322,9 +351,7 @@ export default function App() {
         <div className={`canvas${overMap ? "" : " page"}`}>
           {state?.vault_error ? (
             <main className="home" data-region="main">
-              <Empty icon="error" error title="Your vault couldn't be opened">
-                {state.vault_error}
-              </Empty>
+              <VaultError why={state.vault_error} onOpened={load} />
             </main>
           ) : (
             <>
@@ -334,6 +361,8 @@ export default function App() {
                 active={page === "home"}
                 moving={moving}
                 focusKey={focusKey}
+                name={state?.name ?? null}
+                named={setup === "started"}
               />
               <FindPapers active={page === "find"} request={findRequest} focusKey={focusKey} />
               <Inbox
@@ -343,19 +372,66 @@ export default function App() {
               />
             </>
           )}
-          {toast && <ToastView key={toast.n} toast={toast.toast} onDone={closeToast} />}
+          {!settings && message}
         </div>
       </div>
-      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       {settings && (
         <SettingsDialog
-          atLaunch={settings === "launch"}
-          onClose={() => {
+          key={settings.section}
+          at={settings}
+          version={state?.version ?? ""}
+          toast={message}
+          onRename={(category) => {
             setSettings(null);
-            load();
+            void go("categories", { rename: category });
           }}
+          onClose={() => setSettings(null)}
         />
       )}
     </ShellContext.Provider>
+  );
+}
+
+/** The vault itself (D159): why it couldn't be opened, Try again, and the way to its folder. */
+function VaultError({ why, onOpened }: { why: string; onOpened: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState(why);
+  const retry = () => {
+    setBusy(true);
+    commands
+      .retryVault()
+      .then(onOpened, (again: unknown) => setReason(String(again)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div role="alert">
+      <Empty
+        icon="error"
+        error
+        title="Your vault couldn't be opened"
+        actions={
+          <>
+            <button
+              type="button"
+              className="button primary"
+              aria-busy={busy || undefined}
+              onClick={() => !busy && retry()}
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => void commands.showVaultFolder()}
+            >
+              <Icon name="open-external" />
+              Show the vault's folder
+            </button>
+          </>
+        }
+      >
+        {reason}
+      </Empty>
+    </div>
   );
 }

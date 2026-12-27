@@ -1,6 +1,6 @@
 # 12 · What each export holds (sitting 17, D242–D245)
 
-For the coding side: F-14's four formats and the import, field by field. The interface's words and states are in the ExportImport card; a picture of each file is on the canvas (S13-Files). Step 1.8's command contract (sitting 18) will name the commands.
+For the coding side: F-14's four formats and the import, field by field. The interface's words and states are in the ExportImport card; a picture of each file is on the canvas (S13-Files). The commands are in step 1.8's contract (`step-1.8/sitting-18/command-contract.md` §5, on the design side) and in `app/src/bindings.gen.ts`. **Built in step 1.8** (`src/export.rs`, `src/export/` and `src/import.rs` in the core); what the build settled is [at the end](#what-the-build-settled-d251).
 
 **For all four**
 - Text is UTF-8, without a byte-order mark; lines end in LF.
@@ -98,3 +98,12 @@ BioVault notes 2026-12-23/
 1. **How an import is logged.** By replaying the log the zip carries, so each entity keeps the stamps and the device it had, and dates, the Inbox's order and later the timelapse stay true. Decided by Nikos: it touches the log's rules, so it is human-owned.
 2. **What a zip needs.** The `zip` crate (MIT) in the core, with Deflate only. Windows' save dialog also needs `tauri-plugin-dialog`, in `biovault-tauri`.
 3. **Undo of a Restore** is a new delete, so its 30 days start again. Restore answers everything it brought back, so Undo deletes exactly that.
+
+## What the build settled (D251)
+- **`vault.json`'s lists:** `settings`, `papers`, `findings`, `blocks`, `links`, `leads`, `attachments`, `categories`, `memberships`, `ignored_suggestions`, `topic_mappings`, `not_related`, `suggestion_events`, `map_positions`. Each entry has its table's columns by name.
+- **The check tries the log out,** in a vault in memory, so a file whose log can't be applied is refused before its box shows. The box counts from that copy: the same numbers as `vault.json`'s.
+- **A link's words in Markdown** are the app's: Supports and Supported by, Extends and Extended by, Contradicts, Same mechanism as, Related to. A finding's own links come after a line "Links:".
+- **A tag's dashes** run together: "Sleep - deep" is `sleep-deep`.
+- **An image the vault has lost** is written by its name: "dose-response.png (missing from the vault)".
+- **BibTeX's `doi` and `url` stay as they are,** since BibTeX reads them raw; a brace in one becomes `%7B` or `%7D`.
+- **`note` and `N1`** also say "Withdrawn preprint".

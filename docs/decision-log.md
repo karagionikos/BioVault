@@ -1776,6 +1776,73 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D53, D63, D181, D214, D241, D242, D243.
 
+### Design sitting 18 (2026-12-23)
+- ✅ D246 **The mark stands beside the name in two places** (Nikos): the first run's first step, and Settings, About. 48 tall, `space-4` from the words.
+  - 🟡 Nowhere else in the app: not on Home (D197), in the title bar (D192) or in the sidebar.
+  - 🟡 The wordmark is "BioVault" in the `wordmark` style, in `text-primary`: one style, one colour, one size. No drawing of it, no other colour, never stretched, never in accent. A headline that says the name in a sentence isn't the wordmark.
+  - 🟡 The name is in one place in the interface's code, so changing it (R-13) is changing one word.
+
+  Cards: FirstRun, Settings, the README's wordmark section, Logos. Canvas: S9-L-1-Welcome, S11-L-9-About. Refines D191, D197, D235, D239.
+- 🟡 D247 **The words that D245 asked for**
+  - Under "Your whole vault": "One zip with everything: papers, your words, links, leads, images, Trash, and the text of what was deleted for good."
+  - Images your vault has lost are said where you export ("2 images are missing from your vault, so they aren't in it.") and again before you import. An export with some missing still counts as done.
+  - An import shows a percentage, since it replays the log and not paper by paper.
+  - S13-Files shows `log.jsonl`.
+
+  Cards: ExportImport. Canvas: S13-Files, S13-L-1 to S13-L-9, S13-S-Export. Refines D242, D243, D245.
+- 🟡 D248 **The final checks: every value in Phase 1's design is a token** (CP-3). Read by a script: 74 cards and the 305 boards after sitting 1's sketches, then every new screen of the patched app.
+  - Fixed: 49 cards had no list of the theme keys they use; three buttons were under 24 on boards from sittings 8 and 11; one board still said "Paste DOI"; one caption was too faint.
+  - What stays: the annotations' teal and white, which aren't the product's; text under 4.5:1 only on buttons that are off.
+  - Nothing Nikos chose was changed.
+
+  Cards: a "Theme keys" line on 49 cards; PageLayout. Canvas: C20-2-Filters, S7-07-Filtered, S3-States, S5-States, S1-L-Focus-Home. Refines D163, D212.
+- 🟡 D249 **Step 1.8's interface comes as a tested patch** (D180), with its command contract and the final export (Export 5, 196 tokens).
+  - In it: the first run, Settings with its seven sections, Trash, export and import, Home's greeting by name, and what was left for step 1.8: Try again and Show the vault's folder, a toast with Retry when a change can't be saved, and the list's edge that can be dragged.
+  - Step 1.3's form and the shortcuts dialog go.
+  - Windows' save and open dialogs are opened by the core, so the interface gets no new package and the window no new permission.
+  - Restore answers everything it brought back, in one list; Undo sends that list back (D245).
+
+  Cards: ResizeHandle, ListPane, FirstRun, Settings, Trash, ExportImport. Refines D159, D161, D180, D198, D238, D245.
+- 🟡 D250 **What the build settled**
+  - A retracted paper shows its badge in Trash too (D216).
+  - Tab inside a dialog stops only where Tab should: a list of sections is one stop, not seven.
+  - "Saved" beside a field never moves the field.
+  - After the first run Home fades in; the card doesn't fade out separately.
+  - An export and an import are said to a screen reader once at the start and once at the end, not at every step.
+  - More failures have words: a file that can't be read, a vault that isn't empty any more, an import that failed.
+  - At 1280 wide the list has no room to be dragged: it keeps its 320, so the map keeps its 240.
+
+  Cards: TrashRow, FirstRun, ExportImport. Canvas: S12-L-3, S14-L-4, and Home behind Settings now sits where the app has it (D145). Refines D140, D145, D216, D235, D236, D243.
+
+**No new tokens** (196).
+
+### P1 step 1.8: built (2026-12-27)
+- ✅ D251 (my calls but the three **human-owned** rules, which Nikos approved) **The coding side's handover of step 1.8.** The patch is applied and the core built to its contract. The bindings come out the same, but for one comment that was out of date (where the Leads layer is kept).
+
+  **The contract's three questions**
+  - **`brought` is enough for a category.** Deleting it again takes its live sub-categories, the ones it had gone with; one deleted earlier by itself stays in Trash, untouched. A test holds that.
+  - **One more refused restore:** what you choose is gone for good meanwhile, since the purge runs once an hour. It says "It isn't in Trash any more: its 30 days are over." Something already back isn't refused: it answers `Back` with itself.
+  - **A percentage isn't needed for the check.** With 300 MB of images, 1,000 papers and 9,300 operations, on the owner's PC (release build, SSD): export 0.7 s, check 2.1 s, import 3.0 s. "Checking the file…" with Cancel is enough.
+
+  **Human-owned (D77), approved by Nikos on 2026-12-27 as built:**
+  - **Settings that sync are one entity,** `setting`, whose id is all zeros, so two devices never make two of them. It takes `set_field` only; the last writer wins for each field ([05](05-sync-spec.md#operation)).
+  - **The log is the purge's tombstone:** what has operations and is in no table was purged. No list of its own, and no purge queue in [03](03-data-model.md).
+  - **An import into a vault with a past** (things in Trash, say): every field of the file's own entities ends as the file has it, by new operations; what you had put on them here goes to Trash; a category move that would make a ring is skipped, not a reason to refuse the file.
+
+  **Where the build departs from the contract or the patch**
+  - The box before an import counts from the log, tried out in memory, not from `vault.json`: the same numbers, and a log that can't be applied is found before anything is written.
+  - An export's line reads "Exporting…" until its size is known; it read "0 of 0 MB" for a moment. Its last step is always told, so it doesn't wait at "126 of 216 MB" while the disk finishes.
+  - The dialog plugin is left out of the Android build: it can't pick a folder there, and its Android half would have to be built in (D227). Export and import on the phone need their own way when its Settings come. The bridge compiles for Android as it is; no phone build was made.
+
+  **My calls**
+  - **The notices** (D239): `npm run installer` writes `THIRD_PARTY_NOTICES.txt` from `THIRD_PARTY_NOTICES.md` and from the license files of all 369 crates and npm packages in the app. 11 bring no text of their own and are listed with their license. ONNX Runtime's text comes from its 1.32.0 package, while the library is 1.31.0: `ort-sys` downloads none.
+  - **`serde_json` reads numbers exactly** (`float_roundtrip`), or a dot's place could come back a hair off after an import.
+  - **A source that refused its key** is remembered until that key changes or BioVault closes, not longer.
+
+  **Tried by hand on Windows,** in a test copy with a vault of its own: the first run by keyboard; all four exports through Windows' dialogs; the zip into an empty vault, which then gave the same answers, but for the name and email already typed there; a damaged zip refused; Cancel in the middle of an export and of an import; the notes in Obsidian 1.12.7, with no broken link and every image, property, tag and callout read; Trash, Undo, the notices, a refused key, and a damaged vault with Try again. Not tried: the `.bib` and `.ris` in Zotero, which isn't installed here.
+
+  Refines D77, D159, D234, D239, D241, D243, D245, D247, D249.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

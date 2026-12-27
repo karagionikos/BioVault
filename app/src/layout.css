@@ -12,10 +12,19 @@
   --list-pane-width: 0px;
 }
 .canvas:has(.list-pane) {
-  --list-pane-width: clamp(var(--size-list-pane-min), 25cqi, var(--size-list-pane));
+  --list-pane-width: clamp(
+    var(--size-list-pane-min),
+    calc(var(--list-share, 0.25) * 100cqi),
+    min(
+      var(--list-limit, var(--size-list-pane)),
+      100cqi - var(--size-panel-min) - var(--size-map-min)
+    )
+  );
 }
 
-/* The vault list pane: a quarter of the canvas, held between 320 and 400. */
+/* The vault list pane: a quarter of the canvas, held between 320 and 400, or the share you set by its
+   edge or in Settings (--list-share, stored on the device), up to 480 (D238). The map keeps its 240
+   beside both panes, whether or not a paper is open, so opening one never moves the list. */
 .list-pane {
   width: var(--list-pane-width);
 }

@@ -53,6 +53,8 @@ target/
 # gen/android is committed (you edit its Gradle files); its build outputs are
 # covered by the .gitignore that `tauri android init` writes there.
 /app/src-tauri/gen/schemas/
+# Written for the installer from THIRD_PARTY_NOTICES.md and the packages' own files (D239).
+/app/src-tauri/THIRD_PARTY_NOTICES.txt
 *.apk
 *.aab
 *.msi

@@ -61,6 +61,8 @@ import {
   type Then,
 } from "../state";
 import type { Space } from "./space";
+import { kept } from "../lib/kept";
+import { ResizeHandle } from "../components/ResizeHandle";
 
 /** The orders of a list; a search's own is its best match first. */
 type Order = Sort | "best";
@@ -482,6 +484,7 @@ export function ListPane({
         }
       }}
     >
+      <ResizeHandle pane="list" />
       <header className="list-header">
         {category && (
           <button
@@ -774,7 +777,7 @@ function CategoryTree({
     const gone = subTree(n.id, nodes);
     const at = rows.findIndex((r) => r.id === n.id);
     const next = rows.slice(at).find((r) => !gone.has(r.id)) ?? rows[at - 1];
-    void commands.deleteCategory(n.id).then((d) => {
+    void kept(() => commands.deleteCategory(n.id)).then((d) => {
       if (next) setFocus(next.id);
       const subs = d.categories - 1;
       let text =
@@ -789,7 +792,7 @@ function CategoryTree({
           label: "Undo",
           undo: true,
           run: () =>
-            void commands.restoreCategory(n.id).then((r) => {
+            void kept(() => commands.restoreCategory(n.id)).then((r) => {
               setFocus(n.id);
               if (r.renamed)
                 shell.toast({
@@ -875,7 +878,7 @@ function CategoryTree({
       action: {
         label: "Undo",
         undo: true,
-        run: () => void commands.moveCategory(id, from?.parent ?? null),
+        run: () => void kept(() => commands.moveCategory(id, from?.parent ?? null)),
       },
     });
   };
