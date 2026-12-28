@@ -78,6 +78,7 @@ import type { CategoryNode, Finding, Paper, PaperRow } from "./bindings.gen";
 import { PaperView } from "./components/PaperView";
 import { Inbox } from "./pages/Inbox";
 import { MapPage } from "./pages/MapPage";
+import { whenNotKept } from "./lib/kept";
 import { ShellContext, type Shell } from "./state";
 
 const shell: Shell = {
@@ -146,6 +147,7 @@ const nodes: CategoryNode[] = [
 ];
 
 beforeEach(() => {
+  whenNotKept(shell.toast);
   Object.values(core.commands).forEach((f) => f.mockClear());
   (shell.toast as ReturnType<typeof vi.fn>).mockClear();
   core.commands.categories.mockImplementation(() => Promise.resolve(nodes));
@@ -223,7 +225,10 @@ describe("processing (S6, D184)", () => {
     fireEvent.keyDown(screen.getByRole("treeitem"), { key: "p" });
     const list = screen.getByRole("button", { name: "In the list" });
     fireEvent.keyDown(list, { key: "p", ctrlKey: true });
-    container.insertAdjacentHTML("beforeend", `<div class="scrim"></div>`);
+    container.insertAdjacentHTML(
+      "beforeend",
+      `<div class="scrim"><div aria-modal="true"></div></div>`,
+    );
     fireEvent.keyDown(list, { key: "p" });
     expect(started()).toBeNull();
     container.querySelector(".scrim")!.remove();
@@ -828,7 +833,7 @@ describe("a processed paper (S5, D185)", () => {
     const more = screen.getByRole("button", { name: "More: Note" });
     act(() => more.focus());
     fireEvent.click(more);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete noteDel" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete note" }));
     expect(core.commands.deleteBlock).toHaveBeenCalledWith("n");
   });
   it("a paper's only finding can be deleted too, with Undo (FindingEditor)", async () => {
@@ -897,6 +902,14 @@ describe("the picker (C9, D175)", () => {
     expect(await screen.findByText("Couldn't add Melatonin.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(core.commands.acceptSuggestion).toHaveBeenCalledTimes(2));
+  });
+  it("says when every suggestion is on the paper, not that it has none", async () => {
+    const mine = { source: "Mesh", key: "M", label: "Melatonin", category: "m", uses: 1 };
+    core.commands.suggestCategories.mockImplementation(() =>
+      Promise.resolve({ shown: [{ ...mine, parent: null }], ignored: [] }),
+    );
+    await open(paper(), [finding([block("t", "Takeaway", "")])], ["m"]);
+    expect(await screen.findByText(/^Every suggested category is on this paper\./)).toBeTruthy();
   });
   const topic = {
     source: "OpenalexTopic",
@@ -1082,6 +1095,43 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
     expect(await screen.findByRole("heading", { level: 2, name: /Meta-analysis/ })).toBeTruthy();
   });
 
+  it("Del on its row does the same, in the Vault and in a category (D265)", async () => {
+    listed();
+    withShell(<MapPage page="vault" request={null} />);
+    const first = (await screen.findByText("Meta")).closest<HTMLElement>("[role=row]")!;
+    act(() => first.focus());
+    core.commands.vault.mockImplementation(() => Promise.resolve([row("p2", "Next", ["s"])]));
+    fireEvent.keyDown(first, { key: "Delete" });
+    await waitFor(() => expect(said().text).toBe("Moved to Trash"));
+    expect(core.commands.deletePaper).toHaveBeenCalledWith("p1");
+    await act(async () => core.send("vaultChanged", null));
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-key")).toBe("p2"));
+    cleanup();
+    withShell(<MapPage page="categories" request={{ category: "s" }} />);
+    const next = (await screen.findByText("Next")).closest<HTMLElement>("[role=row]")!;
+    fireEvent.keyDown(next, { key: "Delete" });
+    expect(core.commands.deletePaper).toHaveBeenLastCalledWith("p2");
+  });
+
+  it("a list that can't be read isn't called empty; Retry (D258)", async () => {
+    for (const [page, command, title] of [
+      ["vault", core.commands.vault, "Couldn't open your vault's list"],
+      ["categories", core.commands.categories, "Couldn't open your categories"],
+    ] as const) {
+      command.mockImplementation(() => Promise.reject("damaged"));
+      withShell(<MapPage page={page} request={null} />);
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe(`${title}Nothing in it is lost.Retry`);
+      expect(document.querySelector(".list-pane .count")).toBeNull();
+      command.mockImplementation(
+        () => Promise.resolve(page === "vault" ? [row("p1", "Meta", [])] : nodes) as never,
+      );
+      fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      cleanup();
+    }
+  });
+
   it("rows don't each listen for changes; More reads its paper again each time", async () => {
     core.commands.vault.mockImplementation(() =>
       Promise.resolve(Array.from({ length: 50 }, (_, i) => row(`p${i}`, `Paper ${i}`, []))),
@@ -1111,7 +1161,18 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
     });
     fireEvent.click(within(panel).getByRole("button", { name: "Add a DOI or PMID" }));
     const popover = await screen.findByRole("dialog", { name: "Add by DOI or PMID" });
-    fireEvent.keyDown(within(popover).getByRole("textbox"), { key: "Escape" });
+    // A PMID another paper has is refused, and nothing is looked up (F-03).
+    core.commands.recognize.mockResolvedValue({ id: { kind: "Pmid", value: "1" } });
+    const refusal = "Another paper in your vault has this identifier.";
+    core.commands.editManual.mockResolvedValue({
+      id: null,
+      errors: [{ field: "Doi", message: refusal }],
+    });
+    fireEvent.change(within(popover).getByRole("textbox"), { target: { value: "PMID 1" } });
+    await within(popover).findByText("Looks like a PMID");
+    fireEvent.click(within(popover).getByRole("button", { name: "Add and look it up" }));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith({ text: refusal, icon: "error" }));
+    expect(core.commands.refreshDetails).not.toHaveBeenCalled();
     fireEvent.click(within(panel).getByRole("button", { name: "Edit details" }));
     const form = await screen.findByRole("complementary", { name: "Edit details" });
     // As typed: no first name cut to an initial, none of the initials lost.
@@ -1119,10 +1180,10 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
       "Maria Papadopoulou, Παπαδόπουλος ΑΒ, van der Berg J.A.",
     );
     fireEvent.change(within(form).getByLabelText(/Title/), { target: { value: "Changed" } });
-    // Another row asks first; Cancel keeps the form.
+    // Another row asks first; Keep editing keeps the form.
     fireEvent.click(screen.getByText("Next"));
     const ask = await screen.findByRole("dialog", { name: "Discard this paper?" });
-    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Keep editing" }));
     expect(screen.getByRole("complementary", { name: "Edit details" })).toBeTruthy();
     core.commands.editManual.mockResolvedValue({ id: "p1", errors: [] });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -1224,7 +1285,7 @@ describe("the category tree (C8, D173, D174, D181)", () => {
     const refusal = "There's already a category called Exercise here.";
     core.commands.moveCategory.mockImplementationOnce(() => Promise.reject(refusal));
     await drop();
-    expect(said()).toEqual({ text: refusal, icon: "error" });
+    expect(said()).toEqual({ text: `Couldn't move Exercise. ${refusal}`, icon: "error" });
   });
   it('Delete never asks; Undo restores it, and a taken name comes back as "Sleep (2)" with Rename', async () => {
     core.commands.deleteCategory.mockImplementation(() =>

@@ -144,7 +144,7 @@ Step 1.5's interface patch is applied, the core's commands are built to its cont
 | ✅ 1.5 | The build hasn't been compared card by card with sittings 11, 14 and 15; step 1.4's comparison found several things its patch had missed (D189) | The cards D191–D213 name | Compare them, and fix or record each difference **Done 2026-12-23 (D215, D220):** the design side compared 49 screens with their boards, the coding side the step's cards and the app in its real window |
 | ✅ 1.5 | While a dialog is open, its scrim covers the title bar: the window can't be moved, minimised or closed with the mouse, "Before you search" at first launch included. Alt F4 and Alt Space weren't tried | `.scrim` in `app/src/app.css`, `TitleBar` | Say how the band looks above a scrim; then it's a small change **Done 2026-12-23 (D219, D220):** the band dims with the page and keeps working; the focus stays in the dialog |
 | ✅ Design side | Step 1.5's command contract has `attachImage` refuse a file that isn't an image | `command-contract.md` | It answers `null` for one, and fails only when the image couldn't be kept (D221), so a later patch doesn't take it back **Done 2026-12-23 (D224)** |
-| Any | Hovering Maximise doesn't open Windows 11's Snap Layouts, as D192 allows | `app/src-tauri/` | The window answers Windows' hit test for that button as `HTMAXBUTTON`; only Windows code can (D213) |
+| Any | Hovering Maximise doesn't open Windows 11's Snap Layouts, as D192 allows | `app/src-tauri/` | The window answers Windows' hit test for that button as `HTMAXBUTTON`; only Windows code can (D213). Checked 2026-12-28: the window answers `HTCLIENT` there (D273). Trying the menu needs a Windows 11 machine |
 | ✅ 1.6 | Link to… doesn't fold accents: "cafe" doesn't find "Café" | `has` in `src/links.rs` (`shortcut:`) | Use vault search's matching once it exists **Done 2026-12-23 (D226):** both compare words through `plain` in `src/find.rs`, and the marks follow |
 | ✅ 1.8 | A removed attachment keeps its row and its file | `src/attachments.rs` | The 30-day purge removes the row, and the file once no attachment names it (D214). Its sweep starts from the folder, not from the rows: a file no row names goes too, since an image is written before its row, and a failed write leaves it behind (D221). **Done 2026-12-27 (D251):** `attachments::sweep`. It takes only files that the vault's own log or its last import named (D253) |
 | Any | A middle name spelled like a surname's particle joins the surname: "Hung Van Nguyen" reads "Van Nguyen H" | `shortName` in `app/src/lib/format.ts` (`shortcut:`) | Keep the family name that PubMed, Europe PMC and Crossref send, if it bothers you (D220) |
@@ -160,6 +160,7 @@ Step 1.6's interface patch is applied, the core's commands are built to its cont
 | ✅ 1.6, first · human-owned | 05 doesn't have the `not_related` set or say what `append` does | `apply_member` and `apply` in `core/biovault-core/src/oplog.rs` | Review them, then write them into [05](05-sync-spec.md#operation), as D188's were **Done 2026-12-23 (D226):** both approved as built; 05 has them |
 | ✅ 1.6 · human-owned | The log's last event of a pair says how a suggestion stands, an Undo included | [08](08-ml.md#3--decision-logging--from-day-one-d66) | Confirm that training will read it so, before there are many events **Done 2026-12-23 (D226):** Nikos confirmed it: the last answer counts, and an Undo is no answer |
 | M1 | How close counts as related was measured on 248 PubMed abstracts, not on your papers | `PAPER_FLOOR`, `SHORT_FLOOR` in `src/related.rs`; `FLOOR` in `src/find.rs` | Check them on docs/08's evaluation set once your vault has about 50 papers, during M1's two weeks (Nikos, D226). A new floor is a new `SCORER` version |
+| M1 | Ctrl Z does the last Undo however old it is: save a paper, process it, and Ctrl Z outside a text field moves it to Trash (D259, D273) | `app/src/lib/useToasts.ts`, the save's toast | Nikos decides, after some use: leave it, or let a save's Undo end once its paper has been worked on |
 | ✅ 1.6 | The build hasn't been compared card by card with sitting 15's Related and search boards | The cards D222–D224 name | Compare them, and fix or record each difference (D189, D220) **Done 2026-12-23 (D226)** |
 | ✅ 1.6 | A half-typed word is found only when it starts a stem: "sorenes" finds nothing until "soreness" | `Vault::search` in `src/find.rs` | An index without stems beside this one, if it bothers you **Done 2026-12-23 (D226),** without an index: the texts themselves are read for the words it starts |
 | Any | A filter narrows the 200 results a search sends, so in a large vault a match past the 200th isn't found by filtering (D226) | `MOST` in `src/find.rs`; `app/src/pages/ListPane.tsx` | Send the filters with the search, if it bothers you. The map does light every match, filtered or not (D232) |
@@ -181,11 +182,43 @@ Step 1.7's interface patch is applied, the core's commands are built to its cont
 | P2 | Two devices that each lay out a different vault before their first sync end up with a mix of two layouts: the same on both, but untidy | `usePlaces.ts`; [05](05-sync-spec.md#merge-rules-per-data-type) | Look at it with sync. Until then Tidy up mends it (D231) |
 | P2 | Tidy up adds about 0.3 MB to the log for every 1,000 dots, and the log is kept in full | `Vault::save_places` | If it bothers you: one op for all of them takes a quarter of that, but no longer belongs to one entity, which 05's rules count on (D231) |
 
+### Carried over to Phase 1's closing patch
+
+Done 2026-12-28 (D270–D272), in one tested patch of the interface; the core didn't change. The hand checks on Windows followed, with three small fixes (D273). The letters are those of the design side's `fix-list.md`. What else the comparison found is in D271.
+
+| Step | Pending | Where | What to do |
+|---|---|---|---|
+| ✅ Closing, A, first | A new finding's empty blocks are drawn at half strength, each time you press Process: with nothing dragged, both ids are `null` | `dragging={dragging === b.id}` in `app/src/components/Findings.tsx` | Compare only when the block has an id |
+| ✅ Closing, A | Four smaller differences: the panes appear without their 240 ms slide, and menus, dialogs and toasts leave without their fade; the DOI field is in the mono face; very long author names push the year off a row; "‹ Categories" is 20 high to click | `app/src/app.css`, the panes and the overlays | Bring them to the cards |
+| ✅ Closing, B | A change that fails says "Nothing changed." with no Retry in most places, and Ctrl Z works only while its toast shows | `ToastView` in `app/src/components/feedback.tsx`, `app/src/lib/kept.ts`, and the toasts of links, leads, attachments, findings and Related | What failed, the reason or else "Nothing changed.", then Retry (D267); the last Undo offered stays on Ctrl Z, and says what came back once the toast has gone (D259) |
+| ✅ Closing, C | A list that is slow or can't be read says it is empty, a paper that can't be read is a blank panel, and an interface that fails leaves a blank window | `app/src/pages/Inbox.tsx`, `ListPane.tsx`, `app/src/components/PaperView.tsx`; there is no error boundary | Placeholder rows, the error blocks and the crash page (D258). The start frame and the map's block are there |
+| ✅ Closing, D | Home's counts and answers lie on the map, not in the box's foot | `app/src/pages/Home.tsx`, `SearchBox` and `AddStatus` in `app/src/adding.tsx` | D256 |
+| ✅ Closing, D | Five leads, and the group doesn't fold | `FEW` in `app/src/pages/Inbox.tsx` | Three, folding, remembered on the device; it opens by itself when you add a lead or go to one (D257). In the private copy, a folded group with no papers under it loses its label and the page says it is empty, and going to a lead doesn't open it |
+| ✅ Closing, D | The paper view's labels start with the retraction; Find papers' filters take three rows in a narrow column | `app/src/components/badges.tsx`, `app/src/pages/FindPapers.tsx` | D261, D264 |
+| ✅ Closing, D | A map label always goes right, so a pane can cut the open paper's; the docked bar stays beside an open list pane | `app/src/map/labels.ts`, `paint.ts`, `MapChrome.tsx` | D262, D263 |
+| ✅ Closing, D | Del does nothing on a paper's row, and Delete note shows a `Del` that no key does; "Discard this paper?" offers Cancel | `onKey` in `Inbox.tsx` and `ListPane.tsx`, `Findings.tsx`, `app/src/dialogs/CompareDialog.tsx`, the shortcuts list | D265, D266. In the private copy Del works in the Inbox only, not in the Vault or a category |
+| ✅ Closing, D | A cut title has no tooltip, and the authors line has Windows' own, always | `title={line}` in `app/src/components/PaperList.tsx` | BioVault's tooltip, only when one of them is cut (D269) |
+| ✅ Closing, E | Names and small things: "Minimise" and "Maximise", the identifiers' names, the Inbox's group labels and Show more outside the grid's rows, a long word that leaves the panel | `TitleBar.tsx`, `PaperView.tsx`, `Inbox.tsx`, `app/src/app.css` | D268. The category picker's buttons are 24 high already |
+| ✅ Closing, F | With Windows' Animation effects off, opening a paper beside the Vault leaves its dot under the panel: every property takes 120 ms, places too, so the map reads where the pane was | The reduced-motion block in `app/src/app.css` | Let only opacity and colours take time (D124) |
+
+### Parked for later phases
+
+Asked for on 2026-12-28, as Phase 1 closed (D275). **None of it holds up M1:** M1 starts without them, and each is designed and built with its own step, in Phase 2 or 3 (D92). What is still open is the design sitting's to settle, with Nikos.
+
+| Step | Pending | Where | What to do |
+|---|---|---|---|
+| 2.2, with its design | **A dark theme,** with Light, Dark and an automatic setting that changes between day and night (D104) | The Design System's `tokens.json`, `themeIds` in `app/src/theme/theme.gen.ts`, `app/src/map/tokens.ts`, `app/src/settings/General.tsx`, the `setting` table | Give every colour and shadow role a dark value; the generator takes a second theme already, and its tests hold it. The map reads `map.light` alone today, and nothing sets `data-theme`. The choice is a synced setting ([03](03-data-model.md)), so a column in a new migration. **Open:** what tells day from night: the device's own setting, hours you set, or both. Windows 10 doesn't change by itself |
+| 2.2, with its design | **More greetings on Home,** written for BioVault: by time of day, by what your vault holds, after a break. Not ones you write yourself | `prompts` and `byName` in `app/src/pages/Home.tsx`, `greeting` in `app/src/lib/format.ts` | Today: three prompts, and "Good evening, Nikos" about one time in three (D102, D235). Write the lines at the sitting, after M1 has shown which ones wear thin. They stay calm: no goals and no streaks (D240). **Open:** the lines, and how often each shows |
+| 2.2 | **Notifications, first part: Inbox reminders,** and what every notification needs: Android's permission, asked for in context; a switch for each kind in Settings; and, once step 2.4 syncs, nothing said twice on two devices | The app's shells (`app/src-tauri/`), Settings | A reminder says that papers wait in the Inbox. It never brings up an old paper unasked: that was dropped (D57). **Open, for all four kinds:** which are on at the start, how often, their words, and whether they can come while BioVault is closed |
+| 2.5 | **Notifications, second part: sync problems:** the same note edited on two devices, or no sync for a while | With F-23 and F-25 | Say it once, and open the conflict or Stats |
+| P3 #2 | **Notifications, third part: new papers and retractions** | With F-31 and F-32 | Settle it with the feed's cadence and caps ([open items](#open-items-deliberately-left-for-later)). A retraction shows its banner in the app too, whatever the switch says (F-32) |
+| P3 #7 | **Voice typing and voice notes,** as features of your own model (F-37): speech written down where you type, and a recording kept with a paper, finding or lead | [08 § 5](08-ml.md#5--bring-your-own-model-connector-p3-d40-d43-d48), `AttachmentKind` in `core/biovault-core/src/attachments.rs` | Off by default, like every AI feature. A recording is a new kind of attachment (today a link or an image), so it needs a migration, export and import, and sync's blob transfer (2.4). Both need the microphone's permission on each system. Check that F-37's one setting is enough: a server that writes text may not take speech. **Open, Nikos's to decide (human-owned, D41):** whether a takeaway may be dictated. Until then voice typing stays out of takeaways |
+
 ## Phase 1 — Desktop vault (~150–250 h) → **M1 "it remembers for me"**
 
 **How design reaches development (D180, D198):** once all of a step's design is done, at the last sitting before development continues on it, the design side hands over one tested patch of the interface, built from the boards and cards, with its export inside. New core commands are written by hand into the patch's `bindings.gen.ts` and listed with their rules in a `command-contract.md`. The coding side applies the patch, builds the core to the contract, and runs `cargo test`: the regenerated bindings should match the patch's, and any difference is a question about the contract.
 
-**The order from here (D228):** step 1.7's development (done), sitting 16 (first run, Settings and Stats; done 2026-12-23, D234–D240), sitting 17 (Trash, Export and import; done 2026-12-23, D241–D244), sitting 18 (step 1.8's patch; done 2026-12-23, D246–D250), step 1.8's development (done 2026-12-27, D251–D253). Gate G4, that Phase 1's design is complete, is closed: Nikos confirmed it on 2026-12-27. Then M1's two-week test.
+**The order from here (D228):** step 1.7's development (done), sitting 16 (first run, Settings and Stats; done 2026-12-23, D234–D240), sitting 17 (Trash, Export and import; done 2026-12-23, D241–D244), sitting 18 (step 1.8's patch; done 2026-12-23, D246–D250), step 1.8's development (done 2026-12-27, D251–D253). Gate G4, that Phase 1's design is complete, is closed: Nikos confirmed it on 2026-12-27. **Phase 1's design is closed too** (2026-12-28, D254–D269): the merged app and its design were reviewed, 21 findings decided, and the design brought to one final reference, the canvas page "Final · Phase 1" with the Design System's cards. The same day the app was compared with it and one patch brought it up to it (D270–D272), then checked by hand on Windows (D273). Next: M1's two-week test.
 
 Suggested build order (each step usable on its own):
 
@@ -210,10 +243,10 @@ Suggested build order (each step usable on its own):
 | Step | Work | Features |
 |---|---|---|
 | 2.1 | **Sync simulator first** (test-first): HLC, version vectors, merge rules against simulated devices | F-22 (core) |
-| 2.2 | Android build: phone layouts, Inbox home, phone map | F-20 |
+| 2.2 | Android build: phone layouts, Inbox home, phone map; the dark theme, more greetings and Inbox reminders ([parked](#parked-for-later-phases), D275) | F-20 |
 | 2.3 | Discovery, QR pairing, encrypted sessions, manual-address fallback | F-21 |
 | 2.4 | Real protocol over the network; blob transfer; version check | F-22, F-24 |
-| 2.5 | Conflict resolution UI; sync health in Stats; signing key + release APK | F-23, F-25 |
+| 2.5 | Conflict resolution UI; sync health in Stats; notifications of sync problems ([parked](#parked-for-later-phases), D275); signing key + release APK | F-23, F-25 |
 
 **M2 test:** a week of daily use on both devices with zero lost or duplicated edits; simulator green.
 
@@ -222,12 +255,12 @@ Suggested build order (each step usable on its own):
 | # | Feature | Rough hours |
 |---|---|---|
 | 1 | Timelapse button (F-30) | 10–20 |
-| 2 | Topic feed with "why" + retraction alerts (F-31, F-32) | 40–70 |
+| 2 | Topic feed with "why" + retraction alerts (F-31, F-32), with their [notifications](#parked-for-later-phases) (D275) | 40–70 |
 | 3 | Suggestion layer + keyword hubs (F-33) | 20–40 |
 | 4 | Your own link model (F-34) — when ~200 links / ~300 decisions exist | 30–60 |
 | 5 | Sketching (F-35) | 30–50 |
 | 6 | In-app open-access reader + your own PDFs (F-36) | 40–80 |
-| 7 | Bring-your-own-model connector (F-37) | 15–30 |
+| 7 | Bring-your-own-model connector (F-37), with [voice typing and voice notes](#parked-for-later-phases) (D275, not in the hours) | 15–30 |
 
 ## Phase 4 — Later (parked, D56)
 Path view · timeline layout · ClinicalTrials.gov as a searchable source · custom link types · highlight-to-finding in PDFs.
@@ -249,7 +282,7 @@ Path view · timeline layout · ClinicalTrials.gov as a searchable source · cus
 | Importing existing phone/paper notes | Not planned; add manually (my call) |
 | Importing a Zotero/BibTeX library | Not in v1; candidate for P4 (my call) |
 | Preprint → published version | Offer to merge when the published version appears; build alongside retraction alerts in P3 (my call) |
-| Feed cadence, caps, notification style | Decide when building F-31 |
+| Feed cadence, caps, notification style | Decide when building F-31, as the third part of the [notifications](#parked-for-later-phases) (D275) |
 | Two devices creating the same category name under one parent | A Phase 2 merge rule, Nikos's to decide (D174, [05](05-sync-spec.md#merge-rules-per-data-type)) |
 | Text recipe for fingerprinting findings | Settle with the reader evaluation set ([08](08-ml.md)) |
 | Going public | Requires: final name check (F22), per-user API keys, iOS decision, a short privacy note |

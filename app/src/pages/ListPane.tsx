@@ -22,7 +22,7 @@ import {
   type VaultHit,
 } from "../bindings.gen";
 import { CategoryChip, CutName, MiniLabel } from "../components/categories";
-import { Empty } from "../components/feedback";
+import { Empty, SkeletonRows, Unread } from "../components/feedback";
 import { Icon } from "../components/Icon";
 import { MenuButton, Popover, Tip, type MenuItem } from "../components/overlays";
 import { PaperGrid, type Row } from "../components/PaperList";
@@ -34,7 +34,7 @@ import { leadMenu, reopen } from "../components/leads";
 import { RetractionBadge, StatusDot, Unverified } from "../components/badges";
 import { FiltersForm } from "../components/Filters";
 import { applied, isFiltered, noFilters, passing, type Filters } from "../lib/filters";
-import { count, isRetracted } from "../lib/format";
+import { an, count, isRetracted } from "../lib/format";
 import {
   buildTree,
   byName,
@@ -61,12 +61,17 @@ import {
   type Then,
 } from "../state";
 import type { Space } from "./space";
-import { kept } from "../lib/kept";
+import { kept, reasonOf, undone } from "../lib/kept";
 import { ResizeHandle } from "../components/ResizeHandle";
+import { useSlow } from "../components/useSlow";
+import { deletePaper } from "../adder";
+import { useLeaving } from "../lib/leaving";
 
 /** The orders of a list; a search's own is its best match first. */
 type Order = Sort | "best";
 const orderWords: Record<Order, string> = { ...sortWords, best: "best match first" };
+
+type Read = "no" | "yes" | "failed";
 
 export function ListPane({
   view,
@@ -105,9 +110,24 @@ export function ListPane({
     if (open) heading.current?.focus();
   }, [open]);
   const [changed, setChanged] = useState(0);
+  // Until they're read, neither list says what's in it (D258).
+  const [readPapers, setReadPapers] = useState<Read>("no");
+  const [readNodes, setReadNodes] = useState<Read>("no");
   const load = useCallback(() => {
-    void commands.vault().then(setPapers);
-    void commands.categories().then(setNodes);
+    commands.vault().then(
+      (all) => {
+        setPapers(all);
+        setReadPapers("yes");
+      },
+      () => setReadPapers("failed"),
+    );
+    commands.categories().then(
+      (all) => {
+        setNodes(all);
+        setReadNodes("yes");
+      },
+      () => setReadNodes("failed"),
+    );
     setChanged((n) => n + 1);
   }, []);
   useVault(load);
@@ -387,10 +407,11 @@ export function ListPane({
         )?.focus()
       }
       onKey={(i, key) => {
-        const { lead } = items[i];
-        if (!lead || (key !== "F2" && key !== "Delete")) return false;
-        if (key === "F2") askLead(lead.id, "edit");
-        else leadDeleted(lead.id);
+        const { id, lead } = items[i];
+        if (key === "F2" && lead) askLead(id, "edit");
+        else if (key !== "Delete") return false;
+        else if (lead) leadDeleted(id);
+        else void deletePaper(id).then(() => deleted(id));
         return true;
       }}
       end={
@@ -468,8 +489,16 @@ export function ListPane({
     </Empty>
   );
 
+  const tree = view === "categories" && !category;
+  const read = tree ? readNodes : readPapers;
+  // What was read stays, should a later look at it fail.
+  const has = tree ? nodes.length > 0 : papers.length > 0;
+  const slow = useSlow(read === "no");
+  const pane = useRef<HTMLElement>(null);
+  useLeaving(pane, "base-exit", "left");
   return (
     <section
+      ref={pane}
       className="list-pane"
       aria-label={title}
       data-region="pane"
@@ -500,8 +529,8 @@ export function ListPane({
           <h2 className="list-title" tabIndex={-1} ref={heading}>
             {title}
           </h2>
-          <span className="count">{count(total)}</span>
-          {view === "categories" && !category && (
+          {(read === "yes" || has) && <span className="count">{count(total)}</span>}
+          {tree && (read === "yes" || has) && (
             <Tip text="New category">
               <button
                 type="button"
@@ -525,7 +554,19 @@ export function ListPane({
           </Tip>
         </div>
       </header>
-      {view === "categories" && !category ? (
+      {read !== "yes" && !has ? (
+        <div className="list-body">
+          {read === "failed" ? (
+            <Unread
+              compact
+              title={tree ? "Couldn't open your categories" : "Couldn't open your vault's list"}
+              onRetry={load}
+            />
+          ) : (
+            slow && <SkeletonRows rows={6} />
+          )}
+        </div>
+      ) : tree ? (
         <CategoryTree
           nodes={nodes}
           selected={last}
@@ -777,7 +818,7 @@ function CategoryTree({
     const gone = subTree(n.id, nodes);
     const at = rows.findIndex((r) => r.id === n.id);
     const next = rows.slice(at).find((r) => !gone.has(r.id)) ?? rows[at - 1];
-    void kept(() => commands.deleteCategory(n.id)).then((d) => {
+    void kept(() => commands.deleteCategory(n.id), `Couldn't delete ${n.name}.`).then((d) => {
       if (next) setFocus(next.id);
       const subs = d.categories - 1;
       let text =
@@ -792,11 +833,11 @@ function CategoryTree({
           label: "Undo",
           undo: true,
           run: () =>
-            void kept(() => commands.restoreCategory(n.id)).then((r) => {
+            undone(() => commands.restoreCategory(n.id)).then((r) => {
               setFocus(n.id);
               if (r.renamed)
                 shell.toast({
-                  text: `Restored ${r.name} as “${r.renamed}”: there's already a ${r.name} here.`,
+                  text: `Restored ${r.name} as “${r.renamed}”: there's already ${an(r.name)} here.`,
                   action: {
                     label: "Rename",
                     run: () => shell.go("categories", { rename: n.id }),
@@ -878,7 +919,7 @@ function CategoryTree({
       action: {
         label: "Undo",
         undo: true,
-        run: () => void kept(() => commands.moveCategory(id, from?.parent ?? null)),
+        run: () => undone(() => commands.moveCategory(id, from?.parent ?? null)),
       },
     });
   };
@@ -890,13 +931,9 @@ function CategoryTree({
     setDrag(null);
     if (!id || (target && refused(target))) return;
     if (nodes.find((n) => n.id === id)?.parent === target) return; // it's there already
-    void commands.moveCategory(id, target).then(
-      () => sayMoved(id, target),
-      (e: unknown) =>
-        shell.toast({
-          text: typeof e === "string" ? e : "Couldn't move it. Nothing changed.",
-          icon: "error",
-        }),
+    const name = nodes.find((n) => n.id === id)?.name ?? "it";
+    void kept(() => commands.moveCategory(id, target), `Couldn't move ${name}.`).then(() =>
+      sayMoved(id, target),
     );
   };
 
@@ -1087,7 +1124,7 @@ function NameRow({
       (made) => onDone(stay ? (self?.id ?? made) : null),
       (e: unknown) => {
         done.current = false;
-        setError(typeof e === "string" ? e : "Couldn't save the name. Nothing changed.");
+        setError(reasonOf(e) ?? "Couldn't save the name. Nothing changed.");
       },
     );
   };
@@ -1154,7 +1191,7 @@ function MoveTo({
     if (to && banned.has(to)) return setProblem(cantMove(id, nodes));
     void commands.moveCategory(id, to).then(
       () => onMoved(to),
-      (e: unknown) => setProblem(typeof e === "string" ? e : "Couldn't move it. Nothing changed."),
+      (e: unknown) => setProblem(reasonOf(e) ?? "Couldn't move it. Nothing changed."),
     );
   };
   return (

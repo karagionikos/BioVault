@@ -38,7 +38,7 @@ import { RetractionBadge, StatusDot } from "./badges";
 import { Empty } from "./feedback";
 import { Icon } from "./Icon";
 import { Popover } from "./overlays";
-import { kept } from "../lib/kept";
+import { failure, undone } from "../lib/kept";
 
 const ref = (end: End): NodeRef => ({ kind: end.kind, id: end.id });
 
@@ -151,7 +151,7 @@ function linkedToast(shell: Shell, made: LinkMade) {
     action: {
       label: "Undo",
       undo: true,
-      run: () => void kept(() => commands.deleteLink(made.link.id)),
+      run: () => undone(() => commands.deleteLink(made.link.id)),
     },
   });
 }
@@ -521,9 +521,9 @@ function TypePicker({
     setBusy(true);
     try {
       await onDone(kind, swap, note.trim());
-    } catch {
+    } catch (why) {
       setBusy(false);
-      shell.toast({ text: "Couldn't save the link. Nothing changed.", icon: "error" });
+      shell.toast(failure(why, "Couldn't save the link.", () => void done()));
     }
   };
   const back = (firstBack ?? startsBack(from)) !== swap;

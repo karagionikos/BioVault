@@ -31,7 +31,7 @@ import { CategoryChip, MiniLabel } from "./categories";
 import { Notice } from "./feedback";
 import { Icon } from "./Icon";
 import { Tip } from "./overlays";
-import { kept } from "../lib/kept";
+import { kept, undone } from "../lib/kept";
 
 type Row =
   | { kind: "suggestion"; s: Suggestion; ignored?: boolean }
@@ -152,7 +152,7 @@ export function CategoryPicker({
           action: {
             label: "Undo",
             undo: true,
-            run: () => void kept(() => commands.addToCategory(paper, id)),
+            run: () => undone(() => commands.addToCategory(paper, id)),
           },
         });
       },
@@ -383,8 +383,10 @@ export function CategoryPicker({
         <div className="suggestions" onKeyDown={rowKeys}>
           {!query && loaded && shown.length + found.ignored.length === 0 && (
             <p className="caption-line">
-              No suggestions: this paper has no OpenAlex topics or MeSH headings. Type a name to
-              find or create a category.
+              {found.shown.length > 0
+                ? "Every suggested category is on this paper."
+                : "No suggestions: this paper has no OpenAlex topics or MeSH headings."}{" "}
+              Type a name to find or create a category.
             </p>
           )}
           {!query && !loaded && (
@@ -414,12 +416,13 @@ export function CategoryPicker({
               onIgnore={
                 r.kind === "suggestion" && !r.ignored
                   ? () =>
-                      void kept(() => commands.ignoreSuggestion(paper, r.s.source, r.s.key)).then(
-                        () => {
-                          setSaid(`Ignored ${suggestionName(r.s, nodes)}`);
-                          stay();
-                        },
-                      )
+                      void kept(
+                        () => commands.ignoreSuggestion(paper, r.s.source, r.s.key),
+                        "Couldn't ignore the suggestion.",
+                      ).then(() => {
+                        setSaid(`Ignored ${suggestionName(r.s, nodes)}`);
+                        stay();
+                      })
                   : undefined
               }
             />

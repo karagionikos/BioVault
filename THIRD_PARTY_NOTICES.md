@@ -12,7 +12,7 @@ BioVault's own code is all rights reserved (see [README](README.md)). Third-part
 | Anything else | Decide case by case. If you allow it, add it to [`deny.toml`](deny.toml) with a reason and note it here. |
 
 **Checks**
-- Rust: `cargo deny check licenses` from the repository root, configured in [`deny.toml`](deny.toml).
+- Rust: `cargo deny check licenses advisories` from the repository root, configured in [`deny.toml`](deny.toml). It also refuses versions with a known hole (D274).
 - npm: `npm run licenses` in `app/`, a small script that checks every production dependency against the policy ([`app/scripts/licenses.ts`](app/scripts/licenses.ts), D89).
 
 ## Included components
@@ -28,20 +28,20 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 | `d3-force` with `d3-dispatch`, `d3-quadtree`, `d3-timer` | 3.0.1 | ISC | Placing the map's dots (step 1.7, D72, D73) | Mike Bostock. ISC requires shipping the copyright notice |
 | `ort` + ONNX Runtime (prebuilt static library, downloaded at build time by `ort-sys`) | 2.0.0-rc.15 · 1.31.0 | ort: MIT OR Apache-2.0 · ONNX Runtime: MIT | Model inference (Spike 0 pick) | pyke.io (ort); Microsoft Corporation (ONNX Runtime). ONNX Runtime bundles further components (protobuf, abseil, re2, …) listed in its `ThirdPartyNotices.txt`. Its text is in [`app/scripts/onnxruntime-notices.txt`](app/scripts/onnxruntime-notices.txt), taken from the 1.32.0 package that `ml/` uses, since the library `ort-sys` downloads brings none |
 | `tokenizers` | 0.22.2 | Apache-2.0 | WordPiece tokenization | Hugging Face, Inc. |
-| `serde_json` | 1.0.154 | MIT OR Apache-2.0 | Op values in the op log; the sources' JSON answers; the sample-abstract fixture | Erick Tryzelaar, David Tolnay |
+| `serde_json` | 1.0.157 | MIT OR Apache-2.0 | Op values in the op log; the sources' JSON answers; the sample-abstract fixture | Erick Tryzelaar, David Tolnay |
 | `rusqlite` + `libsqlite3-sys` (feature `bundled`) with **SQLite** compiled in | 0.43.0 · 0.40.0 · SQLite 3.54.1 | rusqlite, libsqlite3-sys: MIT · SQLite: public domain | The vault database | The rusqlite developers; SQLite needs no attribution (public domain) |
 | `uuid` (features `v7`, `serde`) | 1.29.3 | Apache-2.0 OR MIT | UUIDv7 identifiers | The uuid-rs developers |
 | `ureq` with `rustls`, `ring`, `rustls-webpki`, `untrusted`, `webpki-roots`, `flate2`, … | 3.5.2 · rustls 0.23.46 · ring 0.17.14 · webpki-roots 1.0.12 | ureq, flate2: MIT OR Apache-2.0 · rustls: Apache-2.0 OR ISC OR MIT · **ring: Apache-2.0 AND ISC** · **rustls-webpki, untrusted: ISC** · **webpki-roots: CDLA-Permissive-2.0** | HTTPS to the paper sources (step 1.2) | Martin Algesten (ureq); the rustls developers (rustls, rustls-webpki, webpki-roots); Brian Smith (ring, untrusted). ISC requires shipping the copyright notices of ring, rustls-webpki and untrusted; ring's LICENSE also carries notices for the BoringSSL code it contains. webpki-roots holds Mozilla's root certificates under CDLA-Permissive-2.0: ship the agreement's text |
 | `tauri-plugin-opener` with `open` | 2.7.3 · 5.4.5 | plugin: Apache-2.0 OR MIT · open: MIT | Opening Read, Open in, Google Scholar, trial registry and attached links in the system browser, and attached images in your image viewer (steps 1.3, 1.5) | Tauri Programme within The Commons Conservancy; Sebastian Thiel (open) |
 | `tauri-specta`, `specta` and their macros, `specta-serde`, `specta-typescript` (release candidates, pinned exactly) | 2.0.0-rc.30 · 2.0.0-rc.29 · 0.0.16 · 0.0.16 | MIT | Typed commands and events between the core and the interface (step 1.3, docs/04) | Oscar Beaumont, Brendan Allan and the Specta contributors |
-| `serde` (feature `derive`) | 1.0.229 | MIT OR Apache-2.0 | Sending the core's types to the interface | Erick Tryzelaar, David Tolnay |
+| `serde` (feature `derive`) | 1.0.230 | MIT OR Apache-2.0 | Sending the core's types to the interface | Erick Tryzelaar, David Tolnay |
 | `sha2` | 0.10.9 | MIT OR Apache-2.0 | Naming attached images by their SHA-256 (step 1.5) | RustCrypto Developers |
 | `base64` | 0.23.1 | MIT OR Apache-2.0 | Images to and from the interface (step 1.5) | Marshall Pierce |
 | `zip` with `zlib-rs`, `crc32fast`, `typed-path` | 9.10.1 · zlib-rs 0.6.9 | zip: MIT · zlib-rs: Zlib · crc32fast, typed-path: MIT OR Apache-2.0 | Your whole vault's export and its import, with Deflate only (step 1.8, D245) | Mathijs van de Nes and contributors (zip); Trifecta Tech Foundation (zlib-rs) |
 | `tauri-plugin-dialog` with `tauri-plugin-fs`, `rfd` | 2.9.0 · 2.8.0 · 0.18.0 | plugins: Apache-2.0 OR MIT · rfd: MIT | Windows' own dialogs for an export's place and an import's file, opened from the core's side (step 1.8, D249). Not in the Android build | Tauri Programme within The Commons Conservancy; Bartłomiej Maryńczak (rfd) |
 | `roxmltree` | 0.21.2 | MIT OR Apache-2.0 | Reading PubMed's XML (step 1.2) | Yevhenii Reizner |
 | `mdns-sd` | 0.22.0 | Apache-2.0 OR MIT | LAN discovery (`_biovault._tcp.local`) | Han Xu |
-| `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.0 · curve25519-dalek 4.1.3 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |
+| `snow` (Noise protocol) with its default pure-Rust crypto: `curve25519-dalek`, `chacha20poly1305`, `blake2`, … | 0.10.3 · curve25519-dalek 5.1.1 | snow and the RustCrypto crates: Apache-2.0 OR MIT · **curve25519-dalek: BSD-3-Clause** | Encrypted sessions between devices (Spike 0 pick) | Jake McGinty, trevp (snow); isis agora lovecruft, Henry de Valence (curve25519-dalek): BSD-3-Clause requires shipping its copyright notice and license text with the app |
 | **SPECTER2**: `allenai/specter2_base` + adapters `allenai/specter2` (proximity), `allenai/specter2_adhoc_query`, exported to int8 ONNX | — | **Apache-2.0**: ship its license text and credit AllenAI. Done in the Windows installer, with a note of what was changed: [`models/LICENSE-SPECTER2.txt`](models/LICENSE-SPECTER2.txt) (D226) | Fingerprints | Allen Institute for AI (AI2) |
 | **Tabler Icons**: 26 icons, adapted ([Icons](#icons-d128)) | — | MIT | UI icons (D128) | Copyright (c) 2020-2026 Paweł Kuna. Ship the MIT text |
 | **Lucide**: 7 icons, adapted; `info` and `circle-alert` derive from Feather ([Icons](#icons-d128)) | — | ISC · Feather's: MIT | UI icons (D128) | Copyright (c) 2026 Lucide Icons and Contributors; Feather: Copyright (c) 2013-present Cole Bemis. Ship Lucide's license file, which holds both texts |
@@ -49,7 +49,7 @@ Since Spike 0 (D87). When you add a dependency or a model that ships in the app,
 
 ## Fonts (D116)
 
-Three families chosen at design sitting 3. Their six WOFF2 files are in `app/src/assets/fonts/` since Export 1 (2026-12-06, D125), with the Design System's `OFL.txt` beside them. The web build has bundled them since step 1.3, when the shell started importing the theme file. Each file is the Google Fonts release (github.com/google/fonts: `ofl/sourcesans3`, `ofl/sourceserif4`, `ofl/sourcecodepro`), unmodified apart from WOFF2 compression; only the file names are BioVault's. Step 1.8 ships these notices and the license text with the app, with the other notices.
+Three families chosen at design sitting 3. Their six WOFF2 files are in `app/src/assets/fonts/` since Export 1 (2026-12-06, D125), with the Design System's `OFL.txt` beside them. The web build has bundled them since step 1.3, when the shell started importing the theme file. Each file is the Google Fonts release (github.com/google/fonts: `ofl/sourcesans3`, `ofl/sourceserif4`, `ofl/sourcecodepro`), unmodified apart from WOFF2 compression; only the file names are BioVault's. These notices and the license text ship with the app, with the other notices (step 1.8, D251).
 
 **Never subset or modify these files.** All three carry the Reserved Font Name "Source". Under the OFL a modified copy, a subset included, may not use that name, so it would have to be renamed. They ship whole (D116).
 
@@ -175,7 +175,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Icons (D128)
 
-The UI's 60 icons are in `app/src/assets/icons/` since Export 1.1 (2026-12-06, D132). Each file's name is its key (`tidy-up.svg` is `tidy-up`). 23 were drawn for BioVault and need no notice. The other 37 come from three open sets, adapted to the set's style: a 1.5 px line at every size (`vector-effect="non-scaling-stroke"`) and one optical size. Phosphor's four were retraced as strokes. The Design System's Icons README gives each icon's source. Step 1.8 ships these notices with the app, with the other notices.
+The UI's 60 icons are in `app/src/assets/icons/` since Export 1.1 (2026-12-06, D132). Each file's name is its key (`tidy-up.svg` is `tidy-up`). 23 were drawn for BioVault and need no notice. The other 37 come from three open sets, adapted to the set's style: a 1.5 px line at every size (`vector-effect="non-scaling-stroke"`) and one optical size. Phosphor's four were retraced as strokes. The Design System's Icons README gives each icon's source. These notices ship with the app, with the other notices (step 1.8, D251).
 
 ### Tabler Icons
 

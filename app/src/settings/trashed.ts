@@ -2,7 +2,7 @@
 // back with it, the days it has left, and where a Restore took it.
 
 import type { End, Restored, TrashItem, Trashed, TrashKind } from "../bindings.gen";
-import { day, list, shortName, some } from "../lib/format";
+import { an, day, list, shortName, some } from "../lib/format";
 import { oneWay, shortRef, typeOf } from "../lib/links";
 
 const DAY = 86_400_000;
@@ -115,7 +115,7 @@ const others: Record<TrashKind, string> = {
 export function restoredWords(item: TrashItem, back: Extract<Restored, { kind: "Back" }>): string {
   const { what } = item;
   if (back.renamed && what.kind === "Category")
-    return `Restored ${what.name} as “${back.renamed}”: there's already a ${what.name} here.`;
+    return `Restored ${what.name} as “${back.renamed}”: there's already ${an(what.name)} here.`;
   if (what.kind === "Paper")
     return back.status === "Inbox" ? "Restored to the Inbox" : "Restored to your vault";
   const with_ = back.brought.filter((b) => b.id !== item.id);

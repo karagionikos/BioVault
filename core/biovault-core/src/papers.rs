@@ -295,15 +295,21 @@ impl Vault {
     /// have (`find` says Yes) isn't saved twice: it's returned as it is, or brought back from
     /// Trash. A likely match is the caller's question to ask first (D142).
     pub fn save(&mut self, record: &Record) -> Result<Uuid> {
-        if let Some(found) = self.sharing_an_identifier(record)? {
-            if found.deleted {
-                self.restore(Kind::Paper, found.id)?;
-            }
-            return Ok(found.id);
+        if let Some(had) = self.had(record)? {
+            return Ok(had.id);
         }
         let mut fields = columns(record);
         fields.insert("details_verified".into(), json!(true));
         self.create(Kind::Paper, fields)
+    }
+
+    /// The paper sharing an identifier with `record`, back from Trash if it was there.
+    fn had(&mut self, record: &Record) -> Result<Option<Match>> {
+        let found = self.sharing_an_identifier(record)?;
+        if let Some(found) = found.as_ref().filter(|m| m.deleted) {
+            self.restore(Kind::Paper, found.id)?;
+        }
+        Ok(found)
     }
 
     /// Writes a lookup's answer into the paper: each column it changed since `before` (the answer
@@ -357,21 +363,26 @@ impl Vault {
 
     /// Saves a paper typed into the manual form (D147, D149): unverified, with unknown labels.
     /// The form's rules are checked here too: a title, a four-digit year, a DOI that starts "10."
-    /// and has a "/", a link that starts with http(s).
+    /// and has a "/", a link that starts with http(s). A paper you already have by its identifier
+    /// isn't added twice, as in `save` (F-03). With its id, whether it was in your vault.
     pub fn add_manual(
         &mut self,
         paper: &ManualPaper,
-    ) -> Result<std::result::Result<Uuid, Vec<FieldError>>> {
+    ) -> Result<std::result::Result<(Uuid, bool), Vec<FieldError>>> {
         let record = match manual_record(paper) {
             Ok(record) => record,
             Err(errors) => return Ok(Err(errors)),
         };
+        if let Some(had) = self.had(&record)? {
+            return Ok(Ok((had.id, !had.deleted)));
+        }
         let mut fields = columns(&record);
         fields.insert("details_verified".into(), json!(false));
-        Ok(Ok(self.create(Kind::Paper, fields)?))
+        Ok(Ok((self.create(Kind::Paper, fields)?, false)))
     }
 
-    /// Edit details of a hand-entered paper: the form's fields, written where they changed.
+    /// Edit details of a hand-entered paper: the form's fields, written where they changed. An
+    /// identifier another paper in your vault has is refused (F-03).
     pub fn edit_manual(
         &mut self,
         id: Uuid,
@@ -382,6 +393,22 @@ impl Vault {
             Err(errors) => return Ok(Err(errors)),
         };
         let before = self.record_of(id)?;
+        // One it has already stays, even if two papers share it from before.
+        let new =
+            |typed: &Option<String>, had: &Option<String>| typed.clone().filter(|_| typed != had);
+        let changed = Record {
+            doi: new(&typed.doi, &before.doi),
+            pmid: new(&typed.pmid, &before.pmid),
+            pmcid: new(&typed.pmcid, &before.pmcid),
+            ..Record::default()
+        };
+        let other = self.sharing_an_identifier(&changed)?;
+        if other.is_some_and(|m| !m.deleted) {
+            return Ok(Err(vec![FieldError {
+                field: ManualField::Doi,
+                message: "Another paper in your vault has this identifier.".into(),
+            }]));
+        }
         let record = Record {
             sources: before.sources.clone(),
             labels: before.labels,
@@ -932,7 +959,7 @@ mod tests {
             title: title.into(),
             ..ManualPaper::default()
         };
-        let id = vault.add_manual(&typed("Tpyo")).unwrap().unwrap();
+        let (id, _) = vault.add_manual(&typed("Tpyo")).unwrap().unwrap();
         let known = vault.record_of(id).unwrap(); // the lookup starts
         vault.edit_manual(id, &typed("Typo")).unwrap().unwrap();
         let nothing_found = Record {
@@ -1011,9 +1038,9 @@ mod tests {
             url: "https://example.org/paper".into(),
             ..ManualPaper::default()
         };
-        let id = vault.add_manual(&typed).unwrap().unwrap();
+        let (id, had) = vault.add_manual(&typed).unwrap().unwrap();
         let paper = vault.paper(id).unwrap();
-        assert!(!paper.details_verified);
+        assert!(!paper.details_verified && !had);
         assert_eq!(paper.record.labels, Labels::default());
         assert_eq!(
             paper.record.title,
@@ -1065,6 +1092,48 @@ mod tests {
         let errors = vault.add_manual(&old).unwrap().unwrap_err();
         assert_eq!(errors.len(), 1);
         assert!(errors[0].message.starts_with("Use a year from 1800 to "));
+    }
+
+    /// F-03: typed by hand, a paper you have by its identifier is that one, never a copy.
+    #[test]
+    fn a_paper_you_have_is_not_typed_twice() {
+        let mut vault = memory();
+        let mine = vault.save(&melatonin()).unwrap();
+        let by_doi = ManualPaper {
+            title: "Typed by hand".into(),
+            doi: "https://doi.org/10.1371/JOURNAL.pone.0063773.".into(),
+            ..ManualPaper::default()
+        };
+        assert_eq!(vault.add_manual(&by_doi).unwrap(), Ok((mine, true)));
+        let by_pmid = ManualPaper {
+            title: "Typed by hand".into(),
+            pmid: Some("23691095".into()),
+            ..ManualPaper::default()
+        };
+        assert_eq!(vault.add_manual(&by_pmid).unwrap(), Ok((mine, true)));
+        // From Trash it comes back, as a save does.
+        vault.delete(Kind::Paper, mine).unwrap();
+        assert_eq!(vault.add_manual(&by_doi).unwrap(), Ok((mine, false)));
+        assert_eq!(vault.papers().unwrap().len(), 1);
+
+        // Nor does a typed one become it: its identifier is refused, and nothing is written.
+        let mut other = ManualPaper {
+            title: "Another".into(),
+            ..ManualPaper::default()
+        };
+        let (id, had) = vault.add_manual(&other).unwrap().unwrap();
+        assert!(!had && id != mine);
+        other.pmid = by_pmid.pmid;
+        let errors = vault.edit_manual(id, &other).unwrap().unwrap_err();
+        assert_eq!(errors[0].field, ManualField::Doi);
+        assert_eq!(vault.record_of(id).unwrap().pmid, None);
+        // One it has already doesn't stop another edit, whoever shares it.
+        vault
+            .set_field(Kind::Paper, id, "pmid", json!("23691095"))
+            .unwrap();
+        other.title = "Another title".into();
+        assert_eq!(vault.edit_manual(id, &other).unwrap(), Ok(()));
+        assert_eq!(vault.record_of(id).unwrap().title, "Another title");
     }
 
     #[test]

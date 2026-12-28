@@ -67,7 +67,7 @@ export function TitleBar() {
         type="button"
         tabIndex={-1}
         className="window-button"
-        aria-label="Minimise"
+        aria-label="Minimize"
         onClick={run("minimize")}
       >
         <Glyph name="minimise" />
@@ -76,7 +76,7 @@ export function TitleBar() {
         type="button"
         tabIndex={-1}
         className="window-button"
-        aria-label={maximised ? "Restore down" : "Maximise"}
+        aria-label={maximised ? "Restore down" : "Maximize"}
         onClick={run("toggleMaximize")}
       >
         <Glyph name={maximised ? "restore" : "maximise"} />

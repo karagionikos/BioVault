@@ -13,10 +13,13 @@ const groups: { name: string; keys: { keys: string[]; does: string }[] }[] = [
     keys: [
       { keys: ["/"], does: "Go to the search box" },
       { keys: ["Ctrl", "F"], does: "Search the open Vault or category" },
-      { keys: ["Esc"], does: "Close a menu, then the paper view; clear the search box" },
+      {
+        keys: ["Esc"],
+        does: "Close a menu, then the paper view, then the list; clear the search box",
+      },
       { keys: ["F6"], does: "The next area: sidebar, page, paper view (Shift F6 goes back)" },
       { keys: ["Shift", "F10"], does: "Open a row's More, or a dot's menu" },
-      { keys: ["Ctrl", "Z"], does: "Undo, while its message shows" },
+      { keys: ["Ctrl", "Z"], does: "Undo the last thing that offered Undo" },
       { keys: ["?"], does: "This list" },
     ],
   },
@@ -27,9 +30,13 @@ const groups: { name: string; keys: { keys: string[]; does: string }[] }[] = [
       { keys: ["Home", "End"], does: "The first or last paper" },
       { keys: ["Page Up", "Page Down"], does: "A screen up or down" },
       { keys: ["Enter"], does: "Open the selected paper, and go to it" },
+      { keys: ["Backspace"], does: "In a category: back to the one above, or to Categories" },
       { keys: ["P"], does: "Process the open Inbox paper" },
       { keys: ["F2"], does: "Rename a category; edit a lead's claim, a link's note or a caption" },
-      { keys: ["Del"], does: "Move a category, a lead or a link to Trash; remove an attachment" },
+      {
+        keys: ["Del"],
+        does: "Move a paper, a lead, a link or a category to Trash; remove an attachment",
+      },
     ],
   },
   {

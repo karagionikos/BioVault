@@ -375,6 +375,7 @@ import { AddPopover } from "./adding";
 import { PaperPanel } from "./components/PaperPanel";
 import { TitleBar } from "./components/TitleBar";
 import { Inbox } from "./pages/Inbox";
+import { whenNotKept } from "./lib/kept";
 import { closing, leaving, ShellContext, type Shell, type Then } from "./state";
 
 const { db, changed, commands, retracted, concern } = core;
@@ -390,7 +391,8 @@ const withShell = (ui: ReactNode) =>
   render(<ShellContext.Provider value={shell}>{ui}</ShellContext.Provider>);
 type ToastSpec = { text: string; action?: { label: string; run: () => void } };
 const lastToast = () => (shell.toast as ReturnType<typeof vi.fn>).mock.lastCall?.[0] as ToastSpec;
-const undo = () => act(async () => lastToast().action!.run());
+// A refused Undo never ends: nothing to wait for.
+const undo = () => act(async () => void lastToast().action!.run());
 
 const P = (id: string): Ref => ({ kind: "Paper", id });
 const F = (id: string): Ref => ({ kind: "Finding", id });
@@ -401,6 +403,8 @@ const addLink = (id: string, kind: string, from: Ref, to: Ref, note = "") =>
   db.links.push({ id, kind, from, to, note, version: "v1" });
 
 beforeEach(() => {
+  whenNotKept(shell.toast);
+  localStorage.clear();
   db.links = [];
   db.leads = [];
   db.files = [];
@@ -726,7 +730,8 @@ describe("a paper's links (C11, D200)", () => {
     const why = "These two already share a link of that type.";
     commands.restoreLink.mockImplementationOnce(() => Promise.reject(why));
     await undo();
-    expect(lastToast().text).toBe(why);
+    // The same again would be refused too: no Retry (D267).
+    expect(lastToast()).toEqual({ text: `Couldn't undo that. ${why}`, icon: "error" });
   });
 
   it("an Undo that fails for a technical reason keeps it out of the words", async () => {
@@ -741,7 +746,8 @@ describe("a paper's links (C11, D200)", () => {
       await waitFor(() => expect(lastToast()?.text).toBe(moved));
       command.mockImplementationOnce(() => Promise.reject("database is locked"));
       await undo();
-      expect(lastToast().text).toBe("Couldn't save your change.");
+      expect(lastToast().text).toBe("Couldn't undo that. Nothing changed.");
+      expect(lastToast().action?.label).toBe("Retry");
     }
   });
 
@@ -941,7 +947,7 @@ describe("attachments (C14, D202)", () => {
     const why = "This link is already attached.";
     commands.restoreAttachment.mockImplementationOnce(() => Promise.reject(why));
     await undo();
-    expect(lastToast().text).toBe(why);
+    expect(lastToast()).toEqual({ text: `Couldn't undo that. ${why}`, icon: "error" });
   });
 
   it("an image that can't be shown says so and can be removed; Undo is the toast's", async () => {
@@ -974,17 +980,76 @@ describe("leads on the Inbox page (S10, D206)", () => {
     expect(commands.setLeadText).toHaveBeenLastCalledWith("l1", "Mine", "v1");
   });
 
-  it("a group above the papers, five at first; the count is all of them", async () => {
-    ["a", "b", "c", "d", "e", "f", "g"].forEach((l) => addLead(l, `Claim ${l}`));
+  it("a group above the papers, three at first; the count is all of them (D257)", async () => {
+    ["a", "b", "c", "d", "e"].forEach((l) => addLead(l, `Claim ${l}`));
     await openInbox();
-    const rows = () => screen.getAllByRole("row").map((r) => r.textContent);
-    await waitFor(() => expect(rows()).toHaveLength(6));
-    expect(screen.getByText("Leads").textContent).toBe("Leads 7");
+    const rows = () => document.querySelectorAll(".paper-row");
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(screen.getByText("Leads").textContent).toBe("Leads 5");
     expect(screen.getByText("Papers").textContent).toBe("Papers 1");
     fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
-    expect(rows()).toHaveLength(8);
-    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
     expect(rows()).toHaveLength(6);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(rows()).toHaveLength(4);
+    // The labels and the button are rows of the grid, their buttons in a cell (D268).
+    const grid = screen.getByRole("grid", { name: "Inbox" });
+    for (const button of within(grid).getAllByRole("button"))
+      expect(button.closest("[role=gridcell]")?.closest("[role=row]")).toBeTruthy();
+  });
+
+  it("the label folds the group, on this device; adding a lead or going to one opens it (D257)", async () => {
+    ["a", "b"].forEach((l) => addLead(l, `Claim ${l}`));
+    await openInbox();
+    const label = () => screen.getByRole("button", { name: /^Leads/ });
+    const claims = () => screen.queryAllByText(/^Claim/).length;
+    await waitFor(() => expect(claims()).toBe(2));
+    // ↑ from the first row stops on it, and ↓ comes back.
+    const first = document.querySelector<HTMLElement>(".paper-row")!;
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(label());
+    fireEvent.keyDown(label(), { key: "ArrowDown" });
+    expect(document.activeElement).toBe(first);
+
+    fireEvent.click(label());
+    expect(claims()).toBe(0);
+    expect(label().getAttribute("aria-expanded")).toBe("false");
+    cleanup();
+    await openInbox();
+    await waitFor(() => expect(label().getAttribute("aria-expanded")).toBe("false"));
+    fireEvent.click(screen.getByRole("button", { name: "Lead" }));
+    expect(claims()).toBe(2);
+
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Claim" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Claim" })).toBeNull());
+    fireEvent.click(label());
+    addLink("k1", "Supports", P("p1"), L("a"));
+    fireEvent.click(screen.getByText("Melatonin for sleep"));
+    fireEvent.click(await screen.findByText("Claim a"));
+    await waitFor(() => expect(label().getAttribute("aria-expanded")).toBe("true"));
+  });
+
+  it("folding and unfolding it keeps the focus on its label (D273)", async () => {
+    addLead("a", "Claim a");
+    await openInbox();
+    const label = await screen.findByRole("button", { name: /^Leads/ });
+    label.focus();
+    for (const open of ["false", "true"]) {
+      fireEvent.click(label);
+      expect(document.activeElement).toBe(label);
+      expect(label.getAttribute("aria-expanded")).toBe(open);
+    }
+  });
+
+  it("folded with no papers waiting, it keeps its label, and only Papers is empty (D257)", async () => {
+    addLead("a", "Claim a");
+    localStorage.setItem("folded:leads", "1");
+    commands.inbox.mockImplementation(() => Promise.resolve([]));
+    withShell(<Inbox active request={null} anyPapers />);
+    expect((await screen.findByRole("button", { name: /^Leads/ })).textContent).toBe("Leads 1");
+    expect(screen.getByText("Papers").textContent).toBe("Papers 0");
+    expect(screen.getByText("Inbox zero").closest(".empty")?.className).toContain("compact");
+    commands.inbox.mockReset();
   });
 
   it("no open leads: the page is as it was, with + Lead in its header", async () => {
@@ -1248,7 +1313,7 @@ describe("the title bar (C7, D192)", () => {
   it("is drawn with Windows' three buttons, out of the Tab order; they act on the window", () => {
     Object.assign(window, { __TAURI_INTERNALS__: {} });
     render(<TitleBar />);
-    const names = ["Minimise", "Maximise", "Close"];
+    const names = ["Minimize", "Maximize", "Close"];
     const buttons = names.map((name) => screen.getByRole("button", { name }));
     expect(buttons.map((b) => b.tabIndex)).toEqual([-1, -1, -1]);
     buttons.forEach((b) => fireEvent.click(b));
@@ -1327,7 +1392,7 @@ describe("the title bar (C7, D192)", () => {
     delete (window as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
   });
 
-  it("moves the window once the pointer moves, never on a click; a double-click maximises", () => {
+  it("moves the window once the pointer moves, never on a click; a double-click maximizes", () => {
     Object.assign(window, { __TAURI_INTERNALS__: {} });
     win.toggleMaximize.mockClear();
     const held = new Set<number>(); // jsdom has no pointer capture
@@ -1338,14 +1403,14 @@ describe("the title bar (C7, D192)", () => {
     });
     const { container } = render(<TitleBar />);
     const band = container.querySelector(".titlebar")!;
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Minimise" }), { pointerId: 1 });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Minimize" }), { pointerId: 1 });
     fireEvent.pointerMove(band, { pointerId: 1 });
     fireEvent.pointerDown(band, { pointerId: 1 });
     expect(win.startDragging).not.toHaveBeenCalled();
     fireEvent.pointerMove(band, { pointerId: 1 });
     fireEvent.pointerMove(band, { pointerId: 1 });
     expect(win.startDragging).toHaveBeenCalledTimes(1);
-    fireEvent.doubleClick(screen.getByRole("button", { name: "Minimise" }));
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Minimize" }));
     expect(win.toggleMaximize).not.toHaveBeenCalled();
     fireEvent.doubleClick(band);
     expect(win.toggleMaximize).toHaveBeenCalledTimes(1);

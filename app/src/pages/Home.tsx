@@ -83,7 +83,7 @@ export function Home({
       <div className="home-column">
         <h1 className="greeting">{name && (named || byName) ? greeting(name) : prompt}</h1>
         <SearchBox
-          className="search-box home-box"
+          foot={stats}
           inputRef={input}
           value={query}
           onChange={setQuery}
@@ -152,7 +152,6 @@ export function Home({
             onByHand={(id) => shell.go("inbox", { manual: manualFrom(id) })}
           />
         )}
-        <p className="stats-line">{stats}</p>
       </div>
     </main>
   );

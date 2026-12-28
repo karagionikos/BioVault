@@ -26,6 +26,9 @@ export const searchedSources: Source[] = ["PubMed", "EuropePmc", "OpenAlex"];
 /** Every count in English grouping: "1,284" (D160). */
 export const count = (n: number) => new Intl.NumberFormat("en").format(n);
 
+/** "a Sleep", "an Insomnia": a category's name after its article. */
+export const an = (name: string) => `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+
 /** "1 paper", "66 papers". */
 export const some = (n: number, one: string, many = `${one}s`) =>
   `${count(n)} ${n === 1 ? one : many}`;
@@ -117,6 +120,20 @@ export function typedName(name: string): string {
 export function rowAuthors(names: string[]): string {
   const short = names.slice(0, 3).map(shortName);
   return names.length > 3 ? `${short.join(", ")}, et al.` : short.join(", ");
+}
+
+/** What two lines of the narrowest list hold beside a journal's start and the year. */
+const NAMES = 56;
+
+/** A row's names: very long ones give way, so the year always shows on its two lines (PaperRow). */
+export function rowNames(names: string[]): string {
+  const whole = rowAuthors(names);
+  if (whole.length <= NAMES) return whole;
+  for (const some of [2, 1]) {
+    const fewer = `${names.slice(0, some).map(shortName).join(", ")}, et al.`;
+    if (names.length > some && fewer.length <= NAMES) return fewer;
+  }
+  return `${whole.slice(0, NAMES).trimEnd()}…`;
 }
 
 /**

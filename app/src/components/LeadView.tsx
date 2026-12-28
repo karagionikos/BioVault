@@ -13,12 +13,13 @@ import {
 } from "../bindings.gen";
 import { DiscardDialog } from "../dialogs/CompareDialog";
 import { count } from "../lib/format";
+import { failure } from "../lib/kept";
 import { address, leadLine, resolver } from "../lib/links";
 import { RetractionBadge } from "./badges";
 import { afterLeaving, leaving, useShell, useVault } from "../state";
 import { AttachmentsSection } from "./Attachments";
-import { Empty } from "./feedback";
-import { Frame, Section } from "./Frame";
+import { Empty, Unread } from "./feedback";
+import { Frame, PanelSkeleton, Section } from "./Frame";
 import { Icon } from "./Icon";
 import { LinksSection } from "./Links";
 import { LinkTo } from "./LinkTo";
@@ -73,6 +74,8 @@ export function LeadView({
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const lead = id && loaded?.id === id ? loaded : null;
   const links = linked && linked.id === id ? linked.links : [];
+  /** The one that couldn't be read (D258). */
+  const [unread, setUnread] = useState<string | null>(null);
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -81,8 +84,15 @@ export function LeadView({
     if (!id) return;
     const node: NodeRef = { kind: "Lead", id };
     commands.lead(id).then(
-      (l) => (l.deleted ? close.current() : setLead(l)),
-      () => setLead(null),
+      (l) => {
+        setUnread(null);
+        if (l.deleted) close.current();
+        else setLead(l);
+      },
+      () => {
+        setLead(null);
+        setUnread(id);
+      },
     );
     void commands.links(node).then(
       (links) => setLinked({ id, links }),
@@ -186,6 +196,13 @@ export function LeadView({
           onScroll?.(e.currentTarget.scrollTop);
         }}
       >
+        {!lead &&
+          id &&
+          (unread === id ? (
+            <Unread compact title="Couldn't open this lead" onRetry={load} />
+          ) : (
+            <PanelSkeleton />
+          ))}
         <div className="paper-content">
           {(lead || !id) && (
             <>
@@ -362,8 +379,9 @@ function ClaimEditor({
       }
       sent.current = claim;
       return true;
-    } catch {
-      shell.toast({ text: "Couldn't save the lead. Your words are still here.", icon: "error" });
+    } catch (why) {
+      const again = () => void save(field.current?.value ?? value);
+      shell.toast(failure(why, "Couldn't save the lead.", again, "Your words are still here."));
       return false;
     } finally {
       writing.current = null;

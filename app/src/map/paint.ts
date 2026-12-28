@@ -244,6 +244,11 @@ export function paint(
     if (!spot || label.id === look.dragged) continue;
     const radius = spot.r / (look.scale(label.id) || 1);
     const held = label.id === look.selected || label.id === look.hovered;
+    if (label.off) {
+      const under = { x: spot.x + label.off.x, y: spot.y + label.off.y };
+      pen.label(label, under, look.labelAlpha(label.id));
+      continue;
+    }
     const gap =
       radius + labelGap(graph.dots.get(label.id), radius, label.id === look.focused, held);
     const x = label.left ? spot.x - gap - label.width : spot.x + gap;

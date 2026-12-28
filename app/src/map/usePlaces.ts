@@ -23,7 +23,7 @@ export function usePlaces(
   data: VaultMap | null,
   categories: CategoryNode[],
   status: (row: PaperRow) => Status,
-  onFail: () => void,
+  onFail: (why: unknown, retry: () => void) => void,
 ) {
   /** Places newer than the vault's answer. */
   const [mine, setMine] = useState<ReadonlyMap<string, Place>>(new Map());
@@ -56,14 +56,21 @@ export function usePlaces(
       const still = [...had].filter(([id, place]) => !samePlace(kept.get(id), place));
       return new Map([...still, ...entries]);
     });
-    void commands
-      .savePlaces(
-        entries.map(([id, place]) => ({
-          node: { kind: leads.has(id) ? "Lead" : "Paper", id } as NodeRef,
-          place,
-        })),
-      )
-      .catch(onFail);
+    const save = (entries: [string, Place][]) =>
+      void commands
+        .savePlaces(
+          entries.map(([id, place]) => ({
+            node: { kind: leads.has(id) ? "Lead" : "Paper", id } as NodeRef,
+            place,
+          })),
+        )
+        .catch((why: unknown) =>
+          // Again with where they are by then: one you moved meanwhile isn't put back.
+          onFail(why, () =>
+            save(entries.map(([id, place]) => [id, now.current.mine.get(id) ?? place])),
+          ),
+        );
+    save(entries);
   }, []);
 
   /** The layout places no pinned dot: one that is pinned by now, you put down while it ran. */

@@ -26,6 +26,7 @@ import {
 } from "../state";
 import { ListPane } from "./ListPane";
 import { useSpace } from "./space";
+import { useEsc } from "../lib/useEsc";
 
 export function MapPage({
   page,
@@ -126,7 +127,8 @@ export function MapPage({
 
   /** The paper first, then the pane; back to the row, or to the map (D140, D171). */
   const close = () => {
-    if (opened) {
+    if (!opened) shell.go("map");
+    else
       afterLeaving(() => {
         const row = document.querySelector<HTMLElement>(
           '.list-pane [role=row][aria-selected="true"]',
@@ -135,11 +137,9 @@ export function MapPage({
         show(null);
         (row ?? document.querySelector<HTMLElement>(".map-picture"))?.focus();
       });
-      return true;
-    }
-    if (pane) shell.go("map");
-    return !!pane;
   };
+  // The form of Edit details asks first.
+  useEsc(live && !space.editing && !!(opened || pane), close);
   const open = ({ kind, id, finding }: MapEnd) => {
     space.open({ kind, id, finding }, "map");
     setShown(null);
@@ -148,13 +148,7 @@ export function MapPage({
   return (
     <>
       {live && (
-        <div
-          className="list-view"
-          onKeyDown={(e) => {
-            if (e.key !== "Escape" || e.defaultPrevented) return;
-            if (close()) e.preventDefault();
-          }}
-        >
+        <div className="list-view">
           {/* Before the map, so Tab reaches the pane first (D140). */}
           {pane && (
             <ListPane
@@ -235,7 +229,6 @@ export function MapPage({
             setShown(null);
             space.open({ kind: "lead", id: null, at }, "map");
           }}
-          onEscape={close}
           chrome={{
             nodes,
             filters,
@@ -250,6 +243,7 @@ export function MapPage({
                   : null
               : null,
             dock,
+            paneOpen: !!pane,
             onSearch: () => shell.go("vault", { search: query, within: true }),
           }}
           empty={

@@ -4,7 +4,7 @@ import { generate } from "./theme-generator.ts";
 
 const theme = (file: string) =>
   readFileSync(new URL(`../src/theme/${file}`, import.meta.url), "utf8");
-// The committed export (Export 3.3 since design sitting 13, D187).
+// The committed export (Export 5 since step 1.8, D249).
 const committed = JSON.parse(theme("tokens.json"));
 // The Design System's tokens.json at the end of sitting 3, downloaded unchanged: the first with type,
 // and like every page save it holds empty built-in families (spacing, radius).

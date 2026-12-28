@@ -14,7 +14,7 @@ import {
 import { CompareDialog } from "./dialogs/CompareDialog";
 import { allOffline } from "./lib/format";
 import { useShell, type Shell } from "./state";
-import { kept } from "./lib/kept";
+import { kept, undone } from "./lib/kept";
 
 export const idNames: Record<Identifier["kind"], string> = {
   Doi: "DOI",
@@ -39,6 +39,10 @@ export function manualFrom(id: Identifier | null): Partial<ManualPaper_Deseriali
   return {};
 }
 
+/** To Trash, as a paper's menu and Del on its row do it (D265); the page says so, and moves the focus. */
+export const deletePaper = (id: string) =>
+  kept(() => commands.deletePaper(id), "Couldn't delete the paper.");
+
 /** "Moved to Trash · Undo": Undo restores the paper, then `restored` opens it again (D149, D150). */
 export function trashedToast(shell: Shell, id: string, restored: () => void) {
   shell.toast({
@@ -46,20 +50,20 @@ export function trashedToast(shell: Shell, id: string, restored: () => void) {
     action: {
       label: "Undo",
       undo: true,
-      run: () => void kept(() => commands.restorePaper(id)).then(restored),
+      run: () => undone(() => commands.restorePaper(id)).then(restored),
     },
   });
 }
 
 /**
  * "Saved to the Inbox · Undo": Undo moves the paper to Trash, and that toast's Undo restores it
- * (D149). `undone` lets the page that saved it put its row back (Find papers, D178).
+ * (D149). `back` lets the page that saved it put its row back (Find papers, D178).
  */
 export function savedToast(
   shell: Shell,
   id: string,
   text = "Saved to the Inbox",
-  undone?: () => void,
+  back?: () => void,
 ) {
   shell.toast({
     text,
@@ -68,8 +72,8 @@ export function savedToast(
       label: "Undo",
       undo: true,
       run: () =>
-        void kept(() => commands.deletePaper(id)).then(() => {
-          undone?.();
+        undone(() => commands.deletePaper(id)).then(() => {
+          back?.();
           trashedToast(shell, id, () => shell.go("inbox", { paper: id }));
         }),
     },
@@ -97,6 +101,9 @@ export function useAdder(onSaved?: () => void) {
     waiting.current = null;
   };
   useEffect(() => stopWaiting, []);
+  // The lookup the text is still about: once you type something else, no answer of an older one
+  // touches the box.
+  const asking = useRef(0);
   const wait = (id: Identifier) => {
     setState({ kind: "waiting", id });
     waiting.current = () => void add(id);
@@ -107,16 +114,20 @@ export function useAdder(onSaved?: () => void) {
     stopWaiting();
     if (!navigator.onLine) return wait(id);
     const lookup = ++lookups;
+    asking.current = lookup;
     const asked = new Set<Source>();
     setState({ kind: "adding", pending: [] });
     const off = await events.lookupEvent.listen(({ payload }) => {
-      if (payload.lookup !== lookup) return;
+      if (payload.lookup !== lookup || asking.current !== lookup) return;
       payload.pending.forEach((s) => asked.add(s));
       setState({ kind: "adding", pending: payload.pending });
     });
     try {
       const added = await commands.addByIdentifier(id, lookup);
-      if (added.kind === "Saved") {
+      if (asking.current !== lookup) {
+        // It's in the vault all the same, so it's still said, with its Undo.
+        if (added.kind === "Saved") savedToast(shell, added.id);
+      } else if (added.kind === "Saved") {
         setState({ kind: "idle" });
         onSaved?.();
         shell.reportOffline(false);
@@ -140,7 +151,7 @@ export function useAdder(onSaved?: () => void) {
         setState({ kind: "failed", id, failed: added.failed, asked: [...asked] });
       }
     } catch {
-      setState({ kind: "failed", id, failed: [], asked: [] });
+      if (asking.current === lookup) setState({ kind: "failed", id, failed: [], asked: [] });
     } finally {
       off();
     }
@@ -155,7 +166,10 @@ export function useAdder(onSaved?: () => void) {
       onCancel={() => setCompare(null)}
       onDifferent={() => {
         setCompare(null);
-        void kept(() => commands.saveResult(compare.record, false)).then((saved) => {
+        void kept(
+          () => commands.saveResult(compare.record, false),
+          "Couldn't save the paper.",
+        ).then((saved) => {
           onSaved?.();
           savedToast(shell, saved);
           shell.go("inbox", { paper: saved });
@@ -163,7 +177,10 @@ export function useAdder(onSaved?: () => void) {
       }}
       onSame={() => {
         setCompare(null);
-        void kept(() => commands.joinResult(compare.id, compare.record)).then(() => {
+        void kept(
+          () => commands.joinResult(compare.id, compare.record),
+          "Couldn't join the papers.",
+        ).then(() => {
           onSaved?.();
           shell.toast({ text: "Joined with the paper in your vault", icon: "check" });
           shell.go("inbox", { paper: compare.id });
@@ -173,6 +190,7 @@ export function useAdder(onSaved?: () => void) {
   );
   const reset = () => {
     stopWaiting();
+    asking.current = 0;
     setState({ kind: "idle" });
   };
   return { state, add, reset, dialog };

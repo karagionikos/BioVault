@@ -73,13 +73,14 @@ vi.mock("./map/stage", () => import("./map/stage.fake"));
 
 import App from "./App";
 import { savedToast } from "./adder";
-import { AddPopover } from "./adding";
+import { AddPopover, SearchBox } from "./adding";
 import type { Paper, PaperRow, SourceRecord } from "./bindings.gen";
 import { Dialog, MenuButton, Tip } from "./components/overlays";
 import { PaperGrid, type Row } from "./components/PaperList";
 import { PaperView } from "./components/PaperView";
 import { PanelLabels } from "./components/badges";
 import { FindPapers } from "./pages/FindPapers";
+import { Home } from "./pages/Home";
 import { Inbox } from "./pages/Inbox";
 import { ManualForm } from "./pages/ManualForm";
 import { ShellContext, type Shell } from "./state";
@@ -141,6 +142,38 @@ describe("paper lists are grids (D156)", () => {
     expect(open).toHaveBeenCalledWith(2, "enter");
   });
 
+  it("a cut row has its title and authors line whole in a tooltip; one that fits has none (D269)", async () => {
+    const cut = { title: "A long title", authors: ["Elisa Ferracioli-Oda"], year: 2013 };
+    withShell(
+      <PaperGrid
+        label="Inbox"
+        rows={[{ ...rows[0], ...cut }, rows[1]]}
+        selected={null}
+        panelOpen={false}
+        onSelect={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+    expect(document.querySelector("[title]")).toBeNull();
+    const title = screen.getByText("A long title");
+    Object.defineProperty(title, "scrollHeight", { value: 66 });
+    fireEvent.pointerOver(title);
+    const tip = await screen.findByRole("tooltip", { hidden: true });
+    expect([...tip.querySelectorAll(".tip-line")].map((l) => l.textContent)).toEqual([
+      "A long title",
+      "Ferracioli-Oda E · 2013",
+    ]);
+    // Esc closes it before anything else.
+    const page = vi.fn();
+    window.addEventListener("keydown", (e) => page(e.defaultPrevented), { once: true });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(page).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    fireEvent.pointerOver(screen.getByText("Second"));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+  });
+
   it("with the paper view open, ↑ ↓ swap it and focus stays in the list", () => {
     const select = vi.fn();
     withShell(
@@ -181,13 +214,26 @@ describe("the manual form (D147)", () => {
     expect(screen.getByText("Use four digits, like 2013.")).toBeTruthy();
   });
 
+  it("a double click saves once, and a save that failed can be tried again", async () => {
+    core.commands.addManual.mockRejectedValueOnce("database is locked");
+    const saved = vi.fn();
+    withShell(<ManualForm start={{ title: "A paper" }} onSaved={saved} onCancel={vi.fn()} />);
+    const save = screen.getByRole("button", { name: "Save to Inbox" });
+    await act(async () => void fireEvent.click(save));
+    core.commands.addManual.mockResolvedValue({ id: "p1", existing: true, errors: [] });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(saved).toHaveBeenCalledWith("p1", true));
+    expect(core.commands.addManual).toHaveBeenCalledTimes(2);
+  });
+
   it("asks before leaving with anything typed", async () => {
     const cancel = vi.fn();
     withShell(<ManualForm start={{}} onSaved={vi.fn()} onCancel={cancel} />);
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: "Half typed" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     const dialog = await screen.findByRole("dialog", { name: "Discard this paper?" });
-    expect(document.activeElement?.textContent).toBe("Cancel"); // the safe choice holds focus
+    expect(document.activeElement?.textContent).toBe("Keep editing"); // the safe choice (D266)
     fireEvent.click(dialog.querySelector(".destructive")!);
     await waitFor(() => expect(cancel).toHaveBeenCalled());
   });
@@ -253,10 +299,22 @@ describe("the paper view in 1.3 (D150, D157)", () => {
     expect(screen.getByRole("button", { name: "Read at publisher" })).toBeTruthy();
     expect(screen.getByText("No free copy found · Unpaywall, checked 3 Dec 2026")).toBeTruthy();
     expect(screen.getByText("and 1 more")).toBeTruthy(); // three trial chips first
-    fireEvent.click(screen.getByRole("button", { name: "Copy the DOI 10.1/x" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy doi:10.1/x" }));
     expect(write).toHaveBeenCalledWith("10.1/x");
     expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Copied the DOI" }));
     expect(title).toBeTruthy();
+  });
+
+  it("one that can't be read says so, with Retry; it isn't an empty panel (D258)", async () => {
+    core.commands.paper.mockRejectedValueOnce("damaged");
+    withShell(<PaperView target={{ kind: "paper", id: "p1" }} focusKey={0} onClose={() => {}} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Couldn't open this paperNothing in it is lost.Retry");
+    expect(screen.getByRole("button", { name: "Close the paper view" })).toBeTruthy();
+    core.commands.paper.mockResolvedValue(paper());
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { level: 2 })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("names a retracted paper in its banner and links the publisher", async () => {
@@ -271,6 +329,21 @@ describe("the paper view in 1.3 (D150, D157)", () => {
 });
 
 describe("labels in the paper view (D144, D178)", () => {
+  it("what kind of study first; a retraction, a concern or a correction before it (D261)", () => {
+    const order = (retraction: "none" | "retracted" | "correction") => {
+      const { container, unmount } = render(
+        <PanelLabels shown={{ ...labels, retraction }} sources={labels} />,
+      );
+      const words = [...container.querySelectorAll(".badge")].map((b) => b.textContent);
+      unmount();
+      return words;
+    };
+    const rest = ["Randomized trial", "Human", "Peer-reviewed"];
+    expect(order("none")).toEqual([...rest, "No retraction or correction", "Sample size n/a"]);
+    expect(order("retracted")).toEqual(["Retracted", ...rest, "Sample size n/a"]);
+    expect(order("correction")[0]).toBe("Correction issued");
+  });
+
   it("choosing the sources' own value goes back to it, so nothing is marked edited", () => {
     const onSet = vi.fn();
     const shown = { ...labels, study_type: "review" } as const;
@@ -361,6 +434,34 @@ describe("Esc closes the topmost thing first (D140)", () => {
     expect(at()).toBe("More");
   });
 
+  it("once a tooltip has shown the next takes its place at once, with no fade (D162)", async () => {
+    document.documentElement.style.setProperty("--duration-hover-delay", "50ms");
+    document.documentElement.style.setProperty("--duration-fast", "160ms");
+    render(
+      <>
+        <Tip text="Settings">
+          <button type="button">A</button>
+        </Tip>
+        <Tip text="Keyboard shortcuts">
+          <button type="button">B</button>
+        </Tip>
+      </>,
+    );
+    const [a, b] = ["A", "B"].map((name) => screen.getByRole("button", { name }).parentElement!);
+    const tips = () => [...document.querySelectorAll(".tooltip")];
+    // Past the moment in which a tooltip of the test before would still count.
+    await new Promise((done) => window.setTimeout(done, 650));
+    fireEvent.mouseEnter(a);
+    expect(tips()).toHaveLength(0);
+    await waitFor(() => expect(tips().map((t) => t.textContent)).toEqual(["Settings"]));
+    expect(tips()[0].className).toBe("tooltip");
+    fireEvent.mouseLeave(a);
+    fireEvent.mouseEnter(b);
+    expect(tips().map((t) => t.textContent)).toEqual(["Keyboard shortcuts"]);
+    expect(tips()[0].className).toBe("tooltip next");
+    document.documentElement.removeAttribute("style");
+  });
+
   it("a tooltip stays while the pointer is on it, and goes on Esc first (D161)", async () => {
     const page = vi.fn();
     render(
@@ -404,7 +505,8 @@ describe("adding by DOI or PMID (D147, D159, D164)", () => {
     fireEvent.change(field, { target: { value: "melatonin" } });
     const add = screen.getByRole("button", { name: "Add to Inbox" });
     expect((add as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.submit(field.closest("form")!);
+    // A form with its button off is never sent: Enter says it itself.
+    fireEvent.keyDown(field, { key: "Enter" });
     expect(screen.getByText(/That isn't a DOI, PMID, PMCID or URL/)).toBeTruthy();
     fireEvent.change(field, { target: { value: "PMID 4123456" } });
     await screen.findByText("Looks like a PMID");
@@ -423,6 +525,56 @@ describe("adding by DOI or PMID (D147, D159, D164)", () => {
     await screen.findByText("No source has PMID 4123456. Check it, or add the paper by hand.");
     fireEvent.click(screen.getByRole("button", { name: "Add by hand" }));
     expect(byHand).toHaveBeenCalledWith({ kind: "Pmid", value: "4123456" });
+  });
+
+  it("a paper typed by hand takes no OpenAlex ID, and says so", async () => {
+    core.commands.recognize.mockResolvedValue({
+      id: { kind: "OpenAlex", value: "W1" },
+      maybe_pmid: null,
+    });
+    const forPaper = vi.fn();
+    withShell(
+      <AddPopover anchor={createRef()} forPaper={forPaper} onClose={vi.fn()} onByHand={vi.fn()} />,
+    );
+    const field = screen.getByLabelText("DOI, PMID or PMCID");
+    fireEvent.change(field, { target: { value: "W1" } });
+    await screen.findByText(/^An OpenAlex ID can't be added to this paper/);
+    fireEvent.submit(field.closest("form")!);
+    expect(forPaper).not.toHaveBeenCalled();
+  });
+
+  it("an answer for older text leaves the box alone; what it saved is still said", async () => {
+    core.commands.recognize.mockResolvedValue({
+      id: { kind: "Doi", value: "10.1/x" },
+      maybe_pmid: null,
+    });
+    let answer: (added: unknown) => void = () => {};
+    core.commands.addByIdentifier.mockReturnValue(new Promise((done) => (answer = done)));
+    const change = vi.fn();
+    const box = (value: string) => (
+      <ShellContext.Provider value={shell}>
+        <SearchBox
+          value={value}
+          onChange={change}
+          onSearch={vi.fn()}
+          placeholder="Search"
+          onByHand={vi.fn()}
+        />
+      </ShellContext.Provider>
+    );
+    const { rerender } = render(box("10.1/x"));
+    await screen.findByText(/^Looks like a DOI/);
+    fireEvent.submit(screen.getByRole("search"));
+    await screen.findByText(/^Adding…/);
+    fireEvent.submit(screen.getByRole("search"));
+    expect(core.commands.addByIdentifier).toHaveBeenCalledTimes(1);
+    rerender(box("melatonin"));
+    await act(async () => answer({ kind: "Saved", id: "p1" }));
+    expect(change).not.toHaveBeenCalled();
+    expect(shell.go).not.toHaveBeenCalled();
+    expect(shell.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Saved to the Inbox" }),
+    );
   });
 
   it("a lookup that errors isn't not found: the identifier may be fine", async () => {
@@ -680,6 +832,51 @@ describe("Find papers (D146)", () => {
     await waitFor(() => expect(reads()).toBe(before + 1));
   });
 
+  it("says when all have answered, and what the end of the list is", async () => {
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      core.send("searchEvent", { ...update([result("First"), result("Second")]), search: n });
+      return Promise.resolve(null);
+    });
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    await screen.findByText("That's everything the sources found · 2 papers");
+    expect(screen.getByText("All sources answered, 2 papers from 3 sources")).toBeTruthy();
+  });
+
+  it("a result being saved says so in its button (PaperRow)", async () => {
+    core.commands.search.mockImplementation((_query: string, n: number) => {
+      core.send("searchEvent", { ...update([result("First")]), search: n });
+      return Promise.resolve(null);
+    });
+    core.commands.check.mockResolvedValue(null);
+    let kept: (id: string) => void = () => {};
+    core.commands.saveResult.mockImplementation(() => new Promise((done) => (kept = done)));
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    search("melatonin");
+    const row = (await screen.findByText("First")).closest<HTMLElement>("[role=row]")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Save" }));
+    const saving = await within(row).findByRole<HTMLButtonElement>("button", { name: "Saving…" });
+    expect(saving.disabled).toBe(true);
+    await act(async () => kept("p9"));
+    expect(shell.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Saved to the Inbox" }),
+    );
+    expect(within(row).queryByRole("button", { name: "Saving…" })).toBeNull();
+  });
+
+  it("in a narrow column the filters fold behind one button, which counts them (D264)", async () => {
+    withShell(<FindPapers active request={null} focusKey={0} />);
+    const fold = document.querySelector<HTMLElement>(".filters-fold")!;
+    expect(fold.textContent).toBe("Filters");
+    fireEvent.click(fold);
+    const form = within(await screen.findByRole("dialog", { name: "Filters" }));
+    fireEvent.click(form.getByRole("switch", { name: "Peer-reviewed only" }));
+    fireEvent.click(form.getByRole("switch", { name: "Hide retracted" }));
+    expect(fold.textContent).toBe("Filters · 2");
+    fireEvent.click(form.getByRole("button", { name: "Clear all" }));
+    expect(fold.textContent).toBe("Filters");
+  });
+
   it("stops at the 200 best matches, with no Load more after them (D178)", async () => {
     const many = Array.from({ length: 230 }, (_, i) => ({
       ...result(`Paper ${i}`),
@@ -793,10 +990,12 @@ describe("the shell's regions (D140)", () => {
     const row = await screen.findByRole("button", { name: "Categories" });
     fireEvent.click(row);
     const sleep = await screen.findByRole("treeitem");
-    const inOrder = [...document.querySelectorAll("[data-region]")].filter(
-      (r) => !r.closest("[hidden]"),
-    );
-    expect(inOrder.map((r) => r.getAttribute("data-region"))).toEqual(["sidebar", "pane", "main"]);
+    // Home stays for the length of its move.
+    const inOrder = () =>
+      [...document.querySelectorAll("[data-region]")]
+        .filter((r) => !r.closest("[hidden]"))
+        .map((r) => r.getAttribute("data-region"));
+    await waitFor(() => expect(inOrder()).toEqual(["sidebar", "pane", "main"]));
     act(() => row.focus());
     fireEvent.keyDown(row, { key: "F6" });
     expect(document.activeElement).toBe(sleep);
@@ -807,7 +1006,7 @@ describe("the shell's regions (D140)", () => {
     message.dataset.region = "toast";
     message.textContent = "Processed";
     document.body.append(message);
-    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "F6" });
+    fireEvent.keyDown(document.activeElement!, { key: "F6" });
     expect(document.querySelector(".sidebar")!.contains(document.activeElement)).toBe(true);
     message.remove();
   });
@@ -831,6 +1030,47 @@ describe("the Inbox page (D148, D150)", () => {
     back: false,
     links: 0,
     found_via: null,
+  });
+
+  it("says nothing of what's in it until it's read; if it can't be, Retry (D258)", async () => {
+    let answer: (papers: PaperRow[]) => void = () => {};
+    core.commands.inbox.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+    withShell(<Inbox active request={null} anyPapers />);
+    await waitFor(() => expect(document.querySelectorAll(".skeleton-row")).toHaveLength(6));
+    expect(screen.queryByText("Inbox zero")).toBeNull();
+    expect(document.querySelector(".page-header .count")).toBeNull();
+    await act(async () => answer([]));
+    expect(screen.getByText("Inbox zero")).toBeTruthy();
+    expect(document.querySelector(".skeleton-row")).toBeNull();
+
+    cleanup();
+    core.commands.inbox.mockRejectedValueOnce("damaged");
+    withShell(<Inbox active request={null} anyPapers />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Couldn't open your InboxNothing in it is lost.Retry");
+    expect(screen.queryByText("Inbox zero")).toBeNull();
+    core.commands.inbox.mockResolvedValue([row("p1", "First")]);
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("First")).toBeTruthy();
+  });
+
+  it("Del on a paper's row moves it to Trash, and the focus goes to the next (D265)", async () => {
+    let list = [row("p0", "Before"), row("p1", "First"), row("p2", "Second")];
+    core.commands.inbox.mockImplementation(() => Promise.resolve(list));
+    // The list has reloaded by the time the core says it's done.
+    core.commands.deletePaper.mockImplementation(async () => {
+      list = [row("p0", "Before"), row("p2", "Second")];
+      core.send("vaultChanged", null);
+      await waitFor(() => expect(screen.queryByText("First")).toBeNull());
+      return null;
+    });
+    withShell(<Inbox active request={null} anyPapers />);
+    const first = (await screen.findByText("First")).closest<HTMLElement>("[role=row]")!;
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: "Delete" });
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-key")).toBe("p2"));
+    expect(core.commands.deletePaper).toHaveBeenCalledWith("p1");
+    expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Moved to Trash" }));
   });
 
   it("after Delete, focus goes to the next row once the list has reloaded", async () => {
@@ -864,5 +1104,50 @@ describe("the Inbox page (D148, D150)", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     await waitFor(() => expect(document.activeElement?.getAttribute("data-key")).toBe("p2"));
     expect(shell.toast).toHaveBeenCalledWith(expect.objectContaining({ text: "Moved to Trash" }));
+  });
+});
+
+describe("Home's box (D256)", () => {
+  const home = () =>
+    withShell(
+      <Home
+        counts={{ papers: 66, inbox: 17, last_saved: Date.UTC(2026, 10, 29) }}
+        active
+        focusKey={0}
+      />,
+    );
+  const foot = () => document.querySelector(".home-foot")!;
+  it("its foot says how your vault stands, then what the box answers, in one place", async () => {
+    core.commands.recognize.mockResolvedValue({
+      id: { kind: "Doi", value: "10.1/x" },
+      maybe_pmid: null,
+    });
+    core.commands.addByIdentifier.mockResolvedValue({
+      kind: "Failed",
+      asked: ["PubMed"],
+      failed: [{ source: "PubMed", kind: "TimedOut", message: "" }],
+    });
+    home();
+    expect(foot().closest(".home-box")).toBeTruthy();
+    expect(foot().textContent).toBe("66 papers · 17 in the Inbox · last saved 29 Nov 2026");
+    const box = screen.getByRole("searchbox");
+    fireEvent.change(box, { target: { value: "10.1/x" } });
+    await waitFor(() =>
+      expect(foot().textContent).toBe("Looks like a DOI · Enter adds it to the Inbox"),
+    );
+    fireEvent.submit(box.closest("form")!);
+    await waitFor(() =>
+      expect(foot().querySelector("p")?.textContent).toBe(
+        "Couldn't reach the sources. Your DOI may be fine.",
+      ),
+    );
+    // Its actions are text buttons, Send being the one accent fill (D129).
+    const actions = within(foot() as HTMLElement).getAllByRole("button");
+    expect(actions.map((b) => [b.textContent, b.className])).toEqual([
+      ["Add by hand", "text-button"],
+      ["Retry", "text-button"],
+    ]);
+    fireEvent.change(box, { target: { value: "" } });
+    expect(foot().textContent).toMatch(/^66 papers/);
   });
 });

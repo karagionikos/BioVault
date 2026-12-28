@@ -1,11 +1,13 @@
 // The paper view's frame (C7, D140) and its sections: a paper's (PaperView) and, from step 1.5, a
 // lead's (LeadView, D207) are the same panel.
 
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { count as countOf } from "../lib/format";
+import { useLeaving } from "../lib/leaving";
 import { Icon } from "./Icon";
 import { Tip } from "./overlays";
 import { ResizeHandle } from "./ResizeHandle";
+import { useSlow } from "./useSlow";
 
 /** The panel and its header: one sticky row, 48 high, with Close at the right edge (D140). */
 export function Frame({
@@ -29,8 +31,11 @@ export function Frame({
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void;
   children: ReactNode;
 }) {
+  const root = useRef<HTMLElement>(null);
+  useLeaving(root, "base-exit", "right");
   return (
     <aside
+      ref={root}
       className="paper-panel"
       aria-label={label}
       data-region="panel"
@@ -70,6 +75,24 @@ export function Frame({
       </div>
       {children}
     </aside>
+  );
+}
+
+/** A paper or a lead on its way (PaperViewFrame): still shapes, once the wait is worth showing. */
+export function PanelSkeleton() {
+  const slow = useSlow(true);
+  return (
+    <div className="panel-skeleton" aria-hidden="true">
+      {slow && (
+        <>
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </>
+      )}
+    </div>
   );
 }
 

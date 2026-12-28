@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { commands, type AppState } from "./bindings.gen";
-import { Empty, ToastView, type Toast } from "./components/feedback";
+import { Empty, ToastView } from "./components/feedback";
 import { Icon } from "./components/Icon";
 import { Tip } from "./components/overlays";
 import { TitleBar } from "./components/TitleBar";
@@ -17,6 +17,8 @@ import { CutName } from "./components/categories";
 import { APP } from "./lib/app";
 import { count } from "./lib/format";
 import { whenNotKept } from "./lib/kept";
+import { escToOver } from "./lib/useEsc";
+import { useToasts } from "./lib/useToasts";
 import { FirstRun } from "./pages/FirstRun";
 import { FindPapers } from "./pages/FindPapers";
 import { Home } from "./pages/Home";
@@ -42,10 +44,7 @@ export default function App() {
   const [mapRequest, setMapRequest] = useState<Then | null>(null);
   const [moving, setMoving] = useState<"to-map" | "to-home" | null>(null);
   const moments = useMoments();
-  // One toast at a time; a new one replaces it, its number restarting the timer (D141).
-  const [toast, setToast] = useState<{ toast: Toast; n: number } | null>(null);
-  // Stable, so the toast's timer isn't restarted every time the shell redraws.
-  const closeToast = useCallback(() => setToast(null), []);
+  const { toast, say, closeToast } = useToasts();
   const [settings, setSettings] = useState<SettingsAt | null>(null);
   // The first run (S9, D235): Later puts it off until the next launch; Start greets you by name.
   const [setup, setSetup] = useState<"ask" | "later" | "started">("ask");
@@ -129,7 +128,7 @@ export default function App() {
 
   const shell: Shell = useMemo(
     () => ({
-      toast: (t) => setToast((now) => ({ toast: t, n: (now?.n ?? 0) + 1 })),
+      toast: say,
       go: (to, then) => void go(to, then),
       openSettings: (at) => setSettings(at ?? { section: "general" }),
       online,
@@ -137,7 +136,7 @@ export default function App() {
       emailSaved,
       onMap: withMap(page),
     }),
-    [go, online, emailSaved, page],
+    [say, go, online, emailSaved, page],
   );
 
   useEffect(() => {
@@ -148,6 +147,7 @@ export default function App() {
   // F6 and Shift F6 move between the regions; `/` goes to the search box (D140, D146).
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return escToOver(e);
       // An open dialog keeps the focus: these all go to the page behind it (D227).
       if (document.querySelector("[aria-modal=true]")) return;
       if (e.key === "F6") {
@@ -178,10 +178,10 @@ export default function App() {
         !isTyping(e.target) &&
         !e.ctrlKey &&
         !e.altKey &&
-        document.querySelector(".map-dock input") &&
+        document.querySelector(".map-dock:not([hidden]) input") &&
         withMap(page)
       ) {
-        // On the map, its docked bar (D122).
+        // On the map, its docked bar (D122), while no list pane is open (D263).
         e.preventDefault();
         document.querySelector<HTMLInputElement>(".map-dock input")?.focus();
       } else if (e.key === "/" && !isTyping(e.target) && !e.ctrlKey && !e.altKey) {

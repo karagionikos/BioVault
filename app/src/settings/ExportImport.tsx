@@ -20,7 +20,7 @@ import {
   startExport,
   useExporting,
 } from "../exporting";
-import { useSlow } from "./useSlow";
+import { useSlow } from "../components/useSlow";
 
 const formats: { format: ExportFormat; name: string; line: string; label: string }[] = [
   {

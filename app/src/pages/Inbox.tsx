@@ -2,11 +2,11 @@
 // (`inbox_since`, D149). Selecting one opens the paper view beside the list, where it's processed
 // (S6, D184): once its moment plays its row's dot fills, and the row stays, "Processed just now",
 // until you move on; then it folds away. A long Inbox draws only what's on screen. From step 1.5 your
-// open leads stand above the papers (D206): the five newest, then "Show 7 more". A lead you resolve
-// stays on its row, saying by what, until you move on (D208).
+// open leads stand above the papers (D206), in a group that folds: the three newest, then "Show 9
+// more" (D257). A lead you resolve stays on its row, saying by what, until you move on (D208).
 
-import { useCallback, useEffect, useState } from "react";
-import { savedToast, trashedToast } from "../adder";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { deletePaper, savedToast, trashedToast } from "../adder";
 import {
   commands,
   type Lead,
@@ -15,18 +15,20 @@ import {
   type PaperRow,
 } from "../bindings.gen";
 import { RetractionBadge, StatusDot, Unverified } from "../components/badges";
-import { Empty } from "../components/feedback";
+import { Empty, SkeletonRows, Unread } from "../components/feedback";
 import { Icon } from "../components/Icon";
 import { deleteLead, leadMenu, reopen, type LeadAsk } from "../components/leads";
 import { LeadMark } from "../components/LeadView";
 import { PaperGrid, type Row } from "../components/PaperList";
 import { PaperPanel, type PanelTarget } from "../components/PaperPanel";
 import { RowMore } from "../components/PaperView";
+import { useSlow } from "../components/useSlow";
 import { MenuButton } from "../components/overlays";
 import { duration } from "../lib/dom";
 import { count, day, isRetracted } from "../lib/format";
 import { leadLine, resolver } from "../lib/links";
 import { needs, shownStatus } from "../lib/processing";
+import { useEsc } from "../lib/useEsc";
 import {
   afterLeaving,
   useFocusAfterDelete,
@@ -43,8 +45,10 @@ type Panel =
   | { kind: "form"; start: Partial<ManualPaper_Deserialize> }
   /** A lead; with no `id` it's a new one, kept once its claim has text (`link`: Add link's). */
   | { kind: "lead"; id: string | null; link?: string | null; ask?: LeadAsk };
-/** Many open leads: the five newest, then a button for the rest (Nikos, D206). */
-const FEW = 5;
+/** Many open leads: the three newest, then a button for the rest (D257). */
+const FEW = 3;
+/** The Leads group stays folded, or open, as you left it on this device (D257). */
+const FOLDED = "folded:leads";
 
 export function Inbox({
   active,
@@ -64,8 +68,27 @@ export function Inbox({
   const [editing, setEditing] = useState<Paper | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [allLeads, setAllLeads] = useState(false);
+  const [leadsFolded, setLeadsFolded] = useState(() => localStorage.getItem(FOLDED) === "1");
+  useEffect(() => localStorage.setItem(FOLDED, leadsFolded ? "1" : "0"), [leadsFolded]);
+  // Following a link to an open lead is going to it: a folded group opens by itself (D257).
+  const open = useRef<Lead[]>([]);
+  useEffect(() => {
+    open.current = leads;
+  }, [leads]);
+  const wentTo = useCallback((id: string) => {
+    if (open.current.some((l) => l.id === id)) setLeadsFolded(false);
+  }, []);
+  // Until it's read the list says nothing of what's in it (D258).
+  const [read, setRead] = useState<"no" | "yes" | "failed">("no");
+  const slow = useSlow(read === "no");
   const load = useCallback(() => {
-    void commands.inbox().then(setPapers);
+    commands.inbox().then(
+      (all) => {
+        setPapers(all);
+        setRead("yes");
+      },
+      () => setRead("failed"),
+    );
     void commands.leads().then(setLeads, () => {});
   }, []);
   useVault(load);
@@ -86,7 +109,10 @@ export function Inbox({
       setFocusTitle((n) => n + 1);
     }
     if (request?.manual) setPanel({ kind: "form", start: request.manual });
-    if (request?.lead) setPanel({ kind: "lead", id: null, link: request.lead.link });
+    if (request?.lead) {
+      setPanel({ kind: "lead", id: null, link: request.lead.link });
+      setLeadsFolded(false);
+    }
   }
 
   const since = (p: PaperRow) => p.inbox_since ?? p.saved_at ?? 0;
@@ -187,6 +213,7 @@ export function Inbox({
     if (id === leadId) setPanel(null);
     focusAfterDelete(id);
     deleteLead(shell, id, () => {
+      setLeadsFolded(false);
       setPanel({ kind: "lead", id });
       setFocusTitle((n) => n + 1);
     });
@@ -204,6 +231,7 @@ export function Inbox({
     });
   const newLead = () =>
     afterLeaving(() => {
+      setLeadsFolded(false);
       moveOn();
       moveOnLead();
       setEditing(null);
@@ -271,25 +299,53 @@ export function Inbox({
     }),
   ];
   const hiddenLeads = leadRows.length - shownLeads.length;
-  const group = (words: string, n: number) => (
-    <p className="row-group">
+  const label = (words: string, n: number) => (
+    <>
       {words} <span className="count">{count(n)}</span>
-    </p>
+    </>
+  );
+  // The groups' labels and Show more are rows of the grid, their buttons in a cell (D268).
+  const leadsLabel = (
+    <div role="row">
+      <div role="gridcell">
+        <button
+          type="button"
+          className="row-group group-fold"
+          aria-expanded={!leadsFolded}
+          onClick={() => setLeadsFolded(!leadsFolded)}
+        >
+          <Icon name={leadsFolded ? "chevron-right" : "chevron-down"} />
+          {label("Leads", leads.length)}
+        </button>
+      </div>
+    </div>
+  );
+  const papersLabel = (
+    <div role="row">
+      <div role="gridcell" className="row-group">
+        {label("Papers", papers.length)}
+      </div>
+    </div>
   );
   const moreLeads = (hiddenLeads > 0 || (allLeads && leadRows.length > FEW)) && (
-    <p className="row-group-more">
-      <button
-        type="button"
-        className="button quiet small"
-        aria-expanded={allLeads}
-        onClick={() => setAllLeads(!allLeads)}
-      >
-        <Icon name={allLeads ? "chevron-up" : "chevron-down"} />
-        {allLeads ? "Show fewer" : `Show ${count(hiddenLeads)} more`}
-      </button>
-    </p>
+    <div role="row" className="row-group-more">
+      <div role="gridcell">
+        <button
+          type="button"
+          className="button quiet small"
+          aria-expanded={allLeads}
+          onClick={() => setAllLeads(!allLeads)}
+        >
+          <Icon name={allLeads ? "chevron-up" : "chevron-down"} />
+          {allLeads ? "Show fewer" : `Show ${count(hiddenLeads)} more`}
+        </button>
+      </div>
+    </div>
   );
-  if (leadGroup.length) leadGroup[0].above = group("Leads", leads.length);
+  /** Folded, only its label stays, and the papers move up. */
+  const hasLeads = leadGroup.length > 0;
+  const shut = hasLeads && leadsFolded;
+  if (shut) leadGroup.length = 0;
   const paperRows: Row[] = [
     ...(draft
       ? [
@@ -346,16 +402,13 @@ export function Inbox({
       } as Row;
     }),
   ];
-  if (leadGroup.length && paperRows.length)
-    paperRows[0] = {
-      ...paperRows[0],
-      above: (
-        <>
-          {moreLeads}
-          {group("Papers", papers.length)}
-        </>
-      ),
-    };
+  const between = hasLeads && (
+    <>
+      {!shut && moreLeads}
+      {papersLabel}
+    </>
+  );
+  if (between && paperRows.length) paperRows[0] = { ...paperRows[0], above: between };
   const rows = [...leadGroup, ...paperRows];
   const selectedId =
     panel?.kind === "paper"
@@ -387,24 +440,17 @@ export function Inbox({
     row?.focus();
   };
   const target: PanelTarget | null = panel && panel.kind !== "form" ? panel : null;
+  // A form asks first.
+  useEsc(active && !!target && !editing, closePanel);
 
   return (
-    <main
-      className="page-main inbox"
-      hidden={!active}
-      data-region="main"
-      onKeyDown={(e) => {
-        // Esc closes the paper view once nothing above it is open (D140); the form asks first.
-        if (e.key === "Escape" && !e.defaultPrevented && panel && panel.kind !== "form") {
-          e.preventDefault();
-          closePanel();
-        }
-      }}
-    >
+    <main className="page-main inbox" hidden={!active} data-region="main">
       <div className="page-column">
         <header className="page-header">
           <h1 className="page-title">Inbox</h1>
-          <span className="count">{count(papers.length)}</span>
+          {(read === "yes" || papers.length > 0) && (
+            <span className="count">{count(papers.length)}</span>
+          )}
           <div className="page-actions">
             <button type="button" className="button secondary small" onClick={newLead}>
               <Icon name="add" />
@@ -436,7 +482,13 @@ export function Inbox({
       </div>
       <div className="page-split">
         <div className="page-list">
-          {rows.length === 0 &&
+          {read === "failed" && !rows.length && !hasLeads && (
+            <Unread title="Couldn't open your Inbox" onRetry={load} />
+          )}
+          {slow && !rows.length && !hasLeads && <SkeletonRows rows={6} />}
+          {!hasLeads &&
+            !rows.length &&
+            read === "yes" &&
             (anyPapers ? (
               <Empty
                 icon="inbox"
@@ -471,7 +523,7 @@ export function Inbox({
                 them.
               </Empty>
             ))}
-          {rows.length > 0 && (
+          {(rows.length > 0 || hasLeads) && (
             <PaperGrid
               label="Inbox"
               rows={rows}
@@ -479,30 +531,40 @@ export function Inbox({
               panelOpen={!!panel}
               onSelect={(i) => openRow(i, "keys")}
               onOpen={openRow}
+              onAbove={() => document.querySelector<HTMLElement>(".inbox .group-fold")?.focus()}
+              start={hasLeads && leadsLabel}
               onKey={(i, key) => {
                 const row = rows[i];
-                if (!row?.lead || row.draft) return false;
-                if (key === "F2") askLead(row.key, "edit");
-                else if (key === "Delete") leadDeleted(row.key);
-                else return false;
+                if (!row || row.draft) return false;
+                if (key === "F2" && row.lead) askLead(row.key, "edit");
+                else if (key !== "Delete") return false;
+                else if (row.lead) leadDeleted(row.key);
+                // A paper you just processed has left the Inbox: its row is on its way out.
+                else if (!papers.some((p) => p.id === row.key)) return false;
+                else void deletePaper(row.key).then(() => deleted(row.key));
                 return true;
               }}
               end={
                 paperRows.length === 0 && (
                   <>
-                    {moreLeads}
-                    {group("Papers", 0)}
-                    <div className="row-group-none">
-                      {anyPapers ? (
-                        <Empty compact icon="inbox" title="Inbox zero">
-                          Every paper you've saved is processed. New saves will wait here.
-                        </Empty>
-                      ) : (
-                        <Empty compact icon="inbox" title="Nothing waiting yet">
-                          Papers you save from Find papers, or add by their DOI, wait here until you
-                          process them.
-                        </Empty>
-                      )}
+                    {between}
+                    <div role="row">
+                      <div role="gridcell" className="row-group-none">
+                        {read === "failed" ? (
+                          <Unread compact title="Couldn't open your Inbox" onRetry={load} />
+                        ) : read === "no" ? (
+                          slow && <SkeletonRows rows={6} />
+                        ) : anyPapers ? (
+                          <Empty compact icon="inbox" title="Inbox zero">
+                            Every paper you've saved is processed. New saves will wait here.
+                          </Empty>
+                        ) : (
+                          <Empty compact icon="inbox" title="Nothing waiting yet">
+                            Papers you save from Find papers, or add by their DOI, wait here until
+                            you process them.
+                          </Empty>
+                        )}
+                      </div>
                     </div>
                   </>
                 )
@@ -516,6 +578,7 @@ export function Inbox({
             onEditing={setEditing}
             target={target}
             focusKey={focusTitle}
+            onShown={wentTo}
             onLeadCreated={(id) => setPanel({ kind: "lead", id })}
             onLeadDeleted={leadDeleted}
             onClose={closePanel}
@@ -527,9 +590,10 @@ export function Inbox({
           <ManualForm
             start={panel.start}
             onCancel={() => setPanel(null)}
-            onSaved={(id) => {
+            onSaved={(id, existing) => {
               setPanel({ kind: "paper", id });
-              savedToast(shell, id);
+              if (existing) shell.toast({ text: "Already in your vault" });
+              else savedToast(shell, id);
             }}
           />
         )}

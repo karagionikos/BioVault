@@ -4,15 +4,15 @@
 import { useCallback, useState } from "react";
 import { commands, type TrashItem } from "../bindings.gen";
 import { RetractionBadge, StatusDot } from "../components/badges";
-import { Empty } from "../components/feedback";
+import { Empty, SkeletonRows, Unread } from "../components/feedback";
 import { Icon, Spinner } from "../components/Icon";
 import { useRowGrid } from "../components/rowGrid";
 import { count, isRetracted } from "../lib/format";
-import { kept } from "../lib/kept";
+import { undone } from "../lib/kept";
 import { typeOf } from "../lib/links";
 import { useShell, useVault } from "../state";
 import { belongs, deletedLine, restoredWords, words } from "./trashed";
-import { useSlow } from "./useSlow";
+import { useSlow } from "../components/useSlow";
 
 const LEAD = "What you delete waits here for 30 days, then it's gone for good.";
 
@@ -59,7 +59,7 @@ export function TrashSection({ onRename }: { onRename: (category: string) => voi
           : {
               label: "Undo",
               undo: true,
-              run: () => void kept(() => commands.undoRestore(back.brought)).then(load),
+              run: () => undone(() => commands.undoRestore(back.brought)).then(load),
             },
       });
     } catch {
@@ -70,22 +70,7 @@ export function TrashSection({ onRename }: { onRename: (category: string) => voi
   };
   const grid = useRowGrid({ open: (id) => void restore(id) });
 
-  if (failed)
-    return (
-      <Empty
-        compact
-        error
-        icon="error"
-        title="Couldn't open Trash"
-        actions={
-          <button type="button" className="button secondary small" onClick={load}>
-            Retry
-          </button>
-        }
-      >
-        Nothing in it is lost.
-      </Empty>
-    );
+  if (failed) return <Unread compact title="Couldn't open Trash" onRetry={load} />;
   if (items?.length === 0)
     return (
       <Empty compact icon="delete" title="Trash is empty">
@@ -101,14 +86,7 @@ export function TrashSection({ onRename }: { onRename: (category: string) => voi
       </p>
       {!items ? (
         <div className="trash-list" aria-busy="true">
-          {slow &&
-            Array.from({ length: 4 }, (_, i) => (
-              <div key={i} className="skeleton-row">
-                <span />
-                <span />
-                <span />
-              </div>
-            ))}
+          {slow && <SkeletonRows />}
         </div>
       ) : (
         <div

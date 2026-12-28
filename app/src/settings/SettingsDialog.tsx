@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { commands, type SettingsForm } from "../bindings.gen";
+import { Unread } from "../components/feedback";
 import { Dialog } from "../components/overlays";
 import { useImporting } from "../exporting";
 import { About } from "./About";
@@ -45,6 +46,8 @@ export function SettingsDialog({
 }) {
   const [section, setSection] = useState<Section>(at.section);
   const [form, setForm] = useState<SettingsForm | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const importing = useImporting();
   const body = useRef<HTMLDivElement>(null);
   const stop = useRef<(() => Promise<boolean>) | null>(null);
@@ -54,13 +57,14 @@ export function SettingsDialog({
     let on = true;
     commands.settings().then(
       (f) => on && setForm(f),
-      () => {},
+      () => on && setFailed(true),
     );
     return () => {
       on = false;
       setForm(null);
+      setFailed(false);
     };
-  }, [section]);
+  }, [section, tries]);
   // From a notice's link: the caret goes to the field it's about, once it's there.
   const field = useRef(at.field);
   useEffect(() => {
@@ -159,8 +163,17 @@ export function SettingsDialog({
           className="settings-body"
           role="tabpanel"
           aria-label={name}
+          // The list of shortcuts has nothing to stop at, and scrolls: the keys reach it here.
+          tabIndex={section === "shortcuts" ? 0 : undefined}
         >
           <div>
+            {failed && (section === "general" || section === "sources") && (
+              <Unread
+                compact
+                title="Couldn't open your settings"
+                onRetry={() => setTries((n) => n + 1)}
+              />
+            )}
             {section === "general" && form && <General form={form} />}
             {section === "sources" && form && <SourcesKeys form={form} stopRef={stop} />}
             {section === "shortcuts" && <Shortcuts />}

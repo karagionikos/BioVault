@@ -72,6 +72,21 @@ describe("which ones have room", () => {
       "hovered",
     ]);
   });
+  it("it's never cut: left when its right has no room, under its dot when neither side has (D262)", () => {
+    const show = (x: number, y: number, over = seen) =>
+      chooseLabels([at("open", x, y, { always: true })], [], over, 2, () => 300)[0];
+    expect(show(500, 100).left).toBe(false);
+    expect(show(500, 100).off).toBeUndefined();
+    expect(show(800, 100).left).toBe(true);
+    // Between two panes, 240 of the map: under it, inside what you see.
+    const narrow = { left: 400, top: 0, right: 720, bottom: 600 };
+    const { off, width, height } = show(500, 100, narrow);
+    expect(500 + off!.x).toBeGreaterThanOrEqual(narrow.left);
+    expect(500 + off!.x + width).toBeLessThanOrEqual(narrow.right);
+    expect(off!.y).toBe(10);
+    // At the bottom of the window, over it.
+    expect(show(500, 590, narrow).off!.y).toBe(-10 - height);
+  });
   it("a finding's goes to its left when its right is taken", () => {
     const [label] = chooseLabels(
       [at("f", 500, 100, { beside: "p" })],

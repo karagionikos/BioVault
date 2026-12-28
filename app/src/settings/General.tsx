@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { commands, type RecentSearch, type SettingsForm } from "../bindings.gen";
 import { FormRow } from "../components/forms";
-import { kept } from "../lib/kept";
+import { kept, undone } from "../lib/kept";
 import { chooseWidth, widthOf, type Pane, type Width } from "../lib/widths";
 import { searchesChanged, useShell } from "../state";
 import { useKept } from "./useKept";
@@ -105,14 +105,14 @@ function History() {
   const none = searches?.length === 0;
   const clear = () => {
     if (!searches || none) return;
-    void kept(() => commands.clearSearches()).then(() => {
+    void kept(() => commands.clearSearches(), "Couldn't clear your search history.").then(() => {
       changed();
       shell.toast({
         text: "Search history cleared",
         action: {
           label: "Undo",
           undo: true,
-          run: () => void kept(() => commands.restoreSearches(searches)).then(changed),
+          run: () => undone(() => commands.restoreSearches(searches)).then(changed),
         },
       });
     });

@@ -57,6 +57,7 @@ export function MapChrome({
   query,
   setQuery,
   matches,
+  paneOpen,
   dock,
   onSearch,
   leads,
@@ -74,6 +75,8 @@ export function MapChrome({
   setQuery: (words: string) => void;
   /** How many the words match; `null` while they're not asked. */
   matches: number | null;
+  /** A list pane is open: it searches the same, so the bar steps aside (D263). */
+  paneOpen: boolean;
   /** The docked bar's field. */
   dock: RefObject<HTMLInputElement | null>;
   /** Enter: the list of matches, beside the map. */
@@ -163,6 +166,7 @@ export function MapChrome({
       <form
         ref={bar}
         className="map-dock"
+        hidden={paneOpen}
         role="search"
         onSubmit={(e) => {
           e.preventDefault();

@@ -122,6 +122,16 @@ async function settings(section = "General") {
   return { dialog, panel, opener };
 }
 
+it("settings that can't be read say so, with Retry", async () => {
+  const { panel } = await settings("Stats");
+  commands.settings.mockImplementationOnce(() => Promise.reject("damaged"));
+  fireEvent.click(screen.getByRole("tab", { name: "Sources and keys" }));
+  await within(panel).findByText("Couldn't open your settings");
+  fireEvent.click(within(panel).getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(within(panel).queryByRole("alert")).toBeNull());
+  expect(within(panel).getAllByRole("textbox").length).toBeGreaterThan(0);
+});
+
 describe("the first run (S9, D235)", () => {
   const start = (setup: string) => {
     form = { ...form, name: null, email: null };
@@ -250,7 +260,7 @@ describe("Settings (S11, D234, D236)", () => {
     await screen.findAllByText("Nikos's vault");
     fireEvent.keyDown(document.body, { key: "?" });
     const panel = await screen.findByRole("tabpanel", { name: "Keyboard shortcuts" });
-    expect(within(panel).getAllByRole("definition")).toHaveLength(26);
+    expect(within(panel).getAllByRole("definition")).toHaveLength(27);
   });
 
   it("a field is kept when you leave it, says Saved, and isn't written twice", async () => {

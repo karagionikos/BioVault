@@ -6,7 +6,8 @@ use specta::Type;
 
 use crate::sources::{Record, Source};
 
-/// A DOI as BioVault keeps it: lowercase, without `https://doi.org/` or `doi:`.
+/// A DOI as BioVault keeps it: lowercase, without `https://doi.org/`, `doi:` or the full stop of the
+/// sentence it was copied from.
 pub fn doi(raw: &str) -> Option<String> {
     let lower = raw.trim().to_lowercase();
     let bare = [
@@ -20,7 +21,8 @@ pub fn doi(raw: &str) -> Option<String> {
     .iter()
     .find_map(|prefix| lower.strip_prefix(prefix))
     .unwrap_or(&lower)
-    .trim();
+    .trim()
+    .trim_end_matches(['.', ',', ';']);
     (bare.starts_with("10.") && bare.contains('/')).then(|| bare.to_owned())
 }
 
@@ -458,8 +460,25 @@ fn doi_inside(text: &str) -> Option<String> {
             .find(|c: char| c.is_whitespace() || matches!(c, '&' | '#' | '"' | '<' | '>' | '?'))
             .unwrap_or(rest.len());
         let mut candidate = rest[..end].trim_end_matches(['.', ',', ';']);
+        // bioRxiv and medRxiv write the version and the view on: "…/2020.03.22.002386v1.full.pdf".
+        if ["biorxiv.org/", "medrxiv.org/"]
+            .iter()
+            .any(|host| text.contains(host))
+        {
+            let id = 3 + registrant + 1;
+            let digits = |c: char| c.is_ascii_digit() || c == '.';
+            candidate = &rest[..id + rest[id..].find(|c| !digits(c)).unwrap_or(rest.len() - id)];
+        }
         // A publisher's view of the paper, after the DOI.
-        for view in ["/full", "/abstract", "/pdf", "/epdf", "/fulltext", "/meta"] {
+        for view in [
+            ".pdf",
+            "/full",
+            "/abstract",
+            "/pdf",
+            "/epdf",
+            "/fulltext",
+            "/meta",
+        ] {
             candidate = candidate.strip_suffix(view).unwrap_or(candidate);
         }
         doi(candidate)
@@ -703,6 +722,7 @@ mod tests {
         let doi = || Some(Identifier::Doi("10.1371/journal.pone.0063773".into()));
         let pmid = || Some(Identifier::Pmid("23691095".into()));
         let pmcid = || Some(Identifier::Pmcid("PMC3656905".into()));
+        let preprint = || Some(Identifier::Doi("10.1101/2020.03.22.002386".into()));
         for (text, want) in [
             ("10.1371/journal.pone.0063773", doi()),
             (" doi:10.1371/journal.pone.0063773 ", doi()),
@@ -720,6 +740,34 @@ mod tests {
             (
                 "https://www.example.org/x/10.1371%2Fjournal.pone.0063773/pdf",
                 doi(),
+            ),
+            // Copied with its sentence's full stop, or a comma.
+            ("10.1371/journal.pone.0063773.", doi()),
+            ("doi:10.1371/journal.pone.0063773,", doi()),
+            ("https://doi.org/10.1371/journal.pone.0063773.", doi()),
+            (
+                "https://link.springer.com/content/pdf/10.1371/journal.pone.0063773.pdf",
+                doi(),
+            ),
+            (
+                "https://onlinelibrary.wiley.com/doi/10.1371/journal.pone.0063773/full.",
+                doi(),
+            ),
+            (
+                "https://www.biorxiv.org/content/10.1101/2020.03.22.002386v1",
+                preprint(),
+            ),
+            (
+                "https://www.biorxiv.org/content/10.1101/2020.03.22.002386v1.full",
+                preprint(),
+            ),
+            (
+                "https://www.medrxiv.org/content/10.1101/2020.03.22.002386v12.full.pdf+html",
+                preprint(),
+            ),
+            (
+                "https://www.biorxiv.org/content/10.1101/2020.03.22.002386.abstract",
+                preprint(),
             ),
             ("PMID 23691095", pmid()),
             ("pmid:23691095", pmid()),

@@ -3,7 +3,7 @@
 // source's copy merges into its row in place, and a row under the pointer waits to grow until the
 // pointer leaves it. A result opens in the paper view beside the list.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { manualFrom, savedToast, trashedToast } from "../adder";
 import { SearchBox } from "../adding";
 import {
@@ -18,13 +18,13 @@ import {
   type Species,
 } from "../bindings.gen";
 import { InVault, StatusDot } from "../components/badges";
-import { Empty, Notice } from "../components/feedback";
+import { Empty, Notice, SkeletonRows } from "../components/feedback";
 import { Icon, Spinner } from "../components/Icon";
 import { PaperGrid, type Row } from "../components/PaperList";
 import { LinkField } from "../components/Attachments";
 import { PaperPanel } from "../components/PaperPanel";
 import type { ViewTarget } from "../components/PaperView";
-import { MenuButton, Tip } from "../components/overlays";
+import { MenuButton, Popover, Tip } from "../components/overlays";
 import { byKeyboard, duration } from "../lib/dom";
 import { Switch, YearRange } from "../components/forms";
 import { CompareDialog } from "../dialogs/CompareDialog";
@@ -42,6 +42,7 @@ import {
   sourceNames,
   speciesWords,
   studyTypeWords,
+  some,
 } from "../lib/format";
 import { address } from "../lib/links";
 import {
@@ -54,7 +55,8 @@ import {
 } from "../lib/results";
 import { shownStatus } from "../lib/processing";
 import { searchesChanged, useMoments, useShell, useVault } from "../state";
-import { kept } from "../lib/kept";
+import { kept, opened } from "../lib/kept";
+import { useEsc } from "../lib/useEsc";
 
 // Each search's number, chosen here before the core is asked, so its updates are known however
 // fast they come: a search answered from the cache can report before the command returns.
@@ -350,7 +352,7 @@ export function FindPapers({
         onClick={() => void save(index, inPanel)}
       >
         {state === "saving" ? <Spinner /> : <Icon name="add" />}
-        Save
+        {state === "saving" ? "Saving…" : "Save"}
       </button>
     );
   };
@@ -466,7 +468,7 @@ export function FindPapers({
 
   const retry = (source: Source) => current && void commands.searchRetry(current.number, source);
   const more = () => current && void commands.searchMore(current.number);
-  const scholar = () => current && void commands.openLink(scholarLink(current.query));
+  const scholar = () => current && void opened(commands.openLink(scholarLink(current.query)));
   const needs = failed.map((f) => ({ f, fix: needsYou(f) })).filter((x) => x.fix);
   const unreachable = failed.filter((f) => !needsYou(f));
   const everyoneFailed = done && failed.length === 3 && !results.length;
@@ -483,21 +485,14 @@ export function FindPapers({
   const answered = 3 - pending.length;
   // The open result's row; filtered out, no row is selected and the grid keeps its Tab stop.
   const selectedRow = selected === null ? -1 : visible.findIndex((v) => v.index === selected);
+  const closeView = () => {
+    setView(null);
+    document.querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")?.focus();
+  };
+  useEsc(active && !!view, closeView);
 
   return (
-    <main
-      className="page-main"
-      hidden={!active}
-      data-region="main"
-      onKeyDown={(e) => {
-        // Esc closes the paper view once nothing above it is open (D140).
-        if (e.key === "Escape" && !e.defaultPrevented && view) {
-          e.preventDefault();
-          setView(null);
-          document.querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")?.focus();
-        }
-      }}
-    >
+    <main className="page-main" hidden={!active} data-region="main">
       <div className="page-column">
         <header className="page-header">
           <h1 className="page-title">Find papers</h1>
@@ -534,7 +529,7 @@ export function FindPapers({
           {current &&
             !waiting &&
             (done
-              ? `${count(results.length)} papers from ${3 - failed.length} sources`
+              ? answeredWords(results.length, 3 - failed.length)
               : `${answered} of 3 sources answered`)}
         </p>
         {/* Above the list, which is a card of its own rows (S2, S3). */}
@@ -613,7 +608,7 @@ export function FindPapers({
           )}
           {current && !waiting && (
             <>
-              {!update && <Skeleton />}
+              {!update && <SkeletonRows />}
               {everyoneFailed &&
                 (allOffline(failed) ? (
                   // Windows may say it's online with no internet behind it (a router down, a
@@ -711,7 +706,9 @@ export function FindPapers({
                       Load 25 more
                     </button>
                   ) : (
-                    <p className="caption-line">That's everything the sources found.</p>
+                    <p className="caption-line">
+                      That's everything the sources found · {some(results.length, "paper")}
+                    </p>
                   )}
                 </div>
               )}
@@ -735,21 +732,13 @@ export function FindPapers({
             target={view}
             focusKey={focusTitle}
             related={toRelated.on ? toRelated.n : 0}
-            onClose={() => {
-              setView(null);
-              const row = document.querySelector<HTMLElement>(
-                `.page-list [role=row][aria-selected=true]`,
-              );
-              row?.focus();
-            }}
+            onClose={closeView}
+            onOpenCategory={(id) => shell.go("categories", { category: id })}
             save={
               view.kind === "preview" && selected !== null ? saveButton(selected, true) : undefined
             }
             onDeleted={(id) => {
-              setView(null);
-              document
-                .querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")
-                ?.focus();
+              closeView();
               trashedToast(shell, id, () => {
                 setView({ kind: "paper", id });
                 setFocusTitle((n) => n + 1);
@@ -815,7 +804,11 @@ function Before({
         <button
           type="button"
           className="button quiet small"
-          onClick={() => void kept(() => commands.clearSearches()).then(onChange)}
+          onClick={() =>
+            void kept(() => commands.clearSearches(), "Couldn't clear your search history.").then(
+              onChange,
+            )
+          }
         >
           Clear
         </button>
@@ -840,7 +833,12 @@ function Before({
                 type="button"
                 className="button quiet icon-only small remove"
                 aria-label={`Remove this search: ${r.query}`}
-                onClick={() => void kept(() => commands.forgetSearch(r.query)).then(onChange)}
+                onClick={() =>
+                  void kept(
+                    () => commands.forgetSearch(r.query),
+                    "Couldn't remove the search.",
+                  ).then(onChange)
+                }
               >
                 <Icon name="close" />
               </button>
@@ -856,20 +854,9 @@ function Before({
   );
 }
 
-/** Three to five still skeleton rows until the first source answers (D141). */
-function Skeleton() {
-  return (
-    <div className="skeleton" aria-hidden="true">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="skeleton-row">
-          <span />
-          <span />
-          <span />
-        </div>
-      ))}
-    </div>
-  );
-}
+/** "All sources answered, 67 papers from 3 sources", and without the start when one failed (Progress). */
+const answeredWords = (papers: number, sources: number) =>
+  `${sources === 3 ? "All sources answered, " : ""}${some(papers, "paper")} from ${some(sources, "source")}`;
 
 /** "the year, study type and species you chose", or "your filters" with a switch on (EmptyState). */
 function chosenFilters(f: Filters): string {
@@ -913,6 +900,102 @@ function FilterBar({
   const chipLabel = (c: Source | "All") => (c === "All" ? "All" : sourceNames[c]);
   const toggle = <T,>(all: T[], v: T) =>
     all.includes(v) ? all.filter((x) => x !== v) : [...all, v];
+  // In a column under 560 all but the sources fold behind one button (D264): the same fields, each
+  // under its label.
+  const fold = useRef<HTMLButtonElement>(null);
+  const [folded, setFolded] = useState(false);
+  const on = [
+    filters.from || filters.to,
+    filters.studyTypes.length,
+    filters.species.length,
+    filters.peerReviewedOnly,
+    filters.hideRetracted,
+  ].filter(Boolean).length;
+  const chosen = (name: string, n: number, form: boolean) =>
+    n ? `${name} · ${n}` : form ? "Any" : name;
+  const row = (name: string, form: boolean, field: ReactNode) =>
+    form ? (
+      <div className="form-row">
+        <span className="form-label">{name}</span>
+        {field}
+      </div>
+    ) : (
+      field
+    );
+  const fields = (form: boolean) => (
+    <>
+      {row(
+        "Year",
+        form,
+        <YearRange
+          label={!form}
+          from={filters.from}
+          to={filters.to}
+          invalid={!!yearProblem}
+          onChange={set}
+        />,
+      )}
+      {row(
+        "Study type",
+        form,
+        <MenuButton
+          label="Study type"
+          text={chosen("Study type", filters.studyTypes.length, form)}
+          className={`button select field-select wide${filters.studyTypes.length ? " chosen" : ""}`}
+          trailing="chevron-down"
+          align="start"
+          items={(Object.keys(studyTypeWords) as StudyType[]).map((t) => ({
+            label: studyTypeWords[t],
+            checked: filters.studyTypes.includes(t),
+            stay: true,
+            onSelect: () => set({ studyTypes: toggle(filters.studyTypes, t) }),
+          }))}
+        />,
+      )}
+      {row(
+        "Species",
+        form,
+        <MenuButton
+          label="Species"
+          text={chosen("Species", filters.species.length, form)}
+          className={`button select field-select${filters.species.length ? " chosen" : ""}`}
+          trailing="chevron-down"
+          align="start"
+          items={(Object.keys(speciesWords) as Species[]).map((t) => ({
+            label: speciesWords[t],
+            checked: filters.species.includes(t),
+            stay: true,
+            onSelect: () => set({ species: toggle(filters.species, t) }),
+          }))}
+        />,
+      )}
+      <Switch
+        label="Peer-reviewed only"
+        checked={filters.peerReviewedOnly}
+        onChange={(on) => set({ peerReviewedOnly: on })}
+      />
+      <Switch
+        label="Hide retracted"
+        checked={filters.hideRetracted}
+        onChange={(on) => set({ hideRetracted: on })}
+      />
+      {narrowed(filters) && (
+        <button
+          type="button"
+          className="button quiet small"
+          onClick={() => setFilters({ ...noFilters, source: filters.source })}
+        >
+          Clear all
+        </button>
+      )}
+      {yearProblem && (
+        <p className="form-note error year-message" role="alert">
+          <Icon name="error" />
+          {yearProblem}
+        </p>
+      )}
+    </>
+  );
   return (
     <div className="filter-bar">
       <div className="segmented" role="radiogroup" aria-label="Sources">
@@ -955,59 +1038,22 @@ function FilterBar({
           onSelect: () => set({ source: c }),
         }))}
       />
-      <YearRange label from={filters.from} to={filters.to} invalid={!!yearProblem} onChange={set} />
-      <MenuButton
-        label="Study type"
-        text={
-          filters.studyTypes.length ? `Study type · ${filters.studyTypes.length}` : "Study type"
-        }
-        className={`button select field-select wide${filters.studyTypes.length ? " chosen" : ""}`}
-        trailing="chevron-down"
-        align="start"
-        items={(Object.keys(studyTypeWords) as StudyType[]).map((t) => ({
-          label: studyTypeWords[t],
-          checked: filters.studyTypes.includes(t),
-          stay: true,
-          onSelect: () => set({ studyTypes: toggle(filters.studyTypes, t) }),
-        }))}
-      />
-      <MenuButton
-        label="Species"
-        text={filters.species.length ? `Species · ${filters.species.length}` : "Species"}
-        className={`button select field-select${filters.species.length ? " chosen" : ""}`}
-        trailing="chevron-down"
-        align="start"
-        items={(Object.keys(speciesWords) as Species[]).map((t) => ({
-          label: speciesWords[t],
-          checked: filters.species.includes(t),
-          stay: true,
-          onSelect: () => set({ species: toggle(filters.species, t) }),
-        }))}
-      />
-      <Switch
-        label="Peer-reviewed only"
-        checked={filters.peerReviewedOnly}
-        onChange={(on) => set({ peerReviewedOnly: on })}
-      />
-      <Switch
-        label="Hide retracted"
-        checked={filters.hideRetracted}
-        onChange={(on) => set({ hideRetracted: on })}
-      />
-      {narrowed(filters) && (
-        <button
-          type="button"
-          className="button quiet small"
-          onClick={() => setFilters({ ...noFilters, source: filters.source })}
-        >
-          Clear all
-        </button>
-      )}
-      {yearProblem && (
-        <p className="form-note error year-message" role="alert">
-          <Icon name="error" />
-          {yearProblem}
-        </p>
+      <div className="filters-inline">{fields(false)}</div>
+      <button
+        ref={fold}
+        type="button"
+        className={`button secondary filters-fold${on ? " on" : ""}`}
+        aria-haspopup="dialog"
+        aria-expanded={folded}
+        onClick={() => setFolded(!folded)}
+      >
+        <Icon name="filter" />
+        {on ? `Filters · ${count(on)}` : "Filters"}
+      </button>
+      {folded && (
+        <Popover label="Filters" anchor={fold} align="end" onClose={() => setFolded(false)}>
+          <div className="filters-form">{fields(true)}</div>
+        </Popover>
       )}
     </div>
   );
