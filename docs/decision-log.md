@@ -1882,6 +1882,73 @@ A personal research vault for life-science and health research, running on deskt
 
   Refines D221, D236, D242, D252.
 
+### Closing Phase 1's design (2026-12-28)
+The closing review of the merged app (`9e0b9b8`) and its 21 findings (CF-01 to CF-21), each decided with Nikos. ✅: Nikos decided. 🟡: the design side's call, inside what he approved. Applied to the design the same day; the app follows with one tested patch, after it is compared with the final reference.
+
+- ✅ D254 **One page holds the final reference** (CF-01). "Final · Phase 1" shows the finished app on 28 boards, at L, and at S where the layout changes. The older pages stay, marked "History". When a board there and a final board differ, the final one is right.
+  - 🟡 Each board is the merged interface with D256–D268 built into a private copy, taken as markup on the tokens, the map as vectors. So its measures are the app's own, and it is laid over that copy to check it. The repo wasn't touched.
+
+  Canvas: one page added; the other pages' titles and notes. Refines D158, D192, D203, D229.
+- ✅ D255 **Cards, boards and docs say one thing** (CF-02). The 24 places in the report's table "Where the sources disagree" take its answers. The 27 cards that told their history step by step are rewritten in the present; the history stays in this log.
+  - It confirms two later answers over earlier ones: one Esc closes the paper view, and focus mode with it (D229, over D140 and D171); Tab on the map goes map, options, docked bar, Legend (D195, over D145).
+
+  Cards: the README and 27 cards. Repo: docs/07. Refines D140, D145, D171.
+- ✅ D256 **Home's counts sit in the foot of the box** (CF-03), under a hairline, on the box's own ground. On the blurred map they fell to 1.5:1.
+  - ✅ The box's answers go there too, in the counts' place: "Looks like a DOI · Enter adds it to the Inbox", "Adding…", a source that failed, offline. The counts come back when the box is cleared.
+  - 🟡 The foot is 33 high and the box 147 in every state, so nothing moves. In the foot, actions are text buttons at the right: Send is the one accent fill (D129).
+  - 🟡 On the way to the map the foot fades with the greeting, in the first 40 %.
+  - Find papers keeps its answers under its search box: no map lies behind it.
+
+  Cards: SearchField, IdentifierField, EmptyState, the README's Home. Canvas: the final boards. Refines D102, D145, D149.
+- ✅ D257 **Leads stay above the papers, three of them, and the group folds** (CF-04). The label "Leads" folds and opens it, with its count; it stays as you left it on this device. "Show 9 more" opens the rest.
+  - 🟡 A folded group opens by itself only when you add a lead, or go to one from elsewhere.
+
+  Cards: LeadCard, SectionHeader. Refines D206 (five became three).
+- ✅ D258 **A list that waits or fails never says it is empty** (CF-05).
+  - Waiting: still placeholder rows, after 160 ms, and no count.
+  - Can't be read: "Couldn't open your Inbox", "Couldn't open your vault's list", "Couldn't open your categories", "Couldn't open this paper", each with "Nothing in it is lost." and Retry. The map's words, written while building step 1.7, are kept: "Couldn't load your map" · "Your papers are safe, and in the Vault."
+  - The app starts in a plain window frame, without a sentence. If the interface itself fails: "Something went wrong" · "Your vault is safe." · Reload, with the window's buttons still working.
+
+  Cards: ErrorBlock, Progress, ListPane, PaperViewFrame, PageLayout, EmptyState. Refines D141, D159, D252.
+- ✅ D259 **Ctrl Z still undoes after the message has gone** (CF-06): the last Undo that was offered, until another takes its place or BioVault closes. The message still stays five seconds.
+  - 🟡 It holds for every message with Undo, not only those without a place in Trash: one rule. An undo done after the message has gone says what came back.
+  - 🟡 In a text field Ctrl Z stays the field's own.
+
+  Cards: Toast, ShortcutsDialog, Trash, FindingEditor, AttachmentRow, RelatedPrompt, MapControls, Settings. Refines D141, D195, D202, D214, D236, D241.
+- ✅ D260 **Link, Not related and Restore stay on hover and keyboard focus** (CF-07, CF-09, rejected). Of Related, in Nikos's words: "keep it as today; looks less cramped and cleaner". Nothing changes; a later review shouldn't raise it again. Confirms D139, D201, D241.
+- ✅ D261 **The paper view's labels are one wrapping row** (CF-08): study type, species, peer review, "No retraction or correction", "Sample size n/a". A retraction, a concern or a correction comes first. No names beside them, and no year: it is in the line above.
+
+  Cards: EvidenceBadge, PaperViewContent. Refines D137, D150.
+- ✅ D262 **A map label goes left when there's no room on the right** (CF-10): the hovered, focused or selected one, so the open paper's label is always whole.
+  - 🟡 With no room on either side (at S with both panes open the map is 240 wide) it goes under its dot, moved along just enough to stay whole. The review had said "the roomier side"; drawn, that was still cut.
+
+  Cards: MapLabels. Refines D194.
+- ✅ D263 **One search box at a time on the map** (CF-11). The docked bar steps aside while the Vault, Categories or a category is open, and comes back when the pane closes. The matches stay marked on the map.
+  - 🟡 Meanwhile `/` goes to the pane's field, and a toast sits at its usual height.
+
+  Cards: MapControls, ListPane, Toast. Refines D195, D229.
+- ✅ D264 **In a narrow column, Find papers' filters fold behind one button** (CF-12). Under 560 the source switch stays and "Filters" opens the rest, as in the Vault; "Filters · 2" counts what is on.
+  - 🟡 In the popover each filter has its name above it, so an unset one says "Any".
+
+  Cards: FindPapersFilterBar, PageLayout. Refines D146.
+- ✅ D265 **Del moves a paper to Trash too** (CF-13), as it does a lead, with Undo; the focus goes to the next row (D218). More and the shortcuts list say so. Delete note loses its `Del`: in a note that key deletes a letter.
+  - 🟡 It works on your own papers' rows: the Inbox, the Vault and a category. Not on Find papers' results, nor in Related.
+
+  Cards: PaperRow, ListPane, ShortcutsDialog, FindingEditor, Menu. Refines D183, D206, D237.
+- ✅ D266 **Both Discard questions offer Keep editing · Discard** (CF-14): "Discard this paper?" and "Discard this lead?". They are this dialog's two uses in Phase 1. Cards: DestructiveDialog, NewPaperForm, LeadCard. Refines D142.
+- ✅ D267 **A change that fails is said one way** (CF-15): what failed, the reason or else "Nothing changed.", then Retry when the same thing can be tried again. "Couldn't swap the link. Nothing changed. · Retry". Cards: Toast, ErrorBlock. Refines D159, D249.
+- ✅ D268 **Five small ones** (CF-16, CF-17, CF-18, CF-19, CF-21)
+  - The window's buttons are "Minimize", "Maximize" and "Restore down".
+  - What copies an identifier is named by what it shows: "Copy doi:10.1371/…", "Copy OpenAlex W2094472729".
+  - The category picker's text buttons are 24 high to click, as the app has them; they look the same.
+  - In the Inbox's grid, group labels and "Show 9 more" are rows, their buttons in a cell.
+  - A word too long for its line breaks where it must, in a paper's title and in your words.
+
+  Cards: TitleBar, PaperViewContent, CategoryPicker, LeadCard, FindingEditor. Refines D150, D156, D157, D161, D192.
+- ✅ D269 **A cut row shows its whole text in a tooltip** (CF-20): the title and the authors line, after 400 ms, only when they're cut. It replaces the plain Windows tooltip the app has on every authors line. Cards: PaperRow, Tooltip. Refines D160, D178, D182.
+
+**No new tokens** (196).
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 
