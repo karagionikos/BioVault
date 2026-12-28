@@ -1949,6 +1949,34 @@ The closing review of the merged app (`9e0b9b8`) and its 21 findings (CF-01 to C
 
 **No new tokens** (196).
 
+### Phase 1's closing patch (2026-12-28)
+The merged app was compared with the final reference and brought up to it, in one tested patch from the design side. All 🟡: its calls, for Nikos to look at. The core, its commands and the tokens didn't change.
+
+- 🟡 D270 **The app matches its design.** Of the 248 checks, 199 matched in the merged app, 48 didn't and one can't be checked away from Windows. With the patch, 247 match and that one stays: Windows' own Snap Layouts over Maximize. The checks ran in a browser, on the interface with its core stood in for; what only the real app can show is [in 09](09-testing-and-release.md#phase-1s-interface-against-its-design-d254d270).
+- 🟡 D271 **What the comparison found beyond the known list,** all fixed in the patch:
+  - "Add by DOI or PMID" said nothing when Enter was pressed on something that is neither. It says why now, in the card's words.
+  - With a row's More opened before its paper had loaded, Esc closed the paper and left the menu.
+  - Adding a paper by hand failed without a word. It says so, with Retry.
+  - Find papers: Save shows "Saving…"; the end of the list gives its count; the count that is read aloud says whether every source answered.
+  - The filters' form had 32 between its rows, not 16. Menus and dialogs opened from 96 %, not 97 and 98. The first tooltip fades in, and the next one takes its place at once.
+  - The shortcuts list can be scrolled with the keys. "Add an Insomnia", not "a Insomnia". A sub-category's line is 18 high, as on its card.
+- 🟡 D272 **Where the design was silent**
+  - A change the core refuses for a reason ("These two already have a Supports link.") has no Retry: the same again would be refused too. A full disk has one.
+  - An Undo that fails says "Couldn't undo that." with Retry. After its message has gone, Ctrl Z says "Undone: deleted a note". It's one step: what is undone isn't offered again.
+  - A lead that can't be read says "Couldn't open this lead", as a paper does.
+  - A pane slides for the mouse only; from the keyboard it's there at once, and one pane in another's place doesn't move. What leaves can't be clicked or reached meanwhile.
+  - A row's names take 56 characters at most, so the year always shows; the whole line is in the tooltip.
+  - More shows `Del` on a row, where the key works, and not in the open paper, where it doesn't.
+  - With Categories open, `/` goes to Find papers: that pane has no field.
+
+  Refines D141, D156, D159, D160, D162, D211, D259, D263, D265, D267, D269.
+- 🟡 D273 **The hand checks on Windows, and three fixes they led to** (the coding side; my calls). In the real app, in a test copy with a vault of its own, on Windows 10. The results are [in 09](09-testing-and-release.md#phase-1s-interface-against-its-design-d254d270).
+  - **A pane really slides in now.** Its title takes the focus while the pane is still outside the window, and the browser scrolled the whole canvas to it: the map and the list jumped left and slid back. The canvas can't be scrolled any more (`overflow: clip`).
+  - **Home's heading stays under the title bar** in a low window. With Windows' text at 150% in the smallest window, the box's lift (D178) pushed the heading behind it; the lift gives way now.
+  - **Folding the Inbox's leads from the keyboard keeps the focus on their label.** The label was drawn with the first row under it, so folding made a new one and the focus was lost (D257, D268).
+  - **Snap Layouts don't show** (D192, D213): the window never tells Windows that the pointer is on its Maximize button, which Windows 11 needs. So this check is a mismatch, not only unverified. D192 allows it, and the work stays in the roadmap.
+  - **Left for Nikos:** Ctrl Z keeps the last Undo however long ago it was offered (D259). Save a paper, process it, and Ctrl Z outside a text field moves it to Trash, with its own Undo.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

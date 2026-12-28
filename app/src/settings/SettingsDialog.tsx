@@ -159,6 +159,8 @@ export function SettingsDialog({
           className="settings-body"
           role="tabpanel"
           aria-label={name}
+          // The list of shortcuts has nothing to stop at, and scrolls: the keys reach it here.
+          tabIndex={section === "shortcuts" ? 0 : undefined}
         >
           <div>
             {section === "general" && form && <General form={form} />}

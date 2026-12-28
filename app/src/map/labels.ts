@@ -78,6 +78,8 @@ export type Label = {
   left: boolean;
   width: number;
   height: number;
+  /** Under its dot, or over it, when neither side has room (D262): where, from the dot. */
+  off?: Point;
 };
 
 const touch = (a: Box, b: Box, x = 0, y = 0) =>
@@ -125,8 +127,21 @@ export function chooseLabels(
       b.right <= seen.right - EDGE &&
       b.top >= seen.top + EDGE &&
       b.bottom <= seen.bottom - EDGE;
+    // One that always shows is never cut (D262): on its left when its right has no room, and under its
+    // dot, inside what you see, when neither side has.
+    const roomRight = seen.right - EDGE - (c.x + gap);
+    const roomLeft = c.x - gap - (seen.left + EDGE);
+    if (c.always && Math.max(roomRight, roomLeft) < width) {
+      const inside = Math.min(c.x - width / 2, seen.right - EDGE - width);
+      const x = Math.max(seen.left + EDGE, inside);
+      const y = c.y + gap + height <= seen.bottom - EDGE ? c.y + gap : c.y - gap - height;
+      placed.push({ left: x, right: x + width, top: y, bottom: y + height });
+      const off = { x: x - c.x, y: y - c.y };
+      out.push({ id: c.id, lines: c.lines, left: false, width, height, off });
+      continue;
+    }
     const sides = c.beside ? [false, true] : [false];
-    const left = c.always ? false : sides.find((side) => free(box(side)));
+    const left = c.always ? roomRight < width : sides.find((side) => free(box(side)));
     if (left === undefined) continue;
     placed.push(box(left));
     out.push({ id: c.id, lines: c.lines, left, width, height });

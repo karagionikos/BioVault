@@ -104,6 +104,8 @@ export function useVault(f: () => void) {
  */
 export function useFocusAfterDelete(list: string, papers: { id: string }[]) {
   const shown = useRef(papers);
+  /** As it was before its last change: the deleted one may have left it already. */
+  const before = useRef(papers);
   const after = useRef<{ gone: string; next: string } | null>(null);
   const focus = useCallback(() => {
     const { gone, next } = after.current ?? {};
@@ -111,13 +113,17 @@ export function useFocusAfterDelete(list: string, papers: { id: string }[]) {
     after.current = null;
     document.querySelector<HTMLElement>(`${list} [role=row][data-key="${next}"]`)?.focus();
   }, [list]);
+  const order = papers.map((p) => p.id).join(" ");
   useEffect(() => {
+    if (shown.current.map((p) => p.id).join(" ") !== order) before.current = shown.current;
     shown.current = papers;
     focus();
-  }, [papers, focus]);
+  }, [papers, order, focus]);
   return (gone: string) => {
-    const at = shown.current.findIndex((p) => p.id === gone);
-    const next = shown.current[at + 1] ?? shown.current[at - 1];
+    const has = (list: { id: string }[]) => list.some((p) => p.id === gone);
+    const list = has(shown.current) ? shown.current : before.current;
+    const at = list.findIndex((p) => p.id === gone);
+    const next = list[at + 1] ?? list[at - 1];
     after.current = next && { gone, next: next.id };
     focus();
   };

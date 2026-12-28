@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { commands, type Attachment, type NodeRef } from "../bindings.gen";
 import { trapTab } from "../lib/dom";
-import { refused } from "../lib/kept";
+import { useLeaving } from "../lib/leaving";
+import { failure, kept, reasonOf, undone } from "../lib/kept";
 import { address, fileSize, imageLine, imageTypes, isLink, LARGE } from "../lib/links";
 import { useShell } from "../state";
 import { Empty, Notice } from "./feedback";
@@ -165,6 +166,7 @@ export function AttachmentRows({
   const images = attachments.filter((a) => a.kind === "Image");
   const { kind, id } = owner;
 
+  const again = useRef<(file: File) => void>(() => {});
   const keep = useCallback(
     async (file: File) => {
       const key = ++next.current;
@@ -173,13 +175,16 @@ export function AttachmentRows({
         const kept = await commands.attachImage({ kind, id }, file.name, await base64(file));
         // Its content isn't an image it can keep, whatever its name says.
         if (!kept) setNotices((n) => [...n, { key, file, large: false }]);
-      } catch {
-        shell.toast({ text: `Couldn't add ${file.name}. Nothing changed.`, icon: "error" });
+      } catch (why) {
+        shell.toast(failure(why, `Couldn't add ${file.name}.`, () => again.current(file)));
       }
       setComing((c) => c.filter((x) => x.key !== key));
     },
     [kind, id, shell],
   );
+  useEffect(() => {
+    again.current = (file) => void keep(file);
+  });
   const take = useCallback(
     (list: File[]) => {
       for (const file of list) {
@@ -225,8 +230,7 @@ export function AttachmentRows({
       if (!pasted.length && !isLink(text)) return;
       e.preventDefault();
       if (pasted.length) take(pasted);
-      else
-        attachLink(text).catch((why: unknown) => shell.toast({ text: said(why), icon: "error" }));
+      else void kept(() => attachLink(text), NO_LINK);
     };
   });
   useLayoutEffect(() => {
@@ -242,21 +246,16 @@ export function AttachmentRows({
     else void commands.openAttachment(a.id);
   };
   const remove = (a: Attachment) =>
-    void commands.removeAttachment(a.id).then(
-      () =>
-        shell.toast({
-          text: `Removed ${nameOf(a)}`,
-          action: {
-            label: "Undo",
-            undo: true,
-            // Refused when the same link was added again meanwhile: the core says so.
-            run: () =>
-              void commands
-                .restoreAttachment(a.id)
-                .catch((why: unknown) => shell.toast({ text: refused(why), icon: "error" })),
-          },
-        }),
-      () => shell.toast({ text: `Couldn't remove ${nameOf(a)}. Nothing changed.`, icon: "error" }),
+    void kept(() => commands.removeAttachment(a.id), `Couldn't remove ${nameOf(a)}.`).then(() =>
+      shell.toast({
+        text: `Removed ${nameOf(a)}`,
+        action: {
+          label: "Undo",
+          undo: true,
+          // Refused when the same link was added again meanwhile: the core says so.
+          run: () => undone(() => commands.restoreAttachment(a.id)),
+        },
+      }),
     );
   const grid = useRowGrid({
     open: (a) => byId(a) && open(byId(a)!),
@@ -485,9 +484,9 @@ function AttachmentRow({
   );
 }
 
-/** A refusal's words are the core's, to show as they are. */
-const said = (why: unknown) =>
-  typeof why === "string" && why ? why : "Couldn't add the link. Nothing changed.";
+const NO_LINK = "Couldn't add the link.";
+/** A refusal's words are the core's, to show as they are, beside the field. */
+const said = (why: unknown) => reasonOf(why) ?? `${NO_LINK} Nothing changed.`;
 
 /** The field a link is pasted into, checked on Add and never while you type (C2, D202). */
 export function LinkField({
@@ -622,12 +621,18 @@ function Viewer({
   const image = images[at];
   const { src, broken: bad, fail } = useImage(image.id);
   useLayoutEffect(() => shut.current?.focus(), []);
+  const scrim = useRef<HTMLDivElement>(null);
+  useLeaving(scrim, "base-exit");
   const go = (by: number) => {
     const to = images[at + by];
     if (to) setId(to.id);
   };
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      ref={scrim}
+      className="scrim"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div
         ref={root}
         role="dialog"

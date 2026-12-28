@@ -18,6 +18,7 @@ import { Icon } from "../components/Icon";
 import { LinkBetween, LinkTo } from "../components/LinkTo";
 import { ContextMenu, type MenuItem } from "../components/overlays";
 import { byKeyboard, duration, shortcut } from "../lib/dom";
+import { failure } from "../lib/kept";
 import { linksWord } from "../lib/links";
 import { shownStatus } from "../lib/processing";
 import { useMoments, useShell } from "../state";
@@ -113,11 +114,10 @@ export function MapView({
     [held],
   );
   const failed = useCallback(
-    () =>
-      shell.toast({
-        text: `Couldn't save where your dots are. They're still here until you close ${APP}.`,
-        icon: "error",
-      }),
+    (why: unknown, retry: () => void) => {
+      const safe = `They're still here until you close ${APP}.`;
+      shell.toast(failure(why, "Couldn't save where your dots are.", retry, safe));
+    },
     [shell],
   );
   const { placeOf, keep, lay } = usePlaces(data, categories, status, failed);
@@ -385,9 +385,10 @@ export function MapView({
   const frameAll = useCallback(() => engine.frameAll(), [engine]);
   const showLeads = (on: boolean) => {
     setLeadsOn(on);
-    commands.showLeads(on).catch(() => {
+    commands.showLeads(on).catch((why: unknown) => {
       setLeadsOn(!on);
-      shell.toast({ text: "Couldn't save that. The Leads layer is as it was.", icon: "error" });
+      const what = `Couldn't ${on ? "show" : "hide"} the leads.`;
+      shell.toast(failure(why, what, () => showLeads(on)));
     });
   };
   const hover = useRef<{ timer?: number; warm: number }>({ warm: 0 });

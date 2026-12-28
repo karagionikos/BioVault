@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { Crash } from "./components/Crash";
 import { ReadingProvider } from "./components/Reading";
 import { keepFocus, watchInput } from "./lib/dom";
 import { restoreWidths } from "./lib/widths";
@@ -29,8 +30,10 @@ restoreWidths();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ReadingProvider>
-      <App />
-    </ReadingProvider>
+    <Crash>
+      <ReadingProvider>
+        <App />
+      </ReadingProvider>
+    </Crash>
   </StrictMode>,
 );

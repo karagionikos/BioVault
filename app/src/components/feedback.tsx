@@ -2,13 +2,17 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./Icon";
-import { duration, isTyping } from "../lib/dom";
+import { duration } from "../lib/dom";
+import { useLeaving } from "../lib/leaving";
 
 export type Toast = {
   text: string;
   icon?: "check" | "warning" | "error";
-  /** At most one action; an undo also answers to Ctrl Z while the toast is up. */
-  action?: { label: string; run: () => void; undo?: boolean };
+  /**
+   * At most one action. An undo also answers to Ctrl Z, after the toast has gone too (D259, `useToasts`): its
+   * `run` may return the promise of what it brings back.
+   */
+  action?: { label: string; run: () => unknown; undo?: boolean };
 };
 
 /**
@@ -16,6 +20,8 @@ export type Toast = {
  * held while hovered or focused, and a new one replaces it. `role="status"`.
  */
 export function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  useLeaving(root, "fast-exit");
   const held = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -24,18 +30,7 @@ export function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void 
       timer.current = window.setTimeout(() => !held.current && onDone(), duration("toast"));
     };
     start();
-    const undo = (e: KeyboardEvent) => {
-      if (toast.action?.undo && e.ctrlKey && e.key.toLowerCase() === "z" && !isTyping(e.target)) {
-        e.preventDefault();
-        onDone();
-        toast.action.run();
-      }
-    };
-    window.addEventListener("keydown", undo);
-    return () => {
-      window.clearTimeout(timer.current);
-      window.removeEventListener("keydown", undo);
-    };
+    return () => window.clearTimeout(timer.current);
   }, [toast, onDone]);
   const hold = (on: boolean) => {
     held.current = on;
@@ -44,6 +39,7 @@ export function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void 
   };
   return (
     <div
+      ref={root}
       className="toast"
       role="status"
       data-region="toast"
@@ -64,7 +60,7 @@ export function ToastView({ toast, onDone }: { toast: Toast; onDone: () => void 
           className="button quiet small toast-action"
           onClick={() => {
             onDone();
-            toast.action?.run();
+            void toast.action?.run();
           }}
         >
           {toast.action.label}
@@ -103,6 +99,57 @@ export function Notice({
       </span>
       <div className="notice-text">{children}</div>
       {actions && <div className="notice-actions">{actions}</div>}
+    </div>
+  );
+}
+
+/**
+ * A list on its way (Progress, D258): still rows. `useSlow` says when the wait is worth showing.
+ */
+export function SkeletonRows({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="skeleton" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="skeleton-row">
+          <span />
+          <span />
+          <span />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** What couldn't be read (ErrorBlock, D258): never an empty state, it isn't empty. */
+export function Unread({
+  title,
+  compact,
+  onRetry,
+}: {
+  title: string;
+  compact?: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div role="alert">
+      <Empty
+        icon="error"
+        error
+        compact={compact}
+        title={title}
+        actions={
+          <button
+            type="button"
+            className={`button secondary${compact ? " small" : ""}`}
+            onClick={onRetry}
+          >
+            <Icon name="refresh" />
+            Retry
+          </button>
+        }
+      >
+        Nothing in it is lost.
+      </Empty>
     </div>
   );
 }

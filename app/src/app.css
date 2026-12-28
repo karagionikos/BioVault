@@ -285,9 +285,6 @@ textarea.text-field {
 .text-field[aria-invalid="true"] {
   border-color: var(--error);
 }
-.identifier-field {
-  font-family: var(--type-identifier-family);
-}
 .form-row {
   display: flex;
   flex-direction: column;
@@ -657,10 +654,12 @@ input::-ms-clear {
   width: var(--size-control-m);
   color: var(--text-secondary);
 }
+/* clip, not hidden: a pane's title takes the focus while the pane is still outside, sliding in, and
+   hidden would scroll the whole area to it (D273). */
 .canvas {
   min-width: 0;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
 }
 
 /* ---- Home: over the map, blurred (D102, D145) --------------------------------------------- */
@@ -669,11 +668,12 @@ input::-ms-clear {
   inset: 0;
   display: flex;
   justify-content: center;
-  align-items: center;
+  align-items: safe center;
   height: 100%;
   padding: var(--space-16);
 }
-/* Centred in the canvas and lifted a little, as on S1 (D145, D178). */
+/* Centred in the canvas and lifted a little, as on S1 (D145, D178); in a low window (text at 150%) the
+   lift gives way, so the heading stays under the title bar (D273). */
 .home-column {
   position: relative;
   width: 100%;
@@ -686,14 +686,6 @@ input::-ms-clear {
   font-size: var(--type-greeting-size);
   line-height: var(--type-greeting-line-height);
   font-weight: var(--type-greeting-weight);
-  text-align: center;
-}
-.stats-line {
-  margin-top: var(--space-4);
-  font-family: var(--type-caption-family);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line-height);
-  color: var(--text-tertiary);
   text-align: center;
 }
 
@@ -741,6 +733,41 @@ input::-ms-clear {
 .home-box .send .icon {
   color: var(--text-inverse);
 }
+/* Its foot (D256): how your vault stands, or the box's answer. One height, so nothing moves; words too
+   long for a line have a second one in it. */
+.home-foot {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: calc(var(--space-8) + var(--border-width-hairline));
+  margin: var(--space-4) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
+  padding: 0 var(--space-4);
+  border-top: var(--border-width-hairline) solid var(--border-subtle);
+  font-family: var(--type-caption-family);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line-height);
+  color: var(--text-tertiary);
+}
+.home-foot :is(.search-hint, .add-status) {
+  flex: 1;
+  flex-wrap: nowrap;
+  min-width: 0;
+  margin: 0;
+}
+.home-foot .icon {
+  flex: none;
+}
+.home-foot .text-button {
+  font-size: inherit;
+  line-height: inherit;
+}
+.foot-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-4);
+  margin-left: auto;
+}
 .search-input {
   flex: 1;
   min-width: 0;
@@ -767,6 +794,12 @@ input::-ms-clear {
 }
 .search-hint .icon {
   color: var(--success);
+}
+.home-foot .add-status > .icon {
+  color: var(--text-tertiary);
+}
+.home-foot .add-status.caution > .icon {
+  color: var(--caution-text);
 }
 
 /* ---- Pages (D122, D135, D146, D148) ------------------------------------------------------- */
@@ -1025,6 +1058,28 @@ input::-ms-clear {
 .sources-select {
   display: none;
 }
+/* In a column under 560 all but the sources fold behind one button (D264). */
+.filters-inline {
+  display: contents;
+}
+.filters-form .form-row {
+  margin: 0;
+}
+.filters-fold {
+  display: none;
+  margin-left: auto;
+}
+.filters-fold.on {
+  background: var(--selection);
+}
+@container (width < 560px) {
+  .filters-inline {
+    display: none;
+  }
+  .filters-fold {
+    display: inline-flex;
+  }
+}
 @container (width < 400px) {
   .segmented {
     display: none;
@@ -1231,6 +1286,8 @@ input::-ms-clear {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  /* A word too long for its line breaks where it must (D268). */
+  overflow-wrap: anywhere;
   font-family: var(--type-paper-title-row-family);
   font-size: var(--type-paper-title-row-size);
   line-height: var(--type-paper-title-row-line-height);
@@ -1327,6 +1384,16 @@ input::-ms-clear {
   width: 30%;
 }
 
+/* On a page a waiting list is a card, as the list will be (S2, S4). */
+.page-list > .skeleton {
+  border: var(--border-width-hairline) solid var(--border-subtle);
+  border-radius: var(--radius-l);
+  background: var(--surface-raised);
+}
+.skeleton-row:last-child {
+  border-bottom: 0;
+}
+
 /* ---- The paper view (S5, C7, D140, D150, D157) -------------------------------------------- */
 .paper-panel {
   position: relative;
@@ -1350,6 +1417,38 @@ input::-ms-clear {
 }
 .paper-header.scrolled {
   border-bottom-color: var(--border-subtle);
+}
+/* Close stays at the right edge, with nothing before it too. */
+.paper-header:not(:has(> .paper-verbs)) > :last-child {
+  margin-left: auto;
+}
+.paper-body > [role="alert"] {
+  padding-inline: var(--space-6);
+}
+/* A paper on its way (PaperViewFrame): its state line, title, authors, labels and first section. */
+.panel-skeleton {
+  padding: var(--space-2) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.panel-skeleton span {
+  width: 45%;
+  height: var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--surface-pressed);
+}
+.panel-skeleton span:nth-child(2) {
+  width: 90%;
+  height: var(--space-12);
+}
+.panel-skeleton span:nth-child(4) {
+  width: 70%;
+  height: var(--size-badge-l);
+}
+.panel-skeleton span:nth-child(5) {
+  width: 100%;
+  height: calc(2 * var(--space-16));
 }
 .paper-verbs {
   display: flex;
@@ -1423,6 +1522,7 @@ input::-ms-clear {
   font-size: var(--type-paper-title-panel-size);
   line-height: var(--type-paper-title-panel-line-height);
   font-weight: var(--type-paper-title-panel-weight);
+  overflow-wrap: anywhere;
 }
 :root[data-input="keyboard"] .paper-title:focus-visible {
   outline: var(--border-width-focus) solid var(--focus-ring);
@@ -1663,10 +1763,13 @@ input::-ms-clear {
   transform: translateX(-50%);
   animation: toast-in var(--duration-base) var(--easing-enter);
 }
+.toast[data-leaving] {
+  animation: fade-out var(--duration-fast-exit) var(--easing-exit) forwards;
+}
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, var(--space-2));
+    transform: translate(-50%, var(--space-3));
   }
 }
 .canvas {
@@ -1800,6 +1903,18 @@ input::-ms-clear {
   text-transform: none;
   letter-spacing: normal;
 }
+.tooltip:not(.next) {
+  animation: fade-in var(--duration-fast) var(--easing-enter);
+}
+/* A cut row's title and authors line, whole (D269). */
+.tip-line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.tip-line + .tip-line {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+}
 .keycap {
   padding: 0 var(--space-1);
   border: var(--border-width-hairline) solid var(--border-control);
@@ -1824,11 +1939,32 @@ input::-ms-clear {
   box-shadow: var(--shadow-popover);
   animation: open-from-trigger var(--duration-fast) var(--easing-enter);
 }
+/* A menu or a popover opens from its opener's side, 4 towards it, and goes back to it (D162). */
+.menu,
+.popover {
+  --from-y: calc(var(--space-1) * -1);
+}
+:is(.menu, .popover)[data-above] {
+  --from-y: var(--space-1);
+}
+.menu.submenu {
+  --from-x: calc(var(--space-1) * -1);
+  --from-y: 0;
+}
+:is(.menu, .popover)[data-leaving] {
+  animation: back-to-trigger var(--duration-fast-exit) var(--easing-exit) forwards;
+}
 .menu-end {
   transform-origin: top right;
 }
 .menu-start {
   transform-origin: top left;
+}
+.menu-end[data-above] {
+  transform-origin: bottom right;
+}
+.menu-start[data-above] {
+  transform-origin: bottom left;
 }
 .menu-entry {
   position: relative;
@@ -1836,7 +1972,23 @@ input::-ms-clear {
 @keyframes open-from-trigger {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: translate(var(--from-x, 0), var(--from-y)) scale(0.97);
+  }
+}
+@keyframes back-to-trigger {
+  to {
+    opacity: 0;
+    transform: translate(var(--from-x, 0), var(--from-y)) scale(0.97);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
   }
 }
 .menu-item {
@@ -1963,6 +2115,38 @@ input::-ms-clear {
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
   background: var(--scrim);
+  animation: scrim-in var(--duration-base) var(--easing-enter);
+}
+.scrim > * {
+  animation: dialog-in var(--duration-base) var(--easing-enter);
+}
+.scrim[data-leaving] {
+  animation: scrim-out var(--duration-base-exit) var(--easing-exit) forwards;
+}
+.scrim[data-leaving] > * {
+  animation: dialog-out var(--duration-base-exit) var(--easing-exit) forwards;
+}
+@keyframes scrim-in {
+  from {
+    background: transparent;
+  }
+}
+@keyframes scrim-out {
+  to {
+    background: transparent;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }
 .dialog {
   display: flex;
@@ -1972,7 +2156,6 @@ input::-ms-clear {
   border-radius: var(--radius-xl);
   background: var(--surface-raised);
   box-shadow: var(--shadow-dialog);
-  animation: open-from-trigger var(--duration-base) var(--easing-enter);
 }
 .dialog.wide {
   width: var(--size-dialog-l);
@@ -2042,6 +2225,17 @@ input::-ms-clear {
     animation-duration: var(--duration-reduced) !important;
     animation-delay: 0ms !important;
     transition-duration: var(--duration-reduced) !important;
+    /* Only these take time, never a place or a size: what reads where a pane is reads where it's going. */
+    transition-property:
+      opacity, color, background-color, border-color, outline-color, fill, stroke !important;
+  }
+  /* What slides, rises or grows only fades. */
+  :is(.menu, .popover, .toast, .scrim > *, [data-entering]) {
+    animation-name: fade-in !important;
+  }
+  :is(.menu, .popover, .toast, [data-leaving="left"], [data-leaving="right"])[data-leaving],
+  .scrim[data-leaving] > * {
+    animation-name: fade-out !important;
   }
   .paper-row.enter {
     animation: none;
@@ -2573,6 +2767,51 @@ textarea.note-field {
   inset-inline-end: 0;
   box-shadow: var(--shadow-panel);
 }
+/* The panes slide in from their side and out to it (PaperViewFrame, ListPane). */
+[data-entering="right"] {
+  animation: pane-from-right var(--duration-base) var(--easing-enter);
+}
+[data-entering="left"] {
+  animation: pane-from-left var(--duration-base) var(--easing-enter);
+}
+[data-leaving="right"],
+[data-leaving="left"] {
+  position: absolute;
+  inset: auto;
+  z-index: var(--z-panel);
+}
+[data-leaving="right"] {
+  animation: pane-to-right var(--duration-base-exit) var(--easing-exit) forwards;
+}
+[data-leaving="left"] {
+  animation: pane-to-left var(--duration-base-exit) var(--easing-exit) forwards;
+}
+@keyframes pane-from-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes pane-from-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes pane-to-right {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes pane-to-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+/* What leaves has stopped: nothing in it starts again. */
+[data-leaving] *,
+[data-leaving] *::before,
+[data-leaving] *::after {
+  transition: none;
+}
 .list-header {
   display: flex;
   flex-direction: column;
@@ -2580,6 +2819,7 @@ textarea.note-field {
 }
 .back-link {
   display: inline-flex;
+  min-height: var(--size-hit-min);
   align-items: center;
   gap: var(--space-1);
   margin-top: var(--space-2);
@@ -2605,8 +2845,11 @@ textarea.note-field {
   line-height: var(--type-panel-title-line-height);
   font-weight: var(--type-panel-title-weight);
 }
-.list-title-row .count {
-  margin-right: auto;
+.list-title-row > .tip-anchor {
+  margin-left: auto;
+}
+.list-title-row > .tip-anchor ~ .tip-anchor {
+  margin-left: 0;
 }
 .list-body {
   flex: 1;
@@ -2839,6 +3082,7 @@ mark {
   height: var(--size-control-s);
   font-weight: var(--type-body-weight);
   font-size: var(--type-metadata-size);
+  line-height: var(--type-metadata-line-height);
   color: var(--text-secondary);
 }
 .tree-row:hover {
@@ -3008,6 +3252,12 @@ mark {
 }
 .popover-end {
   transform-origin: top right;
+}
+.popover[data-above] {
+  transform-origin: bottom left;
+}
+.popover-end[data-above] {
+  transform-origin: bottom right;
 }
 .link-header {
   display: flex;
@@ -3212,8 +3462,9 @@ h2.link-header {
 /* Your words in a field: two lines, up to four. */
 textarea.note-field {
   display: block;
-  min-height: calc(2 * var(--type-abstract-line-height) + 2 * var(--space-1) + 2px);
-  max-height: calc(4 * var(--type-abstract-line-height) + 2 * var(--space-1) + 2px);
+  --edges: calc(2 * var(--space-1) + 2 * var(--border-width-hairline));
+  min-height: calc(2 * var(--type-abstract-line-height) + var(--edges));
+  max-height: calc(4 * var(--type-abstract-line-height) + var(--edges));
   padding: var(--space-1) var(--space-3);
   overflow-y: auto;
   resize: none;
@@ -3430,15 +3681,15 @@ textarea.note-field {
   white-space: nowrap;
 }
 /* A finding a link led to (D200): the selection's tint for 2 s, then it fades. */
-@keyframes found-out {
-  to {
-    background-color: transparent;
-    box-shadow: 0 0 0 var(--space-2) transparent;
-  }
+/* The tint goes gently, and comes at once. */
+.finding {
+  transition:
+    background-color var(--duration-base) var(--easing-exit),
+    box-shadow var(--duration-base) var(--easing-exit);
 }
 .finding.found {
   border-radius: 0;
-  animation: found-out var(--duration-base) var(--easing-exit) 2s forwards;
+  transition: none;
   background: var(--selection);
   box-shadow: 0 0 0 var(--space-2) var(--selection);
 }
@@ -3626,11 +3877,32 @@ textarea.note-field {
   color: var(--text-secondary);
 }
 /* The Inbox page's two groups (D206): their labels, and the button for the rest of the leads. */
+/* The Leads label folds its group (D257): the whole row is the button. */
+.group-fold {
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.group-fold:hover {
+  background: var(--surface-hover);
+}
+.group-fold > .icon {
+  align-self: center;
+  margin-right: calc(var(--space-1) * -1);
+}
 .row-group {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4) var(--space-2);
+  border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+}
+.row-group.group-fold {
+  align-items: center;
+  min-height: calc(var(--size-hit-min) + 2 * var(--space-2) + 2 * var(--border-width-hairline));
+  padding-block: var(--space-2) calc(var(--space-2) + var(--border-width-hairline));
   border-bottom: var(--border-width-hairline) solid var(--border-subtle);
 }
 .row-group-more {
@@ -3815,8 +4087,7 @@ h2.claim:hover {
   color: var(--text-secondary);
 }
 @media (prefers-reduced-motion: reduce) {
-  .link-row.fresh,
-  .finding.found {
+  .link-row.fresh {
     animation: none;
   }
   .link-row.leaving,
@@ -4288,16 +4559,16 @@ h2.claim:hover {
   color: var(--danger);
 }
 /* A toast stands clear of the docked bar (Toast). */
-.canvas:has(.map-dock) > .toast {
+.canvas:has(.map-dock:not([hidden])) > .toast {
   bottom: calc(var(--space-6) + var(--size-control-l) + var(--space-4));
 }
-/* The move itself: the heading and the stats line go in the first 40% and come in the last; the
+/* The move itself: the heading and the box's foot go in the first 40% and come in the last; the
    controls take the other half; the box is the docked bar's from start to end. */
-.home.to-map :is(.greeting, .stats-line),
-.home.to-home :is(.greeting, .stats-line) {
+.home.to-map :is(.greeting, .home-foot),
+.home.to-home :is(.greeting, .home-foot) {
   animation: home-words calc(var(--duration-slow) * 0.4) var(--easing-exit) both;
 }
-.home.to-home :is(.greeting, .stats-line) {
+.home.to-home :is(.greeting, .home-foot) {
   animation-direction: reverse;
   animation-delay: calc(var(--duration-slow) * 0.6);
 }
@@ -4405,6 +4676,15 @@ h2.claim:hover {
 }
 .shell.setting-up > .titlebar {
   grid-column: 1;
+}
+/* The interface failed (D258): one thing to do, in the plain window. */
+.crash {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  place-items: center;
+  /* In the middle of the window, its title bar counted (F28). */
+  padding-bottom: var(--size-titlebar);
 }
 .first-run {
   grid-column: 1;

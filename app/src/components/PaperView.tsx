@@ -56,15 +56,16 @@ import { AttachmentsSection } from "./Attachments";
 import { Checklist } from "./categories";
 import { Findings } from "./Findings";
 import { CategoryPicker } from "./Picker";
-import { Empty, Notice } from "./feedback";
+import { Empty, Notice, Unread } from "./feedback";
 import { Icon, Spinner } from "./Icon";
-import { Frame, Section } from "./Frame";
+import { Frame, PanelSkeleton, Section } from "./Frame";
 import { useFresh } from "./fresh";
 import { LinksSection } from "./Links";
 import { LinkTo } from "./LinkTo";
 import { RelatedSection } from "./Related";
 import { MenuButton, type MenuItem } from "./overlays";
-import { kept } from "../lib/kept";
+import { deletePaper } from "../adder";
+import { kept, undone } from "../lib/kept";
 import { APP } from "../lib/app";
 
 export type ViewTarget =
@@ -113,9 +114,10 @@ function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): 
       label: "Delete",
       icon: "delete",
       danger: true,
+      // On its row (D265).
+      keys: on.link ? undefined : "Del",
       separatorBefore: true,
-      onSelect: () =>
-        void kept(() => commands.deletePaper(paper.id)).then(() => on.deleted?.(paper.id)),
+      onSelect: () => void deletePaper(paper.id).then(() => on.deleted?.(paper.id)),
     });
   return more;
 }
@@ -216,14 +218,23 @@ export function PaperView({
   // The page passes a new onClose on every redraw: kept in a ref, so the paper loads once per
   // paper and again only when the vault changes.
   const close = useRef(onClose);
+  /** The one that couldn't be read (D258). */
+  const [unread, setUnread] = useState<string | null>(null);
   useEffect(() => {
     close.current = onClose;
   });
   const load = useCallback(() => {
     if (!id) return;
     commands.paper(id).then(
-      (p) => (p.deleted ? close.current() : setPaper(p)),
-      () => setPaper(null),
+      (p) => {
+        setUnread(null);
+        if (p.deleted) close.current();
+        else setPaper(p);
+      },
+      () => {
+        setPaper(null);
+        setUnread(id);
+      },
     );
     void commands.processing(id).then(
       (w) => setWork({ id, processing: w }),
@@ -303,8 +314,7 @@ export function PaperView({
   }, [finding, processing, focusKey]);
   useEffect(() => {
     if (!found) return;
-    // The tint fades as its time ends (`found-out`).
-    const over = window.setTimeout(() => setFound(null), 2000 + duration("base"));
+    const over = window.setTimeout(() => setFound(null), 2000);
     return () => window.clearTimeout(over);
   }, [found]);
 
@@ -318,8 +328,14 @@ export function PaperView({
 
   if (!record) {
     return (
-      <Frame onClose={onClose} header={null}>
-        <div className="paper-body" />
+      <Frame onClose={onClose} header={null} back={back}>
+        <div className="paper-body">
+          {unread === id ? (
+            <Unread compact title="Couldn't open this paper" onRetry={load} />
+          ) : (
+            <PanelSkeleton />
+          )}
+        </div>
       </Frame>
     );
   }
@@ -365,14 +381,14 @@ export function PaperView({
     },
   ];
   const deleteFinding = (finding: string) =>
-    void kept(() => commands.deleteFinding(finding)).then(() => {
+    void kept(() => commands.deleteFinding(finding), "Couldn't delete the finding.").then(() => {
       addFinding.current?.focus();
       shell.toast({
         text: "Deleted a finding",
         action: {
           label: "Undo",
           undo: true,
-          run: () => void kept(() => commands.restoreFinding(finding)),
+          run: () => undone(() => commands.restoreFinding(finding)),
         },
       });
     });
@@ -496,7 +512,10 @@ export function PaperView({
             onSet={
               paper
                 ? (label: LabelKind, value) =>
-                    void kept(() => commands.setLabel(paper.id, label, value))
+                    void kept(
+                      () => commands.setLabel(paper.id, label, value),
+                      "Couldn't save the label.",
+                    )
                 : undefined
             }
           />
@@ -866,7 +885,7 @@ function Authors({ names }: { names: string[] }) {
 
 /**
  * The identifiers as one mono line (D150, D157): each a 24-tall button that copies its bare value.
- * "doi:", "PMID " and "OpenAlex " are labels on screen only.
+ * Its name is "Copy" and what it shows, so saying what you see works (D268).
  */
 function Identifiers({
   record,
@@ -890,7 +909,7 @@ function Identifiers({
           <button
             type="button"
             className={`identifier${id.what === "DOI" ? " doi" : ""}`}
-            aria-label={`Copy the ${id.what} ${id.value}`}
+            aria-label={`Copy ${id.label}${id.value}`}
             onClick={() => onCopy(id.what, id.value!)}
           >
             <span aria-hidden="true">

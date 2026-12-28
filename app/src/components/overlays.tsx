@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { byKeyboard, duration, focusables, gap, trapTab } from "../lib/dom";
+import { useLeaving } from "../lib/leaving";
 import { Icon } from "./Icon";
 
 type Side = "below" | "beside";
@@ -58,7 +59,7 @@ function place(
   }
   left = Math.max(room.left + margin, Math.min(left, room.right - margin - size.width));
   top = Math.max(room.top + margin, Math.min(top, room.bottom - margin - size.height));
-  return { top, left };
+  return { top, left, above: side === "below" && top < anchor.top };
 }
 
 /** Where a popover at a point of the map may be: what no pane covers, unless it's too narrow for it. */
@@ -89,9 +90,11 @@ function useAnchored(
       const size = { width: f.offsetWidth, height: f.offsetHeight };
       const onMap = popover ? roomOnMap(a, size.width) : null;
       const room = onMap ?? new DOMRect(0, 0, window.innerWidth, window.innerHeight);
-      const { top, left } = place(a.getBoundingClientRect(), size, side, align, apart, room);
+      const { top, left, above } = place(a.getBoundingClientRect(), size, side, align, apart, room);
       f.style.setProperty("top", `${Math.round(top)}px`);
       f.style.setProperty("left", `${Math.round(left)}px`);
+      // It opens from its opener's side, and goes back to it.
+      f.toggleAttribute("data-above", above);
     };
     update();
     window.addEventListener("resize", update);
@@ -114,8 +117,15 @@ function Layer({ children }: { children: ReactNode }) {
   return createPortal(children, document.body);
 }
 
-// Once a tooltip has shown, the next opens at once (D162).
+// Once a tooltip has shown, the next opens at once, with no fade (D162).
 let warmUntil = 0;
+const warm = () => Date.now() < warmUntil;
+/** One at a time: the next takes the place of the one still leaving. */
+let closeLast: (() => void) | null = null;
+function takePlace(close: () => void) {
+  if (closeLast !== close) closeLast?.();
+  closeLast = close;
+}
 
 /**
  * A tooltip (D142, D161, D178): paper, one line of caption words, after the hover delay or at once
@@ -141,14 +151,21 @@ export function Tip({
   children: ReactElement<{ "aria-describedby"?: string }>;
 }) {
   const [open, setOpen] = useState(false);
+  const [next, setNext] = useState(false);
+  const [close] = useState(() => () => setOpen(false));
   const timer = useRef<number | undefined>(undefined);
   const anchor = useRef<HTMLSpanElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
   const id = useId();
   const show = (now: boolean) => {
     window.clearTimeout(timer.current);
-    if (now || Date.now() < warmUntil) setOpen(true);
-    else timer.current = window.setTimeout(() => setOpen(true), duration("hover-delay"));
+    setNext(warm());
+    const appear = () => {
+      takePlace(close);
+      setOpen(true);
+    };
+    if (now || warm()) appear();
+    else timer.current = window.setTimeout(appear, duration("hover-delay"));
   };
   const hide = () => {
     window.clearTimeout(timer.current);
@@ -158,6 +175,7 @@ export function Tip({
   // Leaving the control for the tooltip itself keeps it (D161).
   const leave = () => {
     window.clearTimeout(timer.current);
+    if (open) warmUntil = Date.now() + 600;
     timer.current = window.setTimeout(hide, duration("fast"));
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -192,6 +210,7 @@ export function Tip({
             id={id}
             text={text}
             keys={keys}
+            next={next}
             hidden={!describes}
             onEnter={() => window.clearTimeout(timer.current)}
             onLeave={leave}
@@ -208,15 +227,19 @@ function TipBody({
   id,
   text,
   keys,
+  next,
   hidden,
   onEnter,
   onLeave,
 }: {
   tip: RefObject<HTMLSpanElement | null>;
-  anchor: RefObject<HTMLSpanElement | null>;
+  anchor: RefObject<HTMLElement | null>;
   id: string;
-  text: string;
+  /** One line of words, or a cut row's lines. */
+  text: string | string[];
   keys?: string[];
+  /** Right after another: no fade. */
+  next: boolean;
   hidden: boolean;
   onEnter: () => void;
   onLeave: () => void;
@@ -225,14 +248,24 @@ function TipBody({
   return (
     <span
       ref={tip}
-      className="tooltip"
+      className={`tooltip${next ? " next" : ""}`}
       role="tooltip"
       id={id}
       aria-hidden={hidden ? true : undefined}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
     >
-      {text}
+      {typeof text === "string" ? (
+        text
+      ) : (
+        <span>
+          {text.map((line) => (
+            <span key={line} className="tip-line">
+              {line}
+            </span>
+          ))}
+        </span>
+      )}
       {keys?.map((k) => (
         <kbd key={k} className="keycap">
           {k}
@@ -241,6 +274,115 @@ function TipBody({
     </span>
   );
 }
+
+/**
+ * A cut line's tooltip (PaperRow, D269): the row's `lines` whole, when one of them is cut. One for the
+ * whole list, so a thousand rows don't each have their own: over a line after the hover delay, and at
+ * once with the keyboard's focus on the row.
+ */
+export function CutTip({
+  within,
+  rows,
+  lines,
+}: {
+  within: RefObject<HTMLElement | null>;
+  rows: string;
+  lines: string;
+}) {
+  const [text, setText] = useState<string[] | null>(null);
+  const [next, setNext] = useState(false);
+  const at = useRef<HTMLElement | null>(null);
+  const tip = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  const timer = useRef<number | undefined>(undefined);
+  const leaveSoon = useRef(() => {});
+  useEffect(() => {
+    const root = within.current;
+    if (!root) return;
+    const hide = () => {
+      window.clearTimeout(timer.current);
+      if (at.current) warmUntil = Date.now() + 600;
+      at.current = null;
+      setText(null);
+    };
+    const show = (line: HTMLElement, now: boolean) => {
+      window.clearTimeout(timer.current);
+      const cut = [...(line.closest(rows)?.querySelectorAll<HTMLElement>(lines) ?? [])];
+      if (!cut.some(isCut)) return hide();
+      const after = warm();
+      const open = () => {
+        takePlace(hide);
+        at.current = line;
+        setNext(after);
+        setText(cut.map((l) => l.dataset.whole ?? l.textContent ?? ""));
+      };
+      if (now || after) open();
+      else timer.current = window.setTimeout(open, duration("hover-delay"));
+    };
+    leaveSoon.current = () => {
+      window.clearTimeout(timer.current);
+      if (at.current) warmUntil = Date.now() + 600;
+      timer.current = window.setTimeout(hide, duration("fast"));
+    };
+    const over = (e: PointerEvent) => {
+      const line = (e.target as Element).closest<HTMLElement>(lines);
+      if (line && line === at.current) window.clearTimeout(timer.current);
+      else if (line) show(line, false);
+      else leaveSoon.current();
+    };
+    const focus = (e: FocusEvent) => {
+      const row = e.target as HTMLElement;
+      const line = byKeyboard() && row.matches(rows) && row.querySelector<HTMLElement>(lines);
+      if (line) show(line, true);
+      else hide();
+    };
+    // Esc closes it before anything else.
+    const esc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || !at.current) return;
+      e.preventDefault();
+      hide();
+    };
+    const leave = () => leaveSoon.current();
+    root.addEventListener("pointerover", over);
+    root.addEventListener("pointerleave", leave);
+    root.addEventListener("focusin", focus);
+    root.addEventListener("focusout", hide);
+    root.addEventListener("pointerdown", hide);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      window.clearTimeout(timer.current);
+      root.removeEventListener("pointerover", over);
+      root.removeEventListener("pointerleave", leave);
+      root.removeEventListener("focusin", focus);
+      root.removeEventListener("focusout", hide);
+      root.removeEventListener("pointerdown", hide);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [within, rows, lines]);
+  if (!text) return null;
+  return (
+    <Layer>
+      <TipBody
+        tip={tip}
+        anchor={at}
+        id={id}
+        text={text}
+        next={next}
+        // Its words are the row's own, whole for a screen reader.
+        hidden
+        onEnter={() => window.clearTimeout(timer.current)}
+        onLeave={() => leaveSoon.current()}
+      />
+    </Layer>
+  );
+}
+
+/** Whether some of a line's text is off the screen: past its lines, or a part of it cut with "…". */
+const isCut = (line: HTMLElement) =>
+  line.scrollHeight > line.clientHeight + 1 ||
+  [...line.querySelectorAll<HTMLElement>("*")].some((x) => x.scrollWidth > x.clientWidth + 1) ||
+  (!!line.dataset.whole && plain(line.textContent) !== plain(line.dataset.whole));
+const plain = (text: string | null) => (text ?? "").replace(/\s+/g, " ").trim();
 
 export type MenuItem = {
   label: string;
@@ -390,9 +532,14 @@ function Menu({
   const [sub, setSub] = useState<number | null>(null);
   const subAnchor = useRef<HTMLElement | null>(null);
   useAnchored(anchor, root, submenu ? "beside" : "below", align);
+  useLeaving(root, "fast-exit");
   // Focus goes to the first item, so the arrows work at once; the ring shows only when the menu
-  // was opened from the keyboard (D178).
-  useLayoutEffect(() => root.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus(), []);
+  // was opened from the keyboard (D178). A row's menu may open before its paper has loaded: its
+  // items take the focus when they come, else Esc would close the paper view instead.
+  const any = items.length > 0;
+  useLayoutEffect(() => {
+    if (any) root.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
+  }, [any]);
   useEffect(() => {
     const away = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -545,6 +692,7 @@ function PopoverBody({
   children,
 }: PopoverProps) {
   const root = useRef<HTMLDivElement>(null);
+  useLeaving(root, "fast-exit");
   // The linking popovers sit a step further away (LinkTarget, LinkPopover).
   useAnchored(anchor, root, "below", align, flush || apart ? "space-2" : "space-1", true);
   useLayoutEffect(() => {
@@ -606,7 +754,9 @@ export function Dialog({
   initial?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const scrim = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  useLeaving(scrim, "base-exit");
   // Focus starts once, when it opens (D178: typing never moves it). `initial` is a selector, or
   // "title" for the dialog's title, so nothing is focused for typing until you click or Tab.
   const start = useRef(initial);
@@ -623,7 +773,11 @@ export function Dialog({
   }, []);
   return (
     // A press beside the controls leaves the focus in the dialog, so Esc still closes it (D219).
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
+    <div
+      ref={scrim}
+      className="scrim"
+      onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}
+    >
       <div
         ref={root}
         role="dialog"

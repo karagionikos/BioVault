@@ -32,7 +32,7 @@ import { Notice } from "./feedback";
 import { Icon } from "./Icon";
 import { FindingLinks } from "./Links";
 import { MenuButton, type MenuItem } from "./overlays";
-import { kept } from "../lib/kept";
+import { kept, undone } from "../lib/kept";
 
 const labelOf: Record<BlockKind, string> = {
   KeyResult: "Key result",
@@ -308,10 +308,11 @@ function FindingView({
         : after
       : tops.at(-1);
     const lastKid = top ? kids(top.id).at(-1) : undefined;
-    void commands
-      .addBlock(view.id, "Note", lastKid?.id ?? top?.id ?? anchor ?? null, null, "")
-      .then((b) => onFocusBlock(b.id))
-      .catch(() => toast({ text: "Couldn't add a note. Nothing changed.", icon: "error" }));
+    const finding = view.id;
+    void kept(
+      () => commands.addBlock(finding, "Note", lastKid?.id ?? top?.id ?? anchor ?? null, null, ""),
+      "Couldn't add a note.",
+    ).then((b) => onFocusBlock(b.id));
   };
   /** A draft note's first words: the finding first if it's still a draft, then the note. */
   const createNote = async (local: string, text: string) => {
@@ -327,14 +328,19 @@ function FindingView({
   if (waiting.length < locals.length) setLocals(waiting);
   const addKey = () => {
     if (!view.id) return;
-    void kept(() => commands.addBlock(view.id!, "KeyResult", null, null, "")).then((b) =>
-      onFocusBlock(b.id),
-    );
+    void kept(
+      () => commands.addBlock(view.id!, "KeyResult", null, null, ""),
+      "Couldn't add a key result.",
+    ).then((b) => onFocusBlock(b.id));
   };
 
   /** The block's siblings at its own level: top-level blocks, or its note's subnotes. */
   const siblings = (b: Shown) => (b.parent ? kids(b.parent) : tops);
   const place = (b: Shown) => siblings(b).findIndex((s) => s.id === b.id);
+  const moveBlock = (id: string, after: string | null, parent: string | null) =>
+    void kept(() => commands.moveBlock(id, after, parent), "Couldn't move the block.").then(() =>
+      onFocusBlock(id),
+    );
   const moveTo = (b: Shown, to: number) => {
     if (!b.id) return;
     const sib = siblings(b);
@@ -343,7 +349,7 @@ function FindingView({
     const rest = sib.filter((s) => s.id !== b.id);
     const after = to === 0 ? null : rest[to - 1].id;
     const lastOf = after && !b.parent ? (kids(after).at(-1)?.id ?? after) : after;
-    void kept(() => commands.moveBlock(b.id!, lastOf, b.parent)).then(() => onFocusBlock(b.id!));
+    moveBlock(b.id, lastOf, b.parent);
   };
   const move = (b: Shown, dir: -1 | 1) => moveTo(b, place(b) + dir);
   const canIndent = (b: Shown) => {
@@ -355,15 +361,13 @@ function FindingView({
     if (!b.id || !canIndent(b)) return;
     const at = tops.findIndex((s) => s.id === b.id);
     const parent = tops[at - 1];
-    void kept(() => commands.moveBlock(b.id!, kids(parent.id).at(-1)?.id ?? null, parent.id)).then(
-      () => onFocusBlock(b.id!),
-    );
+    moveBlock(b.id, kids(parent.id).at(-1)?.id ?? null, parent.id);
   };
   const outdent = (b: Shown) => {
     if (!b.id || !b.parent) return;
     const sib = kids(b.parent);
     const after = sib.filter((s) => s.id !== b.id).at(-1)?.id ?? b.parent;
-    void kept(() => commands.moveBlock(b.id!, after, null)).then(() => onFocusBlock(b.id!));
+    moveBlock(b.id, after, null);
   };
   const remove = (b: Shown) => {
     if (b.local) {
@@ -376,14 +380,15 @@ function FindingView({
     if (!b.id || b.kind === "Takeaway") return;
     const at = blocks.findIndex((x) => x.id === b.id);
     const next = blocks[at - 1] ?? blocks[at + 1];
-    void kept(() => commands.deleteBlock(b.id!)).then(() => {
+    const what = b.kind === "KeyResult" ? "the key result" : "the note";
+    void kept(() => commands.deleteBlock(b.id!), `Couldn't delete ${what}.`).then(() => {
       if (next?.id) onFocusBlock(next.id, Infinity);
       toast({
         text: b.kind === "KeyResult" ? "Deleted the key result" : "Deleted a note",
         action: {
           label: "Undo",
           undo: true,
-          run: () => void kept(() => commands.restoreBlock(b.id!)),
+          run: () => undone(() => commands.restoreBlock(b.id!)),
         },
       });
     });
@@ -414,7 +419,7 @@ function FindingView({
       items.push({
         label: b.kind === "KeyResult" ? "Delete key result" : "Delete note",
         icon: "delete",
-        keys: "Del",
+        // No key of its own: in a note, Del deletes a letter (D265).
         danger: true,
         separatorBefore: true,
         onSelect: () => remove(b),
@@ -429,13 +434,20 @@ function FindingView({
       label: "Move up",
       icon: "chevron-up",
       onSelect: () =>
-        void kept(() => commands.moveFinding(view.id!, at >= 2 ? saved[at - 2] : null)),
+        void kept(
+          () => commands.moveFinding(view.id!, at >= 2 ? saved[at - 2] : null),
+          "Couldn't move the finding.",
+        ),
     });
   if (view.id && at >= 0 && at < saved.length - 1)
     findingMenu.push({
       label: "Move down",
       icon: "chevron-down",
-      onSelect: () => void kept(() => commands.moveFinding(view.id!, saved[at + 1])),
+      onSelect: () =>
+        void kept(
+          () => commands.moveFinding(view.id!, saved[at + 1]),
+          "Couldn't move the finding.",
+        ),
     });
   findingMenu.push(...more);
   if (view.id)
@@ -573,7 +585,8 @@ function FindingView({
           block={b}
           sub={!!b.parent}
           menu={b.id ? blockMenu(b) : []}
-          dragging={dragging === b.id}
+          // A draft's blocks have no id yet.
+          dragging={!!b.id && dragging === b.id}
           onDragStart={() => setDragging(b.id)}
           onDrop={drop(b)}
           onKeyDown={keys(b)}

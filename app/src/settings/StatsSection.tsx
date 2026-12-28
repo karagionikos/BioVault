@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { commands, type Stats } from "../bindings.gen";
 import { Empty } from "../components/feedback";
 import { figures } from "./figures";
-import { useSlow } from "./useSlow";
+import { useSlow } from "../components/useSlow";
 
 const none: Stats = { papers: 0, processed: 0, links: 0, suggested: 0, linked: 0 };
 

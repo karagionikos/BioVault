@@ -250,6 +250,7 @@ export function MapPage({
                   : null
               : null,
             dock,
+            paneOpen: !!pane,
             onSearch: () => shell.go("vault", { search: query, within: true }),
           }}
           empty={

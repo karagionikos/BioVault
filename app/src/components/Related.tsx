@@ -25,7 +25,7 @@ import { LeadMark } from "./LeadView";
 import { LinkSuggested } from "./LinkTo";
 import { MetaLine } from "./PaperList";
 import { useRowGrid } from "./rowGrid";
-import { kept } from "../lib/kept";
+import { failure, undone } from "../lib/kept";
 
 const MOST = 5;
 /** On the screen this long, at least half of it, a suggestion counts as seen (D66). */
@@ -139,13 +139,13 @@ export function RelatedSection({
             undo: true,
             run: () => {
               setSide(key, false);
-              void kept(() => commands.restoreRelated(paper, shownOf(row).node));
+              return undone(() => commands.restoreRelated(paper, shownOf(row).node));
             },
           },
         }),
-      () => {
+      (why: unknown) => {
         setSide(key, false);
-        shell.toast({ text: "Couldn't save that. Nothing changed.", icon: "error" });
+        shell.toast(failure(why, "Couldn't mark it not related.", () => notRelated(row)));
       },
     );
   };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SourceRecord } from "../bindings.gen";
 import {
+  an,
   count,
   list,
   metadataLine,
@@ -9,6 +10,7 @@ import {
   panelAuthors,
   readReady,
   rowAuthors,
+  rowNames,
   sentenceCase,
   shortDay,
   shortName,
@@ -211,5 +213,31 @@ describe("dates", () => {
     expect(shortDay(Date.UTC(2026, 11, 3, 12), now)).toBe("3 Dec");
     expect(shortDay(Date.UTC(2025, 10, 28, 12), now)).toBe("28 Nov 2025");
     expect(shortDay(null, now)).toBe("");
+  });
+});
+
+describe("a row's names (D160)", () => {
+  it("three, then et al.; very long ones give way, so the year always shows", () => {
+    expect(rowNames(["Elisa Ferracioli-Oda", "Ahmad Qawasmi", "Michael H Bloch"])).toBe(
+      "Ferracioli-Oda E, Qawasmi A, Bloch MH",
+    );
+    const long = [
+      "Aleksandra Wiśniewska-Kowalczyk",
+      "Anne Baumeister-Sørensen",
+      "Wim Kleinhans-Bogaard",
+    ];
+    expect(rowNames(long)).toBe("Wiśniewska-Kowalczyk A, Baumeister-Sørensen A, et al.");
+    const group = "International Consortium for the Study of Sleep and Circadian Rhythms in Adults";
+    expect(rowNames([group]).length).toBeLessThanOrEqual(57);
+    // The tooltip has them whole.
+    expect(metadataLine(long, "J Sleep Res", 2017)).toContain(
+      "Kleinhans-Bogaard W · J Sleep Res · 2017",
+    );
+  });
+});
+
+describe("a name after its article", () => {
+  it("a Sleep, an Insomnia", () => {
+    expect([an("Sleep"), an("Insomnia")]).toEqual(["a Sleep", "an Insomnia"]);
   });
 });

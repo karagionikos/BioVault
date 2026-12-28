@@ -104,7 +104,7 @@ export function CompareDialog({
 /** "Discard this paper?" when you leave the manual form with anything typed (D142, D147). */
 export function DiscardDialog({
   title = "Discard this paper?",
-  keep = "Cancel",
+  keep = "Keep editing",
   children = "What you typed isn't saved anywhere else.",
   onCancel,
   onDiscard,

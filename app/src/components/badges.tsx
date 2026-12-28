@@ -92,7 +92,10 @@ export function PanelLabels({
   own?: OwnLabels;
   onSet?: (label: LabelKind, value: string | null) => void;
 }) {
-  const keys: Key[] = ["retraction", "study_type", "species", "peer_review"];
+  // What kind of study first; a retraction, a concern or a correction before everything (D261).
+  const warns = !["none", "unknown"].includes(shown.retraction);
+  const kindsOf: Key[] = ["study_type", "species", "peer_review"];
+  const keys: Key[] = warns ? ["retraction", ...kindsOf] : [...kindsOf, "retraction"];
   return (
     <div className="labels large">
       {keys.map((key) => {

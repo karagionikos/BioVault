@@ -12,8 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import type { Labels } from "../bindings.gen";
-import { metadataLine, rowAuthors } from "../lib/format";
+import { metadataLine, rowNames } from "../lib/format";
 import { RowLabels } from "./badges";
+import { CutTip } from "./overlays";
 
 export type Row = {
   key: string;
@@ -22,7 +23,7 @@ export type Row = {
   marked?: ReactNode;
   /** A lead's row (PaperRow's lead variant): `title` is its claim, and it has no labels. */
   lead?: { resolved: boolean };
-  /** What stands above this row in the list: a group's label, "Show 7 more". */
+  /** What stands above this row in the list, rows of the grid too: a group's label, "Show 9 more". */
   above?: ReactNode;
   authors: string[];
   journal?: string | null;
@@ -44,6 +45,9 @@ export type Row = {
   enter?: number;
 };
 
+/** A paper's or a lead's row: a group's label is a row of the grid too, but not one of these. */
+const ROW = "[role=row][data-index]";
+
 export function PaperGrid({
   label,
   rows,
@@ -53,6 +57,7 @@ export function PaperGrid({
   onOpen,
   onPointer,
   onAbove,
+  start,
   end,
   onKey,
 }: {
@@ -66,11 +71,16 @@ export function PaperGrid({
   onOpen: (index: number, how: "click" | "enter") => void;
   /** The pointer is over a row (or `null`): a result there waits to grow until it leaves (D146). */
   onPointer?: (index: number | null) => void;
-  /** ↑ on the first row: what sits above the grid in the same list (a category's sub-categories). */
+  /**
+   * ↑ on the first row: what sits above it in the same list (a category's sub-categories, the label
+   * of the Leads).
+   */
   onAbove?: () => void;
+  /** Before the first row, whichever that is: the label of the Leads, which keeps the focus as it folds. */
+  start?: ReactNode;
   /** After the last row: an empty group. */
   end?: ReactNode;
-  /** A row's own keys (a lead's F2 and Del); `true` when it took the key. */
+  /** A row's own keys (Del, a lead's F2); `true` when it took the key. */
   onKey?: (index: number, key: string) => boolean;
 }) {
   const [active, setActive] = useState(0);
@@ -79,14 +89,14 @@ export function PaperGrid({
 
   // Roving focus: one row is a Tab stop, with its actions; the others' actions aren't.
   useLayoutEffect(() => {
-    grid.current?.querySelectorAll<HTMLElement>("[role=row]").forEach((row, i) => {
+    grid.current?.querySelectorAll<HTMLElement>(ROW).forEach((row, i) => {
       row
         .querySelectorAll<HTMLElement>(".row-actions button")
         .forEach((b) => (b.tabIndex = i === at ? 0 : -1));
     });
   });
 
-  const rowAt = (i: number) => grid.current?.querySelectorAll<HTMLElement>("[role=row]")[i];
+  const rowAt = (i: number) => grid.current?.querySelectorAll<HTMLElement>(ROW)[i];
   const moveTo = (i: number) => {
     const next = Math.max(0, Math.min(rows.length - 1, i));
     setActive(next);
@@ -95,8 +105,16 @@ export function PaperGrid({
   };
 
   const keys = (e: KeyboardEvent) => {
-    const row = (e.target as HTMLElement).closest<HTMLElement>("[role=row]");
-    if (!row) return;
+    const target = e.target as HTMLElement;
+    const row = target.closest<HTMLElement>(ROW);
+    if (!row) {
+      // A label that folds its group, above the first row: ↑ ↓ stop on it (LeadCard).
+      if (e.key === "ArrowDown" && target.matches(".group-fold") && rows.length) {
+        e.preventDefault();
+        moveTo(0);
+      }
+      return;
+    }
     const i = Number(row.dataset.index);
     const onRow = e.target === row;
     const page = Math.max(
@@ -133,11 +151,11 @@ export function PaperGrid({
       ref={grid}
       role="grid"
       aria-label={label}
-      aria-rowcount={rows.length}
       className="paper-grid"
       onKeyDown={keys}
       onMouseLeave={() => onPointer?.(null)}
     >
+      {start}
       {rows.map((row, i) => (
         <Fragment key={row.key}>
           {row.above}
@@ -145,7 +163,6 @@ export function PaperGrid({
             role="row"
             data-index={i}
             data-key={row.key}
-            aria-rowindex={i + 1}
             aria-selected={selected === i}
             aria-label={
               row.lead && !row.draft
@@ -184,13 +201,15 @@ export function PaperGrid({
         </Fragment>
       ))}
       {end}
+      <CutTip within={grid} rows={ROW} lines=".row-title, .row-meta" />
     </div>
   );
 }
 
 /**
  * Authors · journal · year, clamped to 2 lines (D160): the journal and year never wrap, so the
- * journal truncates first and the year stays. The whole line is in the tooltip and the paper view.
+ * journal truncates first, then the names (`rowNames`), and the year stays. The whole line is in the
+ * row's tooltip (`data-whole`, D269) and the paper view.
  */
 export function MetaLine({
   authors,
@@ -203,10 +222,10 @@ export function MetaLine({
 }) {
   const line = metadataLine(authors, journal, year);
   if (!line) return null;
-  const names = rowAuthors(authors);
+  const names = rowNames(authors);
   const tail = [journal, year?.toString()].filter(Boolean);
   return (
-    <span className="row-meta" title={line}>
+    <span className="row-meta" data-whole={line}>
       {names}
       {names && tail.length > 0 && <span className="meta-dot"> · </span>}
       {tail.length > 0 && (

@@ -143,7 +143,7 @@ export function PaperPanel({
 
 function addIdentifier(paper: Paper, id: Identifier) {
   const form = { ...formOf(paper), ...manualFrom(id) };
-  void kept(() => commands.editManual(paper.id, form)).then(() => {
+  void kept(() => commands.editManual(paper.id, form), "Couldn't save the details.").then(() => {
     startLookup(paper.id, false);
     void commands.refreshDetails(paper.id, null);
   });

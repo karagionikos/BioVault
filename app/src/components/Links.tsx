@@ -3,6 +3,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { commands, type End, type Link, type NodeRef } from "../bindings.gen";
+import { failure, kept } from "../lib/kept";
 import { endMeta, groupLinks, oneWay, seenFrom, typeOf, wordsFrom } from "../lib/links";
 import { count, noticeWords } from "../lib/format";
 import { useShell } from "../state";
@@ -119,14 +120,11 @@ export function LinksSection({
                   items.push({
                     label: "Swap direction",
                     onSelect: () =>
-                      void commands
-                        .changeLink(link.id, link.kind, true, null, link.note_version)
-                        .catch(() =>
-                          shell.toast({
-                            text: "Couldn't swap the link. Nothing changed.",
-                            icon: "error",
-                          }),
-                        ),
+                      void kept(
+                        () =>
+                          commands.changeLink(link.id, link.kind, true, null, link.note_version),
+                        "Couldn't swap the link.",
+                      ),
                   });
                 items.push({
                   label: "Delete",
@@ -258,13 +256,11 @@ export function WordsField({
         onDone();
         if (inside) row?.focus();
       },
-      () => {
+      (why: unknown) => {
         // Your text is still there, to try again.
         over.current = false;
-        shell.toast({
-          text: `Couldn't save the ${label.toLowerCase()}. It's still here.`,
-          icon: "error",
-        });
+        const what = `Couldn't save the ${label.toLowerCase()}.`;
+        shell.toast(failure(why, what, () => last.current?.(), "Your text is still here."));
       },
     );
   };

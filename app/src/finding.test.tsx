@@ -412,8 +412,15 @@ describe("Related (C12, D201)", () => {
     commands.dismissRelated.mockRejectedValueOnce("refused");
     await openPaper();
     fireEvent.click(await related().findByRole("button", { name: "Not related" }));
-    await waitFor(() => expect(lastToast()?.text).toBe("Couldn't save that. Nothing changed."));
+    await waitFor(() =>
+      expect(lastToast()?.text).toBe("Couldn't mark it not related. Nothing changed."),
+    );
     expect(names()).toEqual(["Efficacy of melatonin"]);
+    // Retry does the same again (D267).
+    const { action } = lastToast() as unknown as { action: { label: string; run: () => void } };
+    expect(action.label).toBe("Retry");
+    await act(async () => action.run());
+    await waitFor(() => expect(lastToast()?.text).toBe("Marked not related"));
   });
 
   it("everything answered, it says what you did, and the section keeps the focus", async () => {
@@ -810,6 +817,8 @@ describe("vault search (S8, D211)", () => {
     await screen.findByRole("navigation", { name: "BioVault" });
     const chosen = () => screen.getByRole("radio", { checked: true }).textContent;
     expect(chosen()).toBe("Find papers");
+    // Home takes the focus as it opens: not under the arrow key.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("searchbox")));
     // One Tab stop, ← → between the two.
     fireEvent.keyDown(screen.getByRole("radio", { checked: true }), { key: "ArrowLeft" });
     expect(chosen()).toBe("My vault");

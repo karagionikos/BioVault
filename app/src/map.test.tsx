@@ -707,6 +707,18 @@ describe("search and filters (D195)", () => {
     await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(1));
     expect(document.querySelector<HTMLInputElement>(".list-pane input")!.value).toBe("title");
   });
+  it("the docked bar steps aside while a list pane is open, and / goes to the pane's field (D263)", async () => {
+    await openMap();
+    const dock = () => document.querySelector<HTMLElement>(".map-dock")!;
+    expect(dock().hidden).toBe(false);
+    fireEvent.click(nav("Vault"));
+    await screen.findAllByRole("row");
+    expect(dock().hidden).toBe(true);
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(document.activeElement).toBe(document.querySelector(".pane-search input"));
+    fireEvent.click(nav("Map"));
+    expect(dock().hidden).toBe(false);
+  });
   it("lights and counts every match, also those past the most a list shows", async () => {
     answer("searchVault", () => ({
       hits: [{ paper: data.papers[1].row, lead: null, title: [], matched: "Title", snippet: [] }],

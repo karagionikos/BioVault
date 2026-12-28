@@ -3,30 +3,28 @@
 import { commands, type Lead } from "../bindings.gen";
 import type { Shell } from "../state";
 import type { MenuItem } from "./overlays";
-import { kept } from "../lib/kept";
+import { kept, undone } from "../lib/kept";
 
 /** To Trash with its links: "Moved the lead to Trash · Undo". */
 export function deleteLead(shell: Shell, id: string, restored?: () => void) {
-  void commands.deleteLead(id).then(
-    () =>
-      shell.toast({
-        text: "Moved the lead to Trash",
-        action: {
-          label: "Undo",
-          undo: true,
-          run: () => void kept(() => commands.restoreLead(id)).then(() => restored?.()),
-        },
-      }),
-    () => shell.toast({ text: "Couldn't delete the lead. Nothing changed.", icon: "error" }),
+  void kept(() => commands.deleteLead(id), "Couldn't delete the lead.").then(() =>
+    shell.toast({
+      text: "Moved the lead to Trash",
+      action: {
+        label: "Undo",
+        undo: true,
+        run: () => undone(() => commands.restoreLead(id)).then(() => restored?.()),
+      },
+    }),
   );
 }
 
 /** "Re-opened · Undo" (D208). */
 export function reopen(shell: Shell, id: string) {
-  void kept(() => commands.reopenLead(id)).then(() =>
+  void kept(() => commands.reopenLead(id), "Couldn't re-open the lead.").then(() =>
     shell.toast({
       text: "Re-opened",
-      action: { label: "Undo", undo: true, run: () => void kept(() => commands.undoReopen(id)) },
+      action: { label: "Undo", undo: true, run: () => undone(() => commands.undoReopen(id)) },
     }),
   );
 }

@@ -15,6 +15,8 @@ import { FormRow } from "../components/forms";
 import { Icon } from "../components/Icon";
 import { Tip } from "../components/overlays";
 import { DiscardDialog } from "../dialogs/CompareDialog";
+import { kept } from "../lib/kept";
+import { useLeaving } from "../lib/leaving";
 import { leaving } from "../state";
 
 const empty: ManualPaper_Deserialize = {
@@ -70,9 +72,11 @@ export function ManualForm({
   };
   const errorOf = (field: ManualField) => errors.find((e) => e.field === field)?.message ?? null;
   const save = async () => {
-    const saved = editing
-      ? await commands.editManual(editing, paper)
-      : await commands.addManual(paper);
+    // What you typed stays in the form if it can't be kept.
+    const saved = await kept(
+      () => (editing ? commands.editManual(editing, paper) : commands.addManual(paper)),
+      editing ? "Couldn't save the details." : "Couldn't save the paper.",
+    );
     if (saved.id) {
       leaving.guard = null;
       onSaved(saved.id);
@@ -83,9 +87,12 @@ export function ManualForm({
     document.getElementById(`manual-${firstBad}`)?.focus();
   };
 
-  const kept = paper.pmid ? `PMID ${paper.pmid}` : paper.pmcid ? paper.pmcid : null;
+  const keptId = paper.pmid ? `PMID ${paper.pmid}` : paper.pmcid ? paper.pmcid : null;
+  const root = useRef<HTMLElement>(null);
+  useLeaving(root, "base-exit", "right");
   return (
     <aside
+      ref={root}
       className="paper-panel"
       aria-label={editing ? "Edit details" : "New paper"}
       data-region="panel"
@@ -135,7 +142,7 @@ export function ManualForm({
                 : `${errors.length} fields need a look.`}
             </Notice>
           )}
-          {kept && <p className="caption-line">{kept} is kept as the paper's identifier.</p>}
+          {keptId && <p className="caption-line">{keptId} is kept as the paper's identifier.</p>}
           <FormRow label="Title" required id="manual-Title" error={errorOf("Title")}>
             {(field) => (
               <input

@@ -95,12 +95,14 @@ export function keepFocus(root: HTMLElement = document.body) {
   const press = () => {
     had = null;
   };
+  // What leaves with a move is still on the screen for a moment, but gone (lib/leaving).
+  const there = (el: HTMLElement) => el.isConnected && !el.closest("[data-leaving]");
   const lost = () =>
-    (document.activeElement ?? document.body) === document.body && !!had && !had.el.isConnected;
+    (document.activeElement ?? document.body) === document.body && !!had && !there(had.el);
   const place = ({ around }: Had) => {
     const key = around.find((el) => el.dataset.key)?.dataset.key;
     for (const el of around) {
-      if (!el.isConnected || !seen(el)) continue;
+      if (!there(el) || !seen(el)) continue;
       const row = key && el.querySelector<HTMLElement>(`[role=row][data-key="${key}"]`);
       const to =
         row ||
@@ -147,7 +149,8 @@ export function shortcut(e: KeyboardEvent, letter: string): boolean {
     return false;
   const at = e.target instanceof Element ? e.target : null;
   return (
-    !at?.closest("[role=dialog], [role=menu], [role=tree]") && !document.querySelector(".scrim")
+    !at?.closest("[role=dialog], [role=menu], [role=tree]") &&
+    !document.querySelector("[aria-modal=true]")
   );
 }
 
