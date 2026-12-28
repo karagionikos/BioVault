@@ -17,6 +17,7 @@ import { Tip } from "../components/overlays";
 import { DiscardDialog } from "../dialogs/CompareDialog";
 import { kept } from "../lib/kept";
 import { useLeaving } from "../lib/leaving";
+import { useEsc } from "../lib/useEsc";
 import { leaving } from "../state";
 
 const empty: ManualPaper_Deserialize = {
@@ -42,7 +43,8 @@ export function ManualForm({
   start: Partial<ManualPaper_Deserialize>;
   /** Edit details of a hand-entered paper: its id. */
   editing?: string;
-  onSaved: (id: string) => void;
+  /** `existing`: you had that paper already (F-03). */
+  onSaved: (id: string, existing: boolean) => void;
   onCancel: () => void;
 }) {
   const [paper, setPaper] = useState<ManualPaper_Deserialize>({ ...empty, ...start });
@@ -71,15 +73,26 @@ export function ManualForm({
     if (error) setErrors(errors.filter((e) => e.field !== error));
   };
   const errorOf = (field: ManualField) => errors.find((e) => e.field === field)?.message ?? null;
+  const saving = useRef(false);
+  const write = async () => {
+    saving.current = true;
+    try {
+      return await (editing ? commands.editManual(editing, paper) : commands.addManual(paper));
+    } finally {
+      saving.current = false;
+    }
+  };
   const save = async () => {
+    // A double click saves once.
+    if (saving.current) return;
     // What you typed stays in the form if it can't be kept.
     const saved = await kept(
-      () => (editing ? commands.editManual(editing, paper) : commands.addManual(paper)),
+      write,
       editing ? "Couldn't save the details." : "Couldn't save the paper.",
     );
     if (saved.id) {
       leaving.guard = null;
-      onSaved(saved.id);
+      onSaved(saved.id, saved.existing);
       return;
     }
     setErrors(saved.errors);
@@ -90,18 +103,14 @@ export function ManualForm({
   const keptId = paper.pmid ? `PMID ${paper.pmid}` : paper.pmcid ? paper.pmcid : null;
   const root = useRef<HTMLElement>(null);
   useLeaving(root, "base-exit", "right");
+  // Left untouched on a page that's hidden now, it leaves the key to the page that shows.
+  useEsc(true, () => (root.current?.closest("[hidden]") ? false : cancel()));
   return (
     <aside
       ref={root}
       className="paper-panel"
       aria-label={editing ? "Edit details" : "New paper"}
       data-region="panel"
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !e.defaultPrevented) {
-          e.preventDefault();
-          cancel();
-        }
-      }}
     >
       <div className="paper-header">
         <div className="paper-verbs">

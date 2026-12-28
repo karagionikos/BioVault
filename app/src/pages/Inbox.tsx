@@ -28,6 +28,7 @@ import { duration } from "../lib/dom";
 import { count, day, isRetracted } from "../lib/format";
 import { leadLine, resolver } from "../lib/links";
 import { needs, shownStatus } from "../lib/processing";
+import { useEsc } from "../lib/useEsc";
 import {
   afterLeaving,
   useFocusAfterDelete,
@@ -439,20 +440,11 @@ export function Inbox({
     row?.focus();
   };
   const target: PanelTarget | null = panel && panel.kind !== "form" ? panel : null;
+  // A form asks first.
+  useEsc(active && !!target && !editing, closePanel);
 
   return (
-    <main
-      className="page-main inbox"
-      hidden={!active}
-      data-region="main"
-      onKeyDown={(e) => {
-        // Esc closes the paper view once nothing above it is open (D140); the form asks first.
-        if (e.key === "Escape" && !e.defaultPrevented && panel && panel.kind !== "form") {
-          e.preventDefault();
-          closePanel();
-        }
-      }}
-    >
+    <main className="page-main inbox" hidden={!active} data-region="main">
       <div className="page-column">
         <header className="page-header">
           <h1 className="page-title">Inbox</h1>
@@ -598,9 +590,10 @@ export function Inbox({
           <ManualForm
             start={panel.start}
             onCancel={() => setPanel(null)}
-            onSaved={(id) => {
+            onSaved={(id, existing) => {
               setPanel({ kind: "paper", id });
-              savedToast(shell, id);
+              if (existing) shell.toast({ text: "Already in your vault" });
+              else savedToast(shell, id);
             }}
           />
         )}

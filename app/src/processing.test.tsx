@@ -903,6 +903,14 @@ describe("the picker (C9, D175)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(core.commands.acceptSuggestion).toHaveBeenCalledTimes(2));
   });
+  it("says when every suggestion is on the paper, not that it has none", async () => {
+    const mine = { source: "Mesh", key: "M", label: "Melatonin", category: "m", uses: 1 };
+    core.commands.suggestCategories.mockImplementation(() =>
+      Promise.resolve({ shown: [{ ...mine, parent: null }], ignored: [] }),
+    );
+    await open(paper(), [finding([block("t", "Takeaway", "")])], ["m"]);
+    expect(await screen.findByText(/^Every suggested category is on this paper\./)).toBeTruthy();
+  });
   const topic = {
     source: "OpenalexTopic",
     key: "T1",
@@ -1153,7 +1161,18 @@ describe("a paper from the list pane (S8, D150, D186)", () => {
     });
     fireEvent.click(within(panel).getByRole("button", { name: "Add a DOI or PMID" }));
     const popover = await screen.findByRole("dialog", { name: "Add by DOI or PMID" });
-    fireEvent.keyDown(within(popover).getByRole("textbox"), { key: "Escape" });
+    // A PMID another paper has is refused, and nothing is looked up (F-03).
+    core.commands.recognize.mockResolvedValue({ id: { kind: "Pmid", value: "1" } });
+    const refusal = "Another paper in your vault has this identifier.";
+    core.commands.editManual.mockResolvedValue({
+      id: null,
+      errors: [{ field: "Doi", message: refusal }],
+    });
+    fireEvent.change(within(popover).getByRole("textbox"), { target: { value: "PMID 1" } });
+    await within(popover).findByText("Looks like a PMID");
+    fireEvent.click(within(popover).getByRole("button", { name: "Add and look it up" }));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith({ text: refusal, icon: "error" }));
+    expect(core.commands.refreshDetails).not.toHaveBeenCalled();
     fireEvent.click(within(panel).getByRole("button", { name: "Edit details" }));
     const form = await screen.findByRole("complementary", { name: "Edit details" });
     // As typed: no first name cut to an initial, none of the initials lost.

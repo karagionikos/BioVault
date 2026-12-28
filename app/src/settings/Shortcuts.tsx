@@ -30,6 +30,7 @@ const groups: { name: string; keys: { keys: string[]; does: string }[] }[] = [
       { keys: ["Home", "End"], does: "The first or last paper" },
       { keys: ["Page Up", "Page Down"], does: "A screen up or down" },
       { keys: ["Enter"], does: "Open the selected paper, and go to it" },
+      { keys: ["Backspace"], does: "In a category: back to the one above, or to Categories" },
       { keys: ["P"], does: "Process the open Inbox paper" },
       { keys: ["F2"], does: "Rename a category; edit a lead's claim, a link's note or a caption" },
       {

@@ -45,3 +45,10 @@ export function kept<T>(write: () => Promise<T>, what = CHANGE): Promise<T> {
 
 /** An Undo's write: it brings back what a toast offered (D259). */
 export const undone = <T>(write: () => Promise<T>) => kept(write, "Couldn't undo that.");
+
+/** Something opened outside the app, a link or an image: if it can't be, a toast says so. */
+export const opened = (open: Promise<unknown>, what = "Couldn't open the link.") =>
+  open.then(
+    () => {},
+    () => say?.({ text: what, icon: "error" }),
+  );

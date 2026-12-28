@@ -55,7 +55,8 @@ import {
 } from "../lib/results";
 import { shownStatus } from "../lib/processing";
 import { searchesChanged, useMoments, useShell, useVault } from "../state";
-import { kept } from "../lib/kept";
+import { kept, opened } from "../lib/kept";
+import { useEsc } from "../lib/useEsc";
 
 // Each search's number, chosen here before the core is asked, so its updates are known however
 // fast they come: a search answered from the cache can report before the command returns.
@@ -467,7 +468,7 @@ export function FindPapers({
 
   const retry = (source: Source) => current && void commands.searchRetry(current.number, source);
   const more = () => current && void commands.searchMore(current.number);
-  const scholar = () => current && void commands.openLink(scholarLink(current.query));
+  const scholar = () => current && void opened(commands.openLink(scholarLink(current.query)));
   const needs = failed.map((f) => ({ f, fix: needsYou(f) })).filter((x) => x.fix);
   const unreachable = failed.filter((f) => !needsYou(f));
   const everyoneFailed = done && failed.length === 3 && !results.length;
@@ -484,21 +485,14 @@ export function FindPapers({
   const answered = 3 - pending.length;
   // The open result's row; filtered out, no row is selected and the grid keeps its Tab stop.
   const selectedRow = selected === null ? -1 : visible.findIndex((v) => v.index === selected);
+  const closeView = () => {
+    setView(null);
+    document.querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")?.focus();
+  };
+  useEsc(active && !!view, closeView);
 
   return (
-    <main
-      className="page-main"
-      hidden={!active}
-      data-region="main"
-      onKeyDown={(e) => {
-        // Esc closes the paper view once nothing above it is open (D140).
-        if (e.key === "Escape" && !e.defaultPrevented && view) {
-          e.preventDefault();
-          setView(null);
-          document.querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")?.focus();
-        }
-      }}
-    >
+    <main className="page-main" hidden={!active} data-region="main">
       <div className="page-column">
         <header className="page-header">
           <h1 className="page-title">Find papers</h1>
@@ -738,21 +732,13 @@ export function FindPapers({
             target={view}
             focusKey={focusTitle}
             related={toRelated.on ? toRelated.n : 0}
-            onClose={() => {
-              setView(null);
-              const row = document.querySelector<HTMLElement>(
-                `.page-list [role=row][aria-selected=true]`,
-              );
-              row?.focus();
-            }}
+            onClose={closeView}
+            onOpenCategory={(id) => shell.go("categories", { category: id })}
             save={
               view.kind === "preview" && selected !== null ? saveButton(selected, true) : undefined
             }
             onDeleted={(id) => {
-              setView(null);
-              document
-                .querySelector<HTMLElement>(".page-list [role=row][aria-selected=true]")
-                ?.focus();
+              closeView();
               trashedToast(shell, id, () => {
                 setView({ kind: "paper", id });
                 setFocusTitle((n) => n + 1);

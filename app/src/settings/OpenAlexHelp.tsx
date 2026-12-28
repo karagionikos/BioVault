@@ -1,4 +1,5 @@
 import { commands } from "../bindings.gen";
+import { opened } from "../lib/kept";
 
 export function OpenAlexHelp() {
   return (
@@ -7,7 +8,7 @@ export function OpenAlexHelp() {
       <button
         type="button"
         className="plain-link"
-        onClick={() => void commands.openLink("https://openalex.org/settings/api")}
+        onClick={() => void opened(commands.openLink("https://openalex.org/settings/api"))}
       >
         Get a key
       </button>

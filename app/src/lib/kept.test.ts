@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Toast } from "../components/feedback";
-import { failure, kept, notKept, whenNotKept } from "./kept";
+import { failure, kept, notKept, opened, whenNotKept } from "./kept";
 
 const said: Toast[] = [];
 afterEach(() => {
@@ -19,6 +19,13 @@ describe("a change that fails (D267)", () => {
       "Couldn't delete the lead. Your disk is full.",
     );
     expect(notKept(new Error("x"))).toBe("Couldn't save your change. Nothing changed.");
+  });
+
+  it("a link that can't be opened says so", async () => {
+    whenNotKept((t) => said.push(t));
+    await opened(Promise.resolve(null));
+    await opened(Promise.reject("no browser"));
+    expect(said.map((t) => t.text)).toEqual(["Couldn't open the link."]);
   });
 
   it("Retry only when the same thing can be tried again: never after a refusal", () => {

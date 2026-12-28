@@ -55,10 +55,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # deny.toml: allow-list only, so GPL/AGPL fail (D63).
+      # deny.toml: allow-list only, so GPL/AGPL fail (D63); and no version with a known hole (D274).
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          command: check licenses
+          command: check licenses advisories
 
   app:
     needs: detect

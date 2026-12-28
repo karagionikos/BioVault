@@ -65,7 +65,7 @@ import { LinkTo } from "./LinkTo";
 import { RelatedSection } from "./Related";
 import { MenuButton, type MenuItem } from "./overlays";
 import { deletePaper } from "../adder";
-import { kept, undone } from "../lib/kept";
+import { kept, opened, undone } from "../lib/kept";
 import { APP } from "../lib/app";
 
 export type ViewTarget =
@@ -104,7 +104,7 @@ function paperMenu(record: SourceRecord, paper: Paper | null, on: MenuActions): 
         icon: "open-external",
         items: sites.map((s) => ({
           label: s.label,
-          onSelect: () => void commands.openLink(s.url),
+          onSelect: () => void opened(commands.openLink(s.url)),
         })),
       });
   }
@@ -426,7 +426,7 @@ export function PaperView({
             type="button"
             // Secondary: Save comes first on a preview, Process (step 1.4) in the Inbox (S5).
             className="button secondary"
-            onClick={() => void commands.openLink(read.url)}
+            onClick={() => void opened(commands.openLink(read.url))}
           >
             <Icon name="open-external" />
             {read.kind === "FreeCopy"
@@ -672,7 +672,7 @@ function Notices({
           <button
             type="button"
             className="text-button on-danger"
-            onClick={() => void commands.openLink(link)}
+            onClick={() => void opened(commands.openLink(link))}
           >
             {linkText}
           </button>
@@ -695,7 +695,7 @@ function Notices({
             <button
               type="button"
               className="text-button inline-link"
-              onClick={() => void commands.openLink(link)}
+              onClick={() => void opened(commands.openLink(link))}
             >
               {linkText}
             </button>
@@ -977,7 +977,7 @@ function Trials({ ids }: { ids: string[] }) {
             type="button"
             className="trial-chip"
             aria-description={tooltip}
-            onClick={() => void commands.openLink(url)}
+            onClick={() => void opened(commands.openLink(url))}
           >
             {id}
             <Icon name="open-external" />

@@ -228,6 +228,62 @@ describe("Home and the map (D102, D145)", () => {
   });
 });
 
+describe("Esc closes the topmost thing, wherever the focus is (D140)", () => {
+  const esc = () => fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  const add = async (how: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: "Add a paper" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: how }));
+  };
+  it("from the sidebar: the paper, then the list", async () => {
+    withPapers();
+    await openMap();
+    fireEvent.click(nav("Vault"));
+    fireEvent.click(await screen.findByText("Title of a", { selector: ".list-pane *" }));
+    await opened("Title of a");
+    nav("Vault").focus();
+    esc();
+    expect(document.querySelector(".paper-panel")).toBeNull();
+    expect(document.querySelector(".list-pane")).toBeTruthy();
+    nav("Vault").focus();
+    esc();
+    expect(document.querySelector(".list-pane")).toBeNull();
+    expect(nav("Map").getAttribute("aria-current")).toBe("page");
+  });
+  it("a popover before the page, with the focus nowhere", async () => {
+    withPapers();
+    await openMap();
+    click(at.b());
+    await opened("Title of b");
+    fireEvent.click(screen.getByRole("button", { name: "Map options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Filters…" }));
+    const popover = await screen.findByRole("dialog", { name: "Filters" });
+    (document.activeElement as HTMLElement).blur();
+    esc();
+    expect(popover.isConnected).toBe(false);
+    expect(document.querySelector(".paper-panel")).toBeTruthy();
+    (document.activeElement as HTMLElement).blur();
+    esc();
+    await waitFor(() => expect(document.querySelector(".paper-panel")).toBeNull());
+  });
+  it("a form asks first, and one left untouched on another page is out of it", async () => {
+    withPapers();
+    await launch();
+    await add("Add by hand");
+    const title = await screen.findByRole("textbox", { name: /^Title/ });
+    fireEvent.change(title, { target: { value: "Typed" } });
+    title.blur();
+    esc();
+    expect(await screen.findByRole("dialog", { name: "Discard this paper?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    fireEvent.change(title, { target: { value: "" } });
+    fireEvent.click(nav("Vault"));
+    fireEvent.click(await screen.findByText("Title of a", { selector: ".list-pane *" }));
+    await opened("Title of a");
+    esc();
+    await waitFor(() => expect(document.querySelector(".list-view .paper-panel")).toBeNull());
+  });
+});
+
 describe("a new vault's first papers", () => {
   it("saved on another page, are all framed when you first see the map", async () => {
     // What's hidden has no size, as in a browser.

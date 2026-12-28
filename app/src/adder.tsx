@@ -101,6 +101,9 @@ export function useAdder(onSaved?: () => void) {
     waiting.current = null;
   };
   useEffect(() => stopWaiting, []);
+  // The lookup the text is still about: once you type something else, no answer of an older one
+  // touches the box.
+  const asking = useRef(0);
   const wait = (id: Identifier) => {
     setState({ kind: "waiting", id });
     waiting.current = () => void add(id);
@@ -111,16 +114,20 @@ export function useAdder(onSaved?: () => void) {
     stopWaiting();
     if (!navigator.onLine) return wait(id);
     const lookup = ++lookups;
+    asking.current = lookup;
     const asked = new Set<Source>();
     setState({ kind: "adding", pending: [] });
     const off = await events.lookupEvent.listen(({ payload }) => {
-      if (payload.lookup !== lookup) return;
+      if (payload.lookup !== lookup || asking.current !== lookup) return;
       payload.pending.forEach((s) => asked.add(s));
       setState({ kind: "adding", pending: payload.pending });
     });
     try {
       const added = await commands.addByIdentifier(id, lookup);
-      if (added.kind === "Saved") {
+      if (asking.current !== lookup) {
+        // It's in the vault all the same, so it's still said, with its Undo.
+        if (added.kind === "Saved") savedToast(shell, added.id);
+      } else if (added.kind === "Saved") {
         setState({ kind: "idle" });
         onSaved?.();
         shell.reportOffline(false);
@@ -144,7 +151,7 @@ export function useAdder(onSaved?: () => void) {
         setState({ kind: "failed", id, failed: added.failed, asked: [...asked] });
       }
     } catch {
-      setState({ kind: "failed", id, failed: [], asked: [] });
+      if (asking.current === lookup) setState({ kind: "failed", id, failed: [], asked: [] });
     } finally {
       off();
     }
@@ -183,6 +190,7 @@ export function useAdder(onSaved?: () => void) {
   );
   const reset = () => {
     stopWaiting();
+    asking.current = 0;
     setState({ kind: "idle" });
   };
   return { state, add, reset, dialog };

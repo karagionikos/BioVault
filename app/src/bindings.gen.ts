@@ -734,12 +734,16 @@ export type ManualSaved = ManualSaved_Serialize | ManualSaved_Deserialize;
 /**  The manual form's Save (D147): the new paper, or what needs a look. */
 export type ManualSaved_Deserialize = {
 	id?: string | null,
+	/**  You had it already: that paper opens (F-03). */
+	existing: boolean,
 	errors: FieldError[],
 };
 
 /**  The manual form's Save (D147): the new paper, or what needs a look. */
 export type ManualSaved_Serialize = {
 	id: string | null,
+	/**  You had it already: that paper opens (F-03). */
+	existing: boolean,
 	errors: FieldError[],
 };
 

@@ -73,7 +73,6 @@ export function MapView({
   chrome,
   onOpen,
   onNewLead,
-  onEscape,
   empty,
 }: {
   data: VaultMap;
@@ -100,8 +99,6 @@ export function MapView({
   >;
   onOpen: (end: MapEnd) => void;
   onNewLead: (at: Point) => void;
-  /** Esc with nothing of the map's to end: the paper, then the pane. */
-  onEscape: () => boolean;
   /** Nothing in the vault yet. */
   empty: ReactNode;
 }) {
@@ -622,7 +619,7 @@ export function MapView({
         dot: spot && engine.focused !== NEW_LEAD ? dotFor(engine.graph, engine.focused!)!.id : null,
         focus: true,
       });
-    } else if (e.key === "Escape" && onEscape()) done();
+    }
   };
   // The paper closed under the keyboard: its findings are no longer among what the arrows reach.
   useEffect(() => {

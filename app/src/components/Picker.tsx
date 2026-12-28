@@ -383,8 +383,10 @@ export function CategoryPicker({
         <div className="suggestions" onKeyDown={rowKeys}>
           {!query && loaded && shown.length + found.ignored.length === 0 && (
             <p className="caption-line">
-              No suggestions: this paper has no OpenAlex topics or MeSH headings. Type a name to
-              find or create a category.
+              {found.shown.length > 0
+                ? "Every suggested category is on this paper."
+                : "No suggestions: this paper has no OpenAlex topics or MeSH headings."}{" "}
+              Type a name to find or create a category.
             </p>
           )}
           {!query && !loaded && (

@@ -73,7 +73,7 @@ vi.mock("./map/stage", () => import("./map/stage.fake"));
 
 import App from "./App";
 import { savedToast } from "./adder";
-import { AddPopover } from "./adding";
+import { AddPopover, SearchBox } from "./adding";
 import type { Paper, PaperRow, SourceRecord } from "./bindings.gen";
 import { Dialog, MenuButton, Tip } from "./components/overlays";
 import { PaperGrid, type Row } from "./components/PaperList";
@@ -212,6 +212,19 @@ describe("the manual form (D147)", () => {
     fireEvent.change(screen.getByLabelText(/Title/), { target: { value: "A paper" } });
     expect(screen.queryByText("Add the paper's title.")).toBeNull();
     expect(screen.getByText("Use four digits, like 2013.")).toBeTruthy();
+  });
+
+  it("a double click saves once, and a save that failed can be tried again", async () => {
+    core.commands.addManual.mockRejectedValueOnce("database is locked");
+    const saved = vi.fn();
+    withShell(<ManualForm start={{ title: "A paper" }} onSaved={saved} onCancel={vi.fn()} />);
+    const save = screen.getByRole("button", { name: "Save to Inbox" });
+    await act(async () => void fireEvent.click(save));
+    core.commands.addManual.mockResolvedValue({ id: "p1", existing: true, errors: [] });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await waitFor(() => expect(saved).toHaveBeenCalledWith("p1", true));
+    expect(core.commands.addManual).toHaveBeenCalledTimes(2);
   });
 
   it("asks before leaving with anything typed", async () => {
@@ -512,6 +525,56 @@ describe("adding by DOI or PMID (D147, D159, D164)", () => {
     await screen.findByText("No source has PMID 4123456. Check it, or add the paper by hand.");
     fireEvent.click(screen.getByRole("button", { name: "Add by hand" }));
     expect(byHand).toHaveBeenCalledWith({ kind: "Pmid", value: "4123456" });
+  });
+
+  it("a paper typed by hand takes no OpenAlex ID, and says so", async () => {
+    core.commands.recognize.mockResolvedValue({
+      id: { kind: "OpenAlex", value: "W1" },
+      maybe_pmid: null,
+    });
+    const forPaper = vi.fn();
+    withShell(
+      <AddPopover anchor={createRef()} forPaper={forPaper} onClose={vi.fn()} onByHand={vi.fn()} />,
+    );
+    const field = screen.getByLabelText("DOI, PMID or PMCID");
+    fireEvent.change(field, { target: { value: "W1" } });
+    await screen.findByText(/^An OpenAlex ID can't be added to this paper/);
+    fireEvent.submit(field.closest("form")!);
+    expect(forPaper).not.toHaveBeenCalled();
+  });
+
+  it("an answer for older text leaves the box alone; what it saved is still said", async () => {
+    core.commands.recognize.mockResolvedValue({
+      id: { kind: "Doi", value: "10.1/x" },
+      maybe_pmid: null,
+    });
+    let answer: (added: unknown) => void = () => {};
+    core.commands.addByIdentifier.mockReturnValue(new Promise((done) => (answer = done)));
+    const change = vi.fn();
+    const box = (value: string) => (
+      <ShellContext.Provider value={shell}>
+        <SearchBox
+          value={value}
+          onChange={change}
+          onSearch={vi.fn()}
+          placeholder="Search"
+          onByHand={vi.fn()}
+        />
+      </ShellContext.Provider>
+    );
+    const { rerender } = render(box("10.1/x"));
+    await screen.findByText(/^Looks like a DOI/);
+    fireEvent.submit(screen.getByRole("search"));
+    await screen.findByText(/^Adding…/);
+    fireEvent.submit(screen.getByRole("search"));
+    expect(core.commands.addByIdentifier).toHaveBeenCalledTimes(1);
+    rerender(box("melatonin"));
+    await act(async () => answer({ kind: "Saved", id: "p1" }));
+    expect(change).not.toHaveBeenCalled();
+    expect(shell.go).not.toHaveBeenCalled();
+    expect(shell.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Saved to the Inbox" }),
+    );
   });
 
   it("a lookup that errors isn't not found: the identifier may be fine", async () => {

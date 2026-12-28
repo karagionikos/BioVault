@@ -25,7 +25,7 @@ From [08](../docs/08-ml.md#evaluation-set-for-the-reader-my-call): about 50 of y
 > **Human-owned:** feature design, evaluation and the replace-or-not decision are yours ([08 §4](../docs/08-ml.md#4--your-own-link-model-p3-d66-d70)).
 
 - Start at about 200 links and 300 logged decisions.
-- Data: Settings → Developer → *Export training data*, saved into `ml/data/`.
+- Data: Settings → Developer → *Export training data* (Phase 3: not in the app yet), saved into `ml/data/`.
 - Models in order: logistic regression → gradient-boosted trees → a small neural network (PyTorch). Export to ONNX.
 - Evaluation: time-based split (newest ~20% held out); precision@5, recall@10 and MRR, computed against the hand-tuned v1 score on the same split.
 - Replace v1 only if the model is better on at least two metrics and not clearly worse on any.

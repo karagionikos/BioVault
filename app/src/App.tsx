@@ -17,6 +17,7 @@ import { CutName } from "./components/categories";
 import { APP } from "./lib/app";
 import { count } from "./lib/format";
 import { whenNotKept } from "./lib/kept";
+import { escToOver } from "./lib/useEsc";
 import { useToasts } from "./lib/useToasts";
 import { FirstRun } from "./pages/FirstRun";
 import { FindPapers } from "./pages/FindPapers";
@@ -146,6 +147,7 @@ export default function App() {
   // F6 and Shift F6 move between the regions; `/` goes to the search box (D140, D146).
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") return escToOver(e);
       // An open dialog keeps the focus: these all go to the page behind it (D227).
       if (document.querySelector("[aria-modal=true]")) return;
       if (e.key === "F6") {

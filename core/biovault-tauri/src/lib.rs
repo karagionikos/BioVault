@@ -686,6 +686,16 @@ async fn add_by_identifier(app: AppHandle, identifier: Identifier, lookup: u32) 
             })
         })?;
         let _ = VaultChanged.emit(&app);
+        if let Added::Saved { id } = added {
+            // As after a save from the results: its view names the sources that failed (D153).
+            let _ = DetailsEvent {
+                paper: id,
+                pending: Vec::new(),
+                failed: found.failed,
+                done: true,
+            }
+            .emit(&app);
+        }
         Ok(added)
     })
     .await
@@ -780,17 +790,24 @@ fn restore_paper(app: AppHandle, core: State<'_, Core>, id: Uuid) -> Answer<()> 
 #[derive(Clone, Debug, Serialize, Type)]
 pub struct ManualSaved {
     pub id: Option<Uuid>,
+    /// You had it already: that paper opens (F-03).
+    pub existing: bool,
     pub errors: Vec<FieldError>,
 }
 
 #[tauri::command]
 fn add_manual(app: AppHandle, core: State<'_, Core>, paper: ManualPaper) -> Answer<ManualSaved> {
     let saved = match core.with(|vault| vault.add_manual(&paper))? {
-        Ok(id) => ManualSaved {
+        Ok((id, existing)) => ManualSaved {
             id: Some(id),
+            existing,
             errors: Vec::new(),
         },
-        Err(errors) => ManualSaved { id: None, errors },
+        Err(errors) => ManualSaved {
+            id: None,
+            existing: false,
+            errors,
+        },
     };
     let _ = VaultChanged.emit(&app);
     Ok(saved)
@@ -811,6 +828,7 @@ fn edit_manual(
     let _ = VaultChanged.emit(&app);
     Ok(ManualSaved {
         id: errors.is_empty().then_some(id),
+        existing: false,
         errors,
     })
 }

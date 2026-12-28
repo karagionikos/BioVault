@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { commands, type Attachment, type NodeRef } from "../bindings.gen";
 import { trapTab } from "../lib/dom";
 import { useLeaving } from "../lib/leaving";
-import { failure, kept, reasonOf, undone } from "../lib/kept";
+import { failure, kept, opened, reasonOf, undone } from "../lib/kept";
 import { address, fileSize, imageLine, imageTypes, isLink, LARGE } from "../lib/links";
 import { useShell } from "../state";
 import { Empty, Notice } from "./feedback";
@@ -243,7 +243,7 @@ export function AttachmentRows({
   const nameOf = (a: Attachment) => (a.kind === "Image" ? a.name : address(a.url ?? "").site);
   const open = (a: Attachment) => {
     if (a.kind === "Image") setViewing(a.id);
-    else void commands.openAttachment(a.id);
+    else void opened(commands.openAttachment(a.id));
   };
   const remove = (a: Attachment) =>
     void kept(() => commands.removeAttachment(a.id), `Couldn't remove ${nameOf(a)}.`).then(() =>
@@ -669,7 +669,9 @@ function Viewer({
                 type="button"
                 className="button quiet icon-only"
                 aria-label="Open in your image viewer"
-                onClick={() => void commands.openAttachment(image.id)}
+                onClick={() =>
+                  void opened(commands.openAttachment(image.id), "Couldn't open the image.")
+                }
               >
                 <Icon name="open-external" />
               </button>

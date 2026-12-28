@@ -77,7 +77,7 @@ The reference is the Design System's cards and the canvas page "Final · Phase 1
 ## Repository hygiene
 
 - `README.md` carries: what BioVault is, a **copyright notice**, and **"No license is granted; all rights reserved"** (D62, D63).
-- `THIRD_PARTY_NOTICES.md`: every dependency and model with its license (SPECTER2 Apache-2.0 attribution, PixiJS/d3/perfect-freehand MIT, etc.). Add a check that rejects GPL/AGPL dependencies (e.g. `cargo-deny` for Rust, a license checker for npm).
+- `THIRD_PARTY_NOTICES.md`: every dependency and model with its license (SPECTER2 Apache-2.0 attribution, PixiJS/d3/perfect-freehand MIT, etc.). Add a check that rejects GPL/AGPL dependencies (e.g. `cargo-deny` for Rust, a license checker for npm). `cargo-deny` also refuses a version with a known security hole (D274).
 - `THIRD_PARTY_NOTICES.txt` (D239, D251): the full license texts, installed beside the app. `npm run installer` writes it from `THIRD_PARTY_NOTICES.md` and from the license files of every crate and npm package the app is built from, so nothing that joins or changes can be forgotten. One line in Settings → About opens it.
 - `.gitignore`: model weights, keystores, `.env`, app data, exports.
 - Model files stay on the machine that builds: `ml/` exports them to `models/`, and the installer build stops when one isn't the file `models/SHA256SUMS` lists (D226).

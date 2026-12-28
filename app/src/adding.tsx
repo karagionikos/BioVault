@@ -8,7 +8,7 @@ import { idNames, useAdder, type AddState } from "./adder";
 import { commands, type Identifier, type Input, type Recognized } from "./bindings.gen";
 import { Icon, Spinner } from "./components/Icon";
 import { Popover } from "./components/overlays";
-import { list, sourceNames } from "./lib/format";
+import { an, list, sourceNames } from "./lib/format";
 import { isLink } from "./lib/links";
 import { useShell } from "./state";
 
@@ -184,8 +184,7 @@ export function SearchBox({
     ) : id ? (
       <p className="search-hint">
         <Icon name="check" />
-        Looks like {idNames[id.kind] === "DOI" ? "a DOI" : `a ${idNames[id.kind]}`} · Enter adds it
-        to the Inbox
+        Looks like {an(idNames[id.kind])} · Enter adds it to the Inbox
       </p>
     ) : link ? (
       <p className="search-hint">
@@ -217,6 +216,7 @@ export function SearchBox({
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
+          if (adder.state.kind === "adding") return;
           if (id) void adder.add(id);
           else if (value.trim()) onSearch(value.trim());
         }}
@@ -314,13 +314,16 @@ export function AddPopover({
       return shell.go("inbox", { lead: { link: value.trim() } });
     }
     if (!id) return setError(true);
+    if (unfit) return;
     if (forPaper) {
       forPaper(id);
       onClose();
     } else void adder.add(id);
   };
   const busy = adder.state.kind === "adding";
-  const named = id && (idNames[id.kind] === "DOI" ? "a DOI" : `a ${idNames[id.kind]}`);
+  const named = id && an(idNames[id.kind]);
+  // A paper typed by hand keeps the identifiers its form has.
+  const unfit = !!forPaper && id?.kind === "OpenAlex";
   return (
     <Popover label={title} anchor={anchor} onClose={onClose} wide>
       <h2 className="popover-title">{title}</h2>
@@ -331,7 +334,7 @@ export function AddPopover({
         }}
       >
         {/* PasteDoiPopover: the field's label, the paste-doi icon inside it, one help line. */}
-        <div className={`form-row tight${error ? " invalid" : ""}`}>
+        <div className={`form-row tight${error || unfit ? " invalid" : ""}`}>
           <label htmlFor={fieldId} className="form-label">
             {link ? "A link" : "DOI, PMID or PMCID"}
           </label>
@@ -341,7 +344,7 @@ export function AddPopover({
               id={fieldId}
               className={`text-field${link ? "" : " identifier-field"}`}
               placeholder={link ? "https://" : "DOI, PMID, PMCID or a paper's URL"}
-              aria-invalid={error}
+              aria-invalid={error || unfit}
               aria-describedby={`${fieldId}-note`}
               value={value}
               onKeyDown={(e) => {
@@ -360,12 +363,14 @@ export function AddPopover({
             {busy && <Spinner />}
           </div>
           <div id={`${fieldId}-note`}>
-            {error ? (
+            {error || unfit ? (
               <p className="form-note error">
                 <Icon name="error" />
-                {link
-                  ? "That isn't a link. A link starts with http:// or https://."
-                  : "That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box."}
+                {unfit
+                  ? "An OpenAlex ID can't be added to this paper. Use its DOI, PMID or PMCID."
+                  : link
+                    ? "That isn't a link. A link starts with http:// or https://."
+                    : "That isn't a DOI, PMID, PMCID or URL. To search for papers, use the search box."}
               </p>
             ) : adder.state.kind !== "idle" ? (
               <AddStatus
@@ -407,7 +412,11 @@ export function AddPopover({
                 New lead
               </button>
             ) : (
-              <button type="submit" className="button primary small" disabled={!id || busy}>
+              <button
+                type="submit"
+                className="button primary small"
+                disabled={!id || unfit || busy}
+              >
                 {busy && <Spinner />}
                 {busy ? "Adding…" : forPaper ? "Add and look it up" : "Add to Inbox"}
               </button>

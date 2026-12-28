@@ -1977,6 +1977,19 @@ The merged app was compared with the final reference and brought up to it, in on
   - **Snap Layouts don't show** (D192, D213): the window never tells Windows that the pointer is on its Maximize button, which Windows 11 needs. So this check is a mismatch, not only unverified. D192 allows it, and the work stays in the roadmap.
   - **Left for Nikos:** Ctrl Z keeps the last Undo however long ago it was offered (D259). Save a paper, process it, and Ctrl Z outside a text field moves it to Trash, with its own Undo.
 
+### The audit of Phase 1 (2026-12-28)
+Before M1, the whole phase was checked again: the code read, every gate run, and the release build used in a test copy with a vault of its own. It found 15 issues; Nikos asked for all of them to be fixed.
+
+- 🟡 D274 **The audit's fixes** (the coding side; my calls in how each is fixed)
+  - **One paper, once (F-03).** Typed by hand with the DOI of a paper you have, a paper was saved as a copy. That paper opens now ("Already in your vault"), or comes back from Trash. Edit details and "Add a DOI or PMID" refuse an identifier another paper has: joining two papers you have kept apart has no design yet. A double click on Save to Inbox saves once.
+  - **Copied identifiers.** A DOI is found with its sentence's full stop, and in links to a PDF and to bioRxiv's and medRxiv's versions. "Add a DOI or PMID" says that it takes no OpenAlex ID; it dropped one without a word.
+  - **A lookup says what failed.** Adding by DOI tells which source couldn't be reached, as a save from the results does (D153). An answer for older text doesn't touch what you've typed since.
+  - **Esc works wherever the focus is** (D140): it did nothing from the sidebar, or after a click on nothing. One rule for every page now (`lib/useEsc.ts`); a later patch must not bring back a page's own.
+  - **It says so:** a link or image Windows can't open, and settings that can't be read, with Retry. The picker doesn't say "No suggestions" once you've taken them all. A category chip on Find papers opens the category, as elsewhere. Backspace is in the shortcuts list (27 now).
+  - **Libraries with known holes.** A made-up import file could crash the app through `serde_json`; that, `snow` and `curve25519-dalek` are updated, and CI now refuses a version with a known hole. This can fail a build with no change of ours, on the day a hole is published: that is the point.
+
+  Refines D28, D140, D147, D150, D153, D159, D178, D186.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 

@@ -14,7 +14,7 @@ import {
 } from "../bindings.gen";
 import { typedName } from "../lib/format";
 import { ManualForm } from "../pages/ManualForm";
-import { startLookup, useShell } from "../state";
+import { startLookup, useShell, type Shell } from "../state";
 import { deleteLead, type LeadAsk } from "./leads";
 import { LeadView } from "./LeadView";
 import { PaperView, type ViewTarget } from "./PaperView";
@@ -132,7 +132,7 @@ export function PaperPanel({
       {identifierFor && (
         <AddPopover
           anchor={anchor}
-          forPaper={(id) => addIdentifier(identifierFor, id)}
+          forPaper={(id) => addIdentifier(shell, identifierFor, id)}
           onClose={() => setIdentifierFor(null)}
           onByHand={() => setIdentifierFor(null)}
         />
@@ -141,12 +141,16 @@ export function PaperPanel({
   );
 }
 
-function addIdentifier(paper: Paper, id: Identifier) {
+function addIdentifier(shell: Shell, paper: Paper, id: Identifier) {
   const form = { ...formOf(paper), ...manualFrom(id) };
-  void kept(() => commands.editManual(paper.id, form), "Couldn't save the details.").then(() => {
-    startLookup(paper.id, false);
-    void commands.refreshDetails(paper.id, null);
-  });
+  void kept(() => commands.editManual(paper.id, form), "Couldn't save the details.").then(
+    ({ errors }) => {
+      // Another paper has it.
+      if (errors.length) return shell.toast({ text: errors[0].message, icon: "error" });
+      startLookup(paper.id, false);
+      void commands.refreshDetails(paper.id, null);
+    },
+  );
 }
 
 /**
