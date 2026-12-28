@@ -159,6 +159,8 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 
 **F-25 Sync health in Stats** — last sync, ops exchanged, conflicts open.
 
+**Also in this phase** *(D275)* — a dark theme, more greetings on Home, and notifications (Inbox reminders, sync problems). They are [parked in the roadmap](10-roadmap.md#parked-for-later-phases); each gets its ID and "done when" with its design.
+
 ### Phase 3 — "Next" (in this order, D77)
 
 | # | Feature | Summary | Ref |
@@ -170,7 +172,7 @@ Each feature has an ID, its phase, and **"done when"** criteria written so a dev
 | F-34 | **Your own link model** | Replaces the hand-tuned "related" score once it beats it on held-out decisions | D66, D70, [08](08-ml.md) |
 | F-35 | **Sketching** | Sketch blocks in findings: freehand + drawing over screenshots; finger on phone, mouse on desktop; notes only | D67, D75 |
 | F-36 | **In-app reader + own PDFs** | Read open-access full text in the app; attach your own PDFs to any paper | D26 |
-| F-37 | **Bring-your-own-model connector** | One OpenAI-compatible setting; enables optional AI features (e.g. sample-size extraction), all off by default | D48 |
+| F-37 | **Bring-your-own-model connector** | One OpenAI-compatible setting; enables optional AI features (e.g. sample-size extraction, voice typing and voice notes), all off by default | D48, [D275](10-roadmap.md#parked-for-later-phases) |
 
 ### Phase 4 — "Later" (parked, D56)
 Path view ("how does A connect to B?"), timeline layout, ClinicalTrials.gov as a searchable source, custom link types, highlight-to-finding in PDFs.

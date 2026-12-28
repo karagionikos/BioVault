@@ -201,6 +201,19 @@ Done 2026-12-28 (D270–D272), in one tested patch of the interface; the core di
 | ✅ Closing, E | Names and small things: "Minimise" and "Maximise", the identifiers' names, the Inbox's group labels and Show more outside the grid's rows, a long word that leaves the panel | `TitleBar.tsx`, `PaperView.tsx`, `Inbox.tsx`, `app/src/app.css` | D268. The category picker's buttons are 24 high already |
 | ✅ Closing, F | With Windows' Animation effects off, opening a paper beside the Vault leaves its dot under the panel: every property takes 120 ms, places too, so the map reads where the pane was | The reduced-motion block in `app/src/app.css` | Let only opacity and colours take time (D124) |
 
+### Parked for later phases
+
+Asked for on 2026-12-28, as Phase 1 closed (D275). **None of it holds up M1:** M1 starts without them, and each is designed and built with its own step, in Phase 2 or 3 (D92). What is still open is the design sitting's to settle, with Nikos.
+
+| Step | Pending | Where | What to do |
+|---|---|---|---|
+| 2.2, with its design | **A dark theme,** with Light, Dark and an automatic setting that changes between day and night (D104) | The Design System's `tokens.json`, `themeIds` in `app/src/theme/theme.gen.ts`, `app/src/map/tokens.ts`, `app/src/settings/General.tsx`, the `setting` table | Give every colour and shadow role a dark value; the generator takes a second theme already, and its tests hold it. The map reads `map.light` alone today, and nothing sets `data-theme`. The choice is a synced setting ([03](03-data-model.md)), so a column in a new migration. **Open:** what tells day from night: the device's own setting, hours you set, or both. Windows 10 doesn't change by itself |
+| 2.2, with its design | **More greetings on Home,** written for BioVault: by time of day, by what your vault holds, after a break. Not ones you write yourself | `prompts` and `byName` in `app/src/pages/Home.tsx`, `greeting` in `app/src/lib/format.ts` | Today: three prompts, and "Good evening, Nikos" about one time in three (D102, D235). Write the lines at the sitting, after M1 has shown which ones wear thin. They stay calm: no goals and no streaks (D240). **Open:** the lines, and how often each shows |
+| 2.2 | **Notifications, first part: Inbox reminders,** and what every notification needs: Android's permission, asked for in context; a switch for each kind in Settings; and, once step 2.4 syncs, nothing said twice on two devices | The app's shells (`app/src-tauri/`), Settings | A reminder says that papers wait in the Inbox. It never brings up an old paper unasked: that was dropped (D57). **Open, for all four kinds:** which are on at the start, how often, their words, and whether they can come while BioVault is closed |
+| 2.5 | **Notifications, second part: sync problems:** the same note edited on two devices, or no sync for a while | With F-23 and F-25 | Say it once, and open the conflict or Stats |
+| P3 #2 | **Notifications, third part: new papers and retractions** | With F-31 and F-32 | Settle it with the feed's cadence and caps ([open items](#open-items-deliberately-left-for-later)). A retraction shows its banner in the app too, whatever the switch says (F-32) |
+| P3 #7 | **Voice typing and voice notes,** as features of your own model (F-37): speech written down where you type, and a recording kept with a paper, finding or lead | [08 § 5](08-ml.md#5--bring-your-own-model-connector-p3-d40-d43-d48), `AttachmentKind` in `core/biovault-core/src/attachments.rs` | Off by default, like every AI feature. A recording is a new kind of attachment (today a link or an image), so it needs a migration, export and import, and sync's blob transfer (2.4). Both need the microphone's permission on each system. Check that F-37's one setting is enough: a server that writes text may not take speech. **Open, Nikos's to decide (human-owned, D41):** whether a takeaway may be dictated. Until then voice typing stays out of takeaways |
+
 ## Phase 1 — Desktop vault (~150–250 h) → **M1 "it remembers for me"**
 
 **How design reaches development (D180, D198):** once all of a step's design is done, at the last sitting before development continues on it, the design side hands over one tested patch of the interface, built from the boards and cards, with its export inside. New core commands are written by hand into the patch's `bindings.gen.ts` and listed with their rules in a `command-contract.md`. The coding side applies the patch, builds the core to the contract, and runs `cargo test`: the regenerated bindings should match the patch's, and any difference is a question about the contract.
@@ -230,10 +243,10 @@ Suggested build order (each step usable on its own):
 | Step | Work | Features |
 |---|---|---|
 | 2.1 | **Sync simulator first** (test-first): HLC, version vectors, merge rules against simulated devices | F-22 (core) |
-| 2.2 | Android build: phone layouts, Inbox home, phone map | F-20 |
+| 2.2 | Android build: phone layouts, Inbox home, phone map; the dark theme, more greetings and Inbox reminders ([parked](#parked-for-later-phases), D275) | F-20 |
 | 2.3 | Discovery, QR pairing, encrypted sessions, manual-address fallback | F-21 |
 | 2.4 | Real protocol over the network; blob transfer; version check | F-22, F-24 |
-| 2.5 | Conflict resolution UI; sync health in Stats; signing key + release APK | F-23, F-25 |
+| 2.5 | Conflict resolution UI; sync health in Stats; notifications of sync problems ([parked](#parked-for-later-phases), D275); signing key + release APK | F-23, F-25 |
 
 **M2 test:** a week of daily use on both devices with zero lost or duplicated edits; simulator green.
 
@@ -242,12 +255,12 @@ Suggested build order (each step usable on its own):
 | # | Feature | Rough hours |
 |---|---|---|
 | 1 | Timelapse button (F-30) | 10–20 |
-| 2 | Topic feed with "why" + retraction alerts (F-31, F-32) | 40–70 |
+| 2 | Topic feed with "why" + retraction alerts (F-31, F-32), with their [notifications](#parked-for-later-phases) (D275) | 40–70 |
 | 3 | Suggestion layer + keyword hubs (F-33) | 20–40 |
 | 4 | Your own link model (F-34) — when ~200 links / ~300 decisions exist | 30–60 |
 | 5 | Sketching (F-35) | 30–50 |
 | 6 | In-app open-access reader + your own PDFs (F-36) | 40–80 |
-| 7 | Bring-your-own-model connector (F-37) | 15–30 |
+| 7 | Bring-your-own-model connector (F-37), with [voice typing and voice notes](#parked-for-later-phases) (D275, not in the hours) | 15–30 |
 
 ## Phase 4 — Later (parked, D56)
 Path view · timeline layout · ClinicalTrials.gov as a searchable source · custom link types · highlight-to-finding in PDFs.
@@ -269,7 +282,7 @@ Path view · timeline layout · ClinicalTrials.gov as a searchable source · cus
 | Importing existing phone/paper notes | Not planned; add manually (my call) |
 | Importing a Zotero/BibTeX library | Not in v1; candidate for P4 (my call) |
 | Preprint → published version | Offer to merge when the published version appears; build alongside retraction alerts in P3 (my call) |
-| Feed cadence, caps, notification style | Decide when building F-31 |
+| Feed cadence, caps, notification style | Decide when building F-31, as the third part of the [notifications](#parked-for-later-phases) (D275) |
 | Two devices creating the same category name under one parent | A Phase 2 merge rule, Nikos's to decide (D174, [05](05-sync-spec.md#merge-rules-per-data-type)) |
 | Text recipe for fingerprinting findings | Settle with the reader evaluation set ([08](08-ml.md)) |
 | Going public | Requires: final name check (F22), per-user API keys, iOS decision, a short privacy note |

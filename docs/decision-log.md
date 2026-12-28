@@ -1990,6 +1990,17 @@ Before M1, the whole phase was checked again: the code read, every gate run, and
 
   Refines D28, D140, D147, D150, D153, D159, D178, D186.
 
+### Parked for later phases (2026-12-28)
+Nikos asked for four features as Phase 1 closed, to be logged now and built later. They don't hold up M1. Each has its row, with what is open, in [10](10-roadmap.md#parked-for-later-phases).
+
+- ✅ D275 **Four features for later phases.**
+  - **A dark theme in Phase 2,** with an automatic setting for day and night. What tells day from night is left to the design sitting. 🟡 With step 2.2: the phone's screens are drawn then, so they are drawn once, in both themes.
+  - **Voice typing and voice notes, as part of the bring-your-own-model connector** (F-37, Phase 3). Whether a takeaway may be dictated is Nikos's to decide at its design (D41, human-owned); until then voice typing stays out of takeaways.
+  - **Notifications of four kinds:** Inbox reminders, sync problems, new papers and retractions. Their details are left to the design sittings. 🟡 Each kind comes with the feature it speaks for: Inbox reminders with the phone app (2.2), where the shared parts are built too; sync problems with 2.5; new papers and retractions with the feed and the alerts (F-31, F-32). An Inbox reminder isn't the resurfacing D57 dropped: it never brings up an old paper.
+  - **More greetings on Home,** written for BioVault, not by you. 🟡 With the dark theme's sitting, step 2.2: both are design work on the look and the words, it is too small for a step of its own, and M1's two weeks show first which greetings wear thin.
+
+  Refines D48, D102, D104, D235.
+
 ## Open questions
 None blocking. Items deliberately left for later are listed in the blueprint's roadmap (Open items section).
 
